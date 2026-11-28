@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/home.css?v=0.12.2">
+  <link rel="stylesheet" href="css/home.css?v=games-tile">
 </head>
 <body class="home-page games-page">
   <div class="world-grid"></div>
@@ -25,6 +25,11 @@
       <a class="site-link" href="races.html">Races</a>
       <a class="site-link active" href="games.html" aria-current="page">Games</a>
     </nav>
+    <div class="top-actions home-actions" aria-label="Site audio controls">
+      <button class="ui-btn ghost" id="btnSiteSound" type="button" aria-pressed="false">FX: Off</button>
+      <button class="ui-btn ghost" id="btnSiteAmbient" type="button" aria-pressed="false">Music: Off</button>
+      <button class="ui-btn ghost" id="btnSiteTrack" type="button">Track: Wayfarer</button>
+    </div>
   </header>
   <main class="home-shell">
     <div class="gateway-grid">
@@ -47,6 +52,7 @@
     </div>
   </main>
   <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+  <script src="js/music.js"></script>
   <script src="js/site-shell.js"></script>
 </body>
 </html>

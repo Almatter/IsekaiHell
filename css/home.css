@@ -110,4 +110,12 @@
   .home-actions .ui-btn { flex:1 1 30%; min-width:0; padding-inline:8px; }
 }
 
+.gateway-card,.games-page .site-link { cursor:var(--cursor-action); }
 .games-page .gateway-art img { object-position: center; }
+
+.gateway-games {
+  grid-column: 1 / -1;
+  min-height: 390px;
+}
+.gateway-games .gateway-art img { object-position: center 43%; }
+.gateway-games .gateway-copy p { min-height: 0; }

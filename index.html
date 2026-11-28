@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/home.css">
+  <link rel="stylesheet" href="css/home.css?v=games-tile">
 </head>
 <body class="home-page">
   <div class="world-grid"></div>
@@ -20,7 +20,6 @@
         <h1>Choose where your story begins.</h1>
       </div>
     </div>
-    <nav class="site-nav" aria-label="Isekai Hell tools"><a class="site-link" href="games.html">Games</a></nav>
     <div class="top-actions home-actions" aria-label="Site audio controls">
       <button class="ui-btn ghost" id="btnSiteSound" type="button" aria-pressed="false">FX: Off</button>
       <button class="ui-btn ghost" id="btnSiteAmbient" type="button" aria-pressed="false">Music: Off</button>
@@ -84,10 +83,19 @@
           <span class="gateway-enter">Enter Builder <b>›</b></span>
         </div>
       </a>
+      <a class="gateway-card gateway-games" href="games.html">
+        <div class="gateway-art"><img src="assets/games/games-gateway.webp" alt="" loading="lazy"></div>
+        <div class="gateway-overlay"></div>
+        <div class="gateway-copy">
+          <h3>Games</h3>
+          <p>Play Monster Mash or explore Amberleaf Hollow.</p>
+          <span class="gateway-enter">Browse Games <b aria-hidden="true">›</b></span>
+        </div>
+      </a>
     </section>
 
     <section class="home-future" aria-label="Future site modules">
-      <div><span>05</span><strong>More paths are forming.</strong></div>
+      <div><span>06</span><strong>More paths are forming.</strong></div>
       <p>The gateway is designed to expand without crowding the existing sections. Factions, gods, bestiary, items, materials and other compendium modules can join this screen later.</p>
     </section>
   </main>

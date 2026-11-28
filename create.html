@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=0.12.2">
+  <link rel="stylesheet" href="css/app.css?v=nav-row">
 </head>
 <body>
   <div class="world-grid"></div>
@@ -20,14 +20,6 @@
         <h1>Craft your vessel, Fresh Soul.</h1>
       </div>
     </div>
-    <nav class="site-nav" aria-label="Isekai Hell tools">
-      <a class="site-link" href="index.html">Home</a>
-      <a class="site-link active" href="create.html">Character Creation</a>
-      <a class="site-link" href="training.html">Rules Training</a>
-      <a class="site-link" href="lore.html">Lore</a>
-      <a class="site-link" href="races.html">Races</a>
-      <a class="site-link" href="games.html">Games</a>
-    </nav>
     <div class="top-actions" aria-label="Character data controls">
       <button class="ui-btn ghost" id="btnImport" title="Import a character JSON file">Import</button>
       <button class="ui-btn ghost" id="btnExport" title="Export this character as JSON">Export</button>
@@ -38,6 +30,14 @@
       <button class="ui-btn danger subtle" id="btnReset" type="button" title="Clear the current on-screen build without deleting the browser save">Reset</button>
       <input id="fileImport" type="file" accept="application/json,.json" hidden>
     </div>
+    <nav class="site-nav" aria-label="Isekai Hell tools">
+      <a class="site-link" href="index.html">Home</a>
+      <a class="site-link active" aria-current="page" href="create.html">Character Creation</a>
+      <a class="site-link" href="training.html">Rules Training</a>
+      <a class="site-link" href="lore.html">Lore</a>
+      <a class="site-link" href="races.html">Races</a>
+      <a class="site-link" href="games.html">Games</a>
+    </nav>
   </header>
 
   <main class="app-shell">
@@ -290,5 +290,6 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/app.js?v=0.12.2"></script>
+  <script src="js/header-layout.js"></script>
 </body>
 </html>

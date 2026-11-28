@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..');
 function fixture(){
   const $=()=>({text(){return this},html(){return ''}}),ctx={window:{},jQuery:$,console};vm.createContext(ctx);
   for(const file of ['data/meta.js','data/skills.js','data/techniques.js','data/affinities.js','data/races.js','js/builder-rules.js','js/transformation.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx,{filename:file});
-  const source=fs.readFileSync(path.join(root,'js/app.js'),'utf8').replace('$(init);','window.testApi={defaultState,setState:s=>state=s,validateSkill,ruleContext,validation,skillCost,techniqueCost,techniqueGrade,affinityCost,mergeState,generateSheet,skillRuleSummary,finalizeEducatedChoices,componentPool,acquiredSkills,pointsEarned,pointsAtStart,availablePoints,standingGrade,statGradeOptions,classStatus,racialValidation,raceRequirementChecks,skillDisplayName,automaticTitles,totalSpent,transformationBuild,transformationCheck,transformationSheet,withCharacter};');
+  const source=fs.readFileSync(path.join(root,'js/app.js'),'utf8').replace('$(init);','window.testApi={defaultState,setState:s=>state=s,validateSkill,ruleContext,validation,skillCost,techniqueCost,techniqueGrade,affinityCost,mergeState,generateSheet,skillRuleSummary,finalizeEducatedChoices,componentPool,abilityCalc,acquiredSkills,pointsEarned,pointsAtStart,availablePoints,standingGrade,statGradeOptions,classStatus,racialValidation,raceRequirementChecks,skillDisplayName,automaticTitles,totalSpent,transformationBuild,transformationCheck,transformationSheet,withCharacter};');
   vm.runInContext(source,ctx,{filename:'app.js'});
   const a=ctx.window.testApi,s=a.defaultState(),rules=ctx.window.IH_RULES;
   Object.keys(s.stats).forEach(k=>s.stats[k]='B');s.identity.name='Test';s.origin.evolutionPath='native';s.origin.perk='Born For This';a.setState(s);
@@ -268,4 +268,31 @@ test('Anchor requires two distinct listed techniques in a single style',()=>{
   const f=fixture(),first=f.style('E'),second=f.style('E');f.tech(first,'Area');f.tech(second,'Contact');
   const check=()=>f.a.classStatus('anchor').req.find(r=>r.msg.includes('listed techniques')).pass;
   assert.equal(check(),false);f.tech(first,'Area');assert.equal(check(),false);f.tech(first,'Flexible');assert.equal(check(),false);f.tech(first,'Contact');assert.equal(check(),true);
+});
+
+test('Free origin and Chosen Path skills join the ability pool at Standing grade',()=>{
+  const f=fixture();f.standing('D');
+  const appraisal=f.a.componentPool().find(c=>c.name==='Appraisal');
+  assert.equal(appraisal.grade,'D');
+  assert.match(f.a.generateSheet(),/Appraisal D/);
+  f.s.origin.type='native';f.s.origin.freeSkillDetail='Ryke';
+  assert.equal(f.a.componentPool().find(c=>c.name==='Area Knowledge').label,'Area Knowledge [Ryke] (free)');
+  f.s.origin.perk='Chosen Path';f.s.origin.chosenPathSkill='Feature [Feature Name]';f.s.origin.chosenPathDetail='Wings';
+  const feature=f.a.componentPool().find(c=>c.name===f.s.origin.chosenPathSkill);
+  assert.equal(feature.label,'Feature [Wings] (free)');
+  assert.equal(f.a.abilityCalc({components:[feature.id]}).grade,'D');
+  assert.equal(f.a.abilityCalc({components:[appraisal.id]}).pool.length,0);
+  f.s.formDisableOriginSkill=true;
+  assert.equal(f.a.componentPool().some(c=>c.id===feature.id),false);
+});
+test('Energized reduces cooldown by one when its grade covers the ability',()=>{
+  const f=fixture(),fast=f.skill('Fast','D'),energy=f.skill('Energized','C'),extra=f.skill('Energized','C');
+  const ability={components:[fast,energy,extra].map(s=>'skill:'+s.id)};
+  const calc=()=>f.a.abilityCalc(ability);
+  assert.equal(calc().grade,'D');assert.equal(calc().cooldown,1);
+  energy.grade=extra.grade='E';assert.equal(calc().cooldown,2);
+  energy.grade='D';assert.equal(calc().cooldown,1);
+  fast.grade='F';assert.equal(calc().cooldown,0);
+  ability.gradeOverride='S';assert.equal(calc().cooldown,null);
+  assert.equal(f.a.skillDisplayName({name:'Feature [Feature Name]',detail:'Wings'}),'Feature [Wings]');
 });

@@ -72,7 +72,7 @@
 .gateway-overlay { position:absolute; inset:0; z-index:-2; background:linear-gradient(180deg,rgba(3,3,3,.05) 10%,rgba(9,5,6,.18) 45%,rgba(7,5,5,.96) 79%),linear-gradient(90deg,rgba(68,15,21,.28),transparent 48%); }
 .gateway-index { position:absolute; top:17px; right:20px; font:52px var(--mono); color:rgba(238,234,224,.13); text-shadow:0 0 22px rgba(81,182,173,.14); }
 .gateway-copy { width:100%; padding:34px 28px 29px; background:linear-gradient(180deg,transparent,rgba(10,7,8,.68) 18%,rgba(9,7,7,.94)); }
-.gateway-copy h3 { margin:4px 0 9px; font-size:34px; font-weight:600; letter-spacing:.025em; }
+.gateway-copy h2,.gateway-copy h3 { margin:4px 0 9px; font-size:34px; font-weight:600; letter-spacing:.025em; }
 .gateway-copy p { margin:0 0 19px; min-height:72px; color:#c3bdb3; line-height:1.45; font-size:15px; }
 .gateway-enter { display:flex; align-items:center; justify-content:space-between; border-top:1px solid rgba(212,186,115,.32); padding-top:14px; text-transform:uppercase; letter-spacing:.11em; font-weight:700; color:var(--gold); }
 .gateway-enter b { font:30px var(--mono); color:var(--teal-bright); line-height:.6; transition:transform .18s ease; }
@@ -105,7 +105,9 @@
   .home-intro p { font-size:15px; }
   .gateway-card { min-height:390px; }
   .gateway-copy { padding:28px 21px 22px; }
-  .gateway-copy h3 { font-size:29px; }
+  .gateway-copy h2,.gateway-copy h3 { font-size:29px; }
   .home-actions { width:100%; justify-content:stretch; }
   .home-actions .ui-btn { flex:1 1 30%; min-width:0; padding-inline:8px; }
 }
+
+.games-page .gateway-art img { object-position: center; }

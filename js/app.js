@@ -52,7 +52,7 @@ function skillDisplayName(r){
   if(isArtisanSkill(r)){const d=artisanLabel(r);return `Artisan [${d}]`}
   const d=String(r.detail||'').trim();
   if(!d)return name;
-  if(/\[(?:type|stat|style name|profession type|name of profession|region|area)\]/i.test(name))return name.replace(/\[(?:type|stat|style name|profession type|name of profession|region|area)\]/i,()=>`[${d}]`);
+  if(/\[(?:type|stat|style name|profession type|name of profession|feature name|region|area)\]/i.test(name))return name.replace(/\[(?:type|stat|style name|profession type|name of profession|feature name|region|area)\]/i,()=>`[${d}]`);
   return `${name} [${d}]`;
 }
 function detailRequirement(r){
@@ -317,9 +317,8 @@ function renderSelectedSkills(){
 function freeSkillDisplay(){
   if(state.formDisableOriginSkill)return null;
   const sg=standingGrade();
-  if(state.origin.perk==='Chosen Path'){
-    if(!state.origin.chosenPathSkill)return null;
-    const d=String(state.origin.chosenPathDetail||'').trim(),base=state.origin.chosenPathSkill;return {name:base+(d?` [${d}]`:''),baseName:base,detail:d,grade:sg,note:'Chosen Path; grows with Standing and ignores normal prerequisites'};
+  if(state.origin.perk==='Chosen Path'&&state.origin.chosenPathSkill){
+    const d=String(state.origin.chosenPathDetail||'').trim(),base=state.origin.chosenPathSkill;return {name:skillDisplayName({name:base,detail:d}),baseName:base,detail:d,grade:sg,note:'Chosen Path; grows with Standing and ignores normal prerequisites'};
   }
   const o=M.origins[state.origin.type];if(!o)return null;
   const detail=o.freeSkill==='Area Knowledge'?String(state.origin.freeSkillDetail||'').trim():'';
@@ -426,7 +425,7 @@ function editSkill(id,newName){
     const opts=['Strength','Precision','Intelligence','Vitality','Speed'].map(x=>`<option ${x===r.detail?'selected':''}>${x}</option>`).join('');
     detailHtml=`<label>Target Stat<select id="mDetail"><option value="">Choose stat...</option>${opts}</select></label>`;
   }else{
-    const labels={"Narrative Booster":['Title / activity','Teacher'],"Area Knowledge":['Area / Locale','Ryke / Ryken'],"Heightened Sense":['Sense Heightened','Hearing, Smell, Sight, Taste, or Touch'],"Supersense":['Supersense Granted','Echolocation, tremorsense, microscopic vision...'],"Sixth Sense":['Sixth Sense Granted','Danger, spirits, magic, intent...'],"Language":['Language Learned','Sylvan, Terran, Beastial, Aquan...']};
+    const labels={"Feature [Feature Name]":['Feature name','Wings, Webbed Feet, Darkvision...'],"Narrative Booster":['Title / activity','Teacher'],"Area Knowledge":['Area / Locale','Ryke / Ryken'],"Heightened Sense":['Sense Heightened','Hearing, Smell, Sight, Taste, or Touch'],"Supersense":['Supersense Granted','Echolocation, tremorsense, microscopic vision...'],"Sixth Sense":['Sixth Sense Granted','Danger, spirits, magic, intent...'],"Language":['Language Learned','Sylvan, Terran, Beastial, Aquan...']};
     const lp=labels[r.name]||['Detail / specialization',spec?'Weapon group and style name':'Weapon type, element, stat, profession...'];
     detailHtml=`<label>${esc(lp[0])}<input id="mDetail" value="${esc(r.detail||'')}" placeholder="${esc(lp[1])}"></label>`;
   }
@@ -715,7 +714,19 @@ function renderAssets(){let html=systemAssets().map(r=>`<div class="selected-row
 
 function componentPool(){
   const arr=[];
-  acquiredSkills().forEach(s=>{const d=getSkillDef(s.name);if(d&&(d.tags||[]).includes('Passive'))return;arr.push({id:'skill:'+s.id,label:skillDisplayName(s),grade:s.grade,action:false})});
+  const free=freeSkillDisplay();
+  if(free){
+    // Tie saved selections to the grant and its skill, so switching perks cannot swap components.
+    const source=state.origin.perk==='Chosen Path'&&state.origin.chosenPathSkill?'chosen-path':state.origin.type;
+    const id='origin:'+source+':'+encodeURIComponent(free.baseName);
+    if(!getSkillDef(free.baseName)?.tags?.includes('Passive')){
+      arr.push({id,label:free.name+' (free)',name:free.baseName,grade:free.grade,action:false});
+    }
+  }
+  for(const skill of acquiredSkills()){
+    if(getSkillDef(skill.name)?.tags?.includes('Passive'))continue;
+    arr.push({id:'skill:'+skill.id,label:skillDisplayName(skill),name:skill.name,grade:skill.grade,action:false});
+  }
   state.techniques.forEach(t=>arr.push({id:'tech:'+t.id,label:techniqueDisplayName(t),grade:techniqueGrade(t),action:t.actionTagged}));
   state.affinities.forEach(a=>arr.push({id:'aff:'+a.id,label:affinityDisplayName(a),grade:a.grade,action:a.actionTagged}));
   return arr;
@@ -724,7 +735,22 @@ function editAbility(id){
   const r=id?state.abilities.find(x=>x.id===id):null;const row=r||{id:uid('ab'),name:'',description:'',components:[],gradeOverride:'',actionOverride:'',extraIntents:0,notes:''};const pool=componentPool();
   openModal(r?'Edit Ability':'Add Ability',`<div class="modal-form"><label>Name<input id="mAbName" value="${esc(row.name)}"></label><label>Description<textarea id="mAbDesc" rows="4">${esc(row.description)}</textarea></label><div><label>Components</label><div class="checkbox-row">${pool.map(c=>`<label><input type="checkbox" name="mComp" value="${c.id}" ${row.components.includes(c.id)?'checked':''}> ${esc(c.label)} ${c.grade}${c.action?' (+1 effect)':''}</label>`).join('')||'<span class="muted">Add skills, techniques, or affinities first.</span>'}</div></div><div class="modal-form two"><label>Grade Override<select id="mAbGrade"><option value="">Automatic</option>${gradeOptions(row.gradeOverride||'F')}</select></label><label>Action Override<input id="mAbActions" type="number" min="1" max="9" value="${esc(row.actionOverride)}" placeholder="Automatic"></label><label>Additional distinct intents<input id="mAbExtra" type="number" min="0" max="9" value="${Number(row.extraIntents)||0}"><small>Beyond the base intent, excluding +1 effects already tagged on techniques/affinities.</small></label><label>Notes<input id="mAbNotes" value="${esc(row.notes||'')}" placeholder="Flux, range, duration, limitations..."></label></div></div>`,()=>{row.name=$('#mAbName').val().trim()||'Unnamed Ability';row.description=$('#mAbDesc').val().trim();row.components=$('input[name=mComp]:checked').map((_,e)=>e.value).get();row.gradeOverride=$('#mAbGrade').val();row.actionOverride=$('#mAbActions').val()?Number($('#mAbActions').val()):'';row.extraIntents=Math.max(0,Number($('#mAbExtra').val())||0);row.notes=$('#mAbNotes').val().trim();if(!r)state.abilities.push(row);closeModal();renderAll()});$('#mAbGrade').val(row.gradeOverride||'');
 }
-function abilityCalc(r){const pool=componentPool().filter(c=>r.components.includes(c.id));let g='F';pool.forEach(c=>{if(gradeIndex(c.grade)>gradeIndex(g))g=c.grade});if(r.gradeOverride)g=r.gradeOverride;const tagged=pool.filter(c=>c.action).length;const plus=Math.max(tagged,Number(r.extraIntents)||0);let actions=1+Math.max(0,plus-1);if(r.actionOverride)actions=Number(r.actionOverride);return {grade:g,cooldown:M.cooldowns[g],actions,tagged,pool}}
+function abilityCalc(r){
+  const pool=componentPool().filter(component=>r.components.includes(component.id));
+  let grade='F';
+  // Energized modifies cooldown. Its grade is a ceiling for that reduction.
+  for(const component of pool){
+    if(component.name!=='Energized'&&gradeIndex(component.grade)>gradeIndex(grade))grade=component.grade;
+  }
+  if(r.gradeOverride)grade=r.gradeOverride;
+  const baseCooldown=M.cooldowns[grade];
+  const energized=pool.some(component=>component.name==='Energized'&&atLeast(component.grade,grade));
+  const cooldown=energized&&baseCooldown!=null?Math.max(0,baseCooldown-1):baseCooldown;
+  const tagged=pool.filter(component=>component.action).length;
+  const plus=Math.max(tagged,Number(r.extraIntents)||0);
+  const actions=r.actionOverride?Number(r.actionOverride):1+Math.max(0,plus-1);
+  return {grade,cooldown,actions,tagged,pool};
+}
 function renderAbilities(){$('#abilityList').html(state.abilities.map(r=>{const c=abilityCalc(r);return `<div class="selected-row ${c.actions>3?'invalid':''}"><div><div class="row-title">${esc(r.name)} <span class="pill">GRADE ${c.grade}</span><span class="pill">${c.cooldown==null?'?':c.cooldown} POST CD</span><span class="pill">${c.actions} ACTION${c.actions===1?'':'S'}</span></div><div class="row-meta">${esc(c.pool.map(x=>x.label+' '+x.grade).join(', ')||'No components')}${r.notes?' // '+esc(r.notes):''}</div>${r.description?`<div class="muted">${esc(r.description)}</div>`:''}</div><div class="row-actions"><button class="ui-btn small ghost" data-edit-ability="${r.id}">Edit</button><button class="ui-btn small danger" data-remove-ability="${r.id}">×</button></div></div>`}).join('')||'<div class="muted">No abilities created.</div>')}
 
 function editTitle(){openModal('Add Title',`<div class="modal-form"><label>Title<input id="mTitle"></label><label class="checkbox-row"><input id="mTitleEquipped" type="checkbox"> Equipped</label><label>Notes<input id="mTitleNotes" placeholder="Optional"></label></div>`,()=>{const n=$('#mTitle').val().trim();if(n)state.titles.push({id:uid('title'),name:n,notes:$('#mTitleNotes').val().trim(),equipped:$('#mTitleEquipped').is(':checked')});closeModal();renderAll()})}

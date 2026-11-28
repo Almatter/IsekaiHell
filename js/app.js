@@ -5,10 +5,6 @@ const GRADE_ORDER=['F','E','D','C','B','A','S'];
 const STAT_ORDER=['H','G','F','E','D','C','B','A','S'];
 const $modal=$('#modal');
 let modalSaveHandler=null;
-let audioCtx=null;
-let ambientBus=null;
-let ambientNodes=[];
-let ambientTimers=[];
 let lastHoverSound=0;
 let portraitTimer=null;
 let state=defaultState();
@@ -192,7 +188,7 @@ function bindGlobal(){
   $('#followerWorkspace').on('change','[data-follower-field]',handleFollowerField).on('click','button[data-add-companion]',function(){addCompanion($(this).data('add-companion'))}).on('click','button[data-remove-companion]',function(){removeCompanion($(this).data('pool'),$(this).data('remove-companion'))});
   $('#btnGenerateSheet').on('click',()=>{$('#sheetOutput').val(generateSheet());playUiSound('confirm')}); $('#btnCopySheet').on('click',copySheet);
   $('#btnExport').on('click',exportJson);$('#btnImport').on('click',()=>$('#fileImport').trigger('click'));$('#fileImport').on('change',importJson);$('#btnSaveLocal').on('click',()=>saveLocal(true));
-  $('#btnReset').on('click',resetBuilder);$('#btnSound').on('click',toggleSound);$('#btnAmbient').on('click',toggleAmbient);$('#btnTrack').on('click',cycleAmbientTrack);
+  $('#btnReset').on('click',resetBuilder);
   $('#modalSave').on('click',function(){if(modalSaveHandler)modalSaveHandler()});
   $(document).on('pointerdown','.ui-btn,.step,.choice-card,.site-link,.race-card summary,.class-card summary,.grant-section summary',function(){if(this.id!=='btnSound')playUiSound('click')});
   $(document).on('change','select,input[type="checkbox"],input[type="radio"]',function(){playUiSound('select')});
@@ -208,7 +204,7 @@ function renderOriginStatic(){
   const cats=[...new Set(SKILLS.map(s=>s.category))];$('#skillCategory').append(cats.map(c=>`<option>${esc(c)}</option>`).join(''));
 }
 function renderAll(){
-  syncIdentityFields();renderPortraits();renderSoundButton();renderAmbientButton();renderOrigin();renderRaceTemplatePanel();renderRaceCatalog();renderStats();renderSkillCatalog();renderSkillPreview();syncSkillGrants();renderSelectedSkills();renderSkillGrants();renderTechniques();renderAffinities();syncSwitchLinks();renderEquipment();renderCrafting();syncFollowerEntitlements();renderAssets();renderFollowers();renderAbilities();syncAutoClasses();renderTitles();renderJobTitleSuggestions();renderClasses();renumberSteps();refreshSummary();renderReview(false);refreshFancySelects();
+  syncIdentityFields();renderPortraits();renderOrigin();renderRaceTemplatePanel();renderRaceCatalog();renderStats();renderSkillCatalog();renderSkillPreview();syncSkillGrants();renderSelectedSkills();renderSkillGrants();renderTechniques();renderAffinities();syncSwitchLinks();renderEquipment();renderCrafting();syncFollowerEntitlements();renderAssets();renderFollowers();renderAbilities();syncAutoClasses();renderTitles();renderJobTitleSuggestions();renderClasses();renumberSteps();refreshSummary();renderReview(false);refreshFancySelects();
 }
 function syncIdentityFields(){
   const map={characterName:'name',playerName:'player',raceTitle:'raceTitle',characterImageUrl:'imageUrl',height:'height',weight:'weight',featuresText:'features',backstory:'backstory',currentLife:'currentLife'};
@@ -225,37 +221,10 @@ function renderPortraits(){
     const $img=$('<img>',{alt:`${name} character image`,loading:'lazy',referrerpolicy:'no-referrer'}).attr('src',url);$img.one('error',()=>{$box.html('<div class="portrait-error">Image could not be loaded from that URL.</div>')});$box.empty().append($img);
   });
 }
-function renderSoundButton(){const on=!!state.ui?.sound;$('#btnSound').attr('aria-pressed',String(on)).text(`FX: ${on?'On':'Off'}`)}
-function toggleSound(){state.ui=state.ui||{};state.ui.sound=!state.ui.sound;renderSoundButton();if(state.ui.sound)playUiSound('confirm')}
-function playUiSound(kind='click'){
-  if(!state.ui?.sound)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  try{if(!audioCtx)audioCtx=new AC();if(audioCtx.state==='suspended')audioCtx.resume();const now=audioCtx.currentTime;const tone=(freq,dur,vol,start=0,type='square')=>{const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,now+start);gain.gain.setValueAtTime(.0001,now+start);gain.gain.exponentialRampToValueAtTime(vol,now+start+.004);gain.gain.exponentialRampToValueAtTime(.0001,now+start+dur);osc.connect(gain);gain.connect(audioCtx.destination);osc.start(now+start);osc.stop(now+start+dur+.01)};
-    if(kind==='confirm'){tone(660,.055,.025,0,'sine');tone(990,.075,.018,.045,'sine')}
-    else if(kind==='transition'){tone(430,.035,.012,0,'triangle');tone(570,.045,.010,.025,'triangle')}
-    else if(kind==='select'){tone(520,.025,.009,0,'square')}
-    else if(kind==='hover'){tone(740,.018,.005,0,'sine');tone(925,.018,.003,.012,'sine')}
-    else if(kind==='reset'){tone(320,.055,.018,0,'sawtooth');tone(190,.09,.013,.05,'sawtooth')}
-    else tone(610,.022,.008,0,'square');
-  }catch(_){/* Audio is cosmetic; silently fall back when unavailable. */}
-}
-function ensureAudioContext(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;try{if(!audioCtx)audioCtx=new AC();if(audioCtx.state==='suspended')audioCtx.resume();return audioCtx}catch(_){return null}}
-function renderAmbientButton(){
-  const on=!!state.ui?.ambient;const id=state.ui?.musicTrack||'wayfarer';const name=window.IHMusic?.name(id)||id;
-  $('#btnAmbient').attr('aria-pressed',String(on)).text(`Music: ${on?'On':'Off'}`);
-  $('#btnTrack').text(`Track: ${name}`).attr('title','Cycle background music for character creation');
-}
-function startAmbient(){
-  state.ui=state.ui||{};const id=state.ui.musicTrack||'wayfarer';window.IHMusic?.start(id);
-}
-function stopAmbient(){window.IHMusic?.stop()}
-function cycleAmbientTrack(){
-  state.ui=state.ui||{};const list=window.IHMusic?.groups?.shared||['wayfarer','starlit','horizon'];let i=list.indexOf(state.ui.musicTrack||'wayfarer');state.ui.musicTrack=list[(i+1+list.length)%list.length];
-  if(state.ui.ambient)window.IHMusic?.setPreset(state.ui.musicTrack);renderAmbientButton();playUiSound('transition');
-}
-function toggleAmbient(){state.ui=state.ui||{};state.ui.ambient=!state.ui.ambient;if(state.ui.ambient)startAmbient();else stopAmbient();renderAmbientButton();if(state.ui.ambient)playUiSound('confirm')}
+function playUiSound(kind='click'){window.IHSiteSound?.sound(kind)}
 function resetBuilder(){
   if(!confirm('Reset the current on-screen character? Your manually saved browser character will be kept and can be restored by reloading the page.'))return;
-  playUiSound('reset');stopAmbient();state=defaultState();$('#sheetOutput').val('');$('#fileImport').val('');showStep('identity');renderAll();
+  playUiSound('reset');state=defaultState();$('#sheetOutput').val('');$('#fileImport').val('');showStep('identity');renderAll();
 }
 function renderOrigin(){
   $('#originChoices .choice-card').removeClass('active').filter(`[data-origin="${state.origin.type}"]`).addClass('active');

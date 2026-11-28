@@ -8,6 +8,7 @@ const PRESETS={
   wayfarer:{name:"Wayfarer's Dawn",bpm:88,root:50,progression:[[0,4,7],[5,9,12],[-2,2,5],[0,4,7]],arp:[0,7,12,4,7,12,16,12],melody:[12,14,16,19,16,14,12,9],pad:'triangle',lead:'sine',pluck:'triangle',bass:'sine',sparkle:true},
   starlit:{name:'Starlit Road',bpm:96,root:45,progression:[[0,3,7],[8,12,15],[5,8,12],[10,14,17]],arp:[0,7,10,15,10,7,3,7],melody:[15,17,19,22,19,17,15,12],pad:'sine',lead:'triangle',pluck:'sine',bass:'triangle',sparkle:true},
   horizon:{name:'First Horizon',bpm:82,root:48,progression:[[0,4,7],[7,11,14],[9,12,16],[5,9,12]],arp:[0,4,7,12,7,4,9,12],melody:[7,9,12,14,16,14,12,9],pad:'triangle',lead:'sine',pluck:'triangle',bass:'sine',sparkle:true},
+  rift:{name:'Rift Circuit',bpm:114,root:43,progression:[[0,3,7,14],[-4,0,3,10],[-2,2,5,12],[-5,-1,2,7]],arp:[0,7,15,12,10,19,14,7],melody:[7,10,14,12,15,17,14,10,12,7,5,10,14,11,8,5],pad:'triangle',lead:'triangle',pluck:'square',bass:'sine',sparkle:true,drum:true},
   tutorial:{name:'First Steps',bpm:100,root:50,progression:[[0,4,7],[5,9,12],[7,11,14],[9,12,16]],arp:[0,7,12,16,12,7,4,12],melody:[12,14,16,19,21,19,16,14],pad:'triangle',lead:'triangle',pluck:'sine',bass:'triangle',sparkle:true,drum:true},
   world:{name:'Between Worlds',bpm:76,root:47,progression:[[0,3,7],[5,8,12],[7,10,14],[3,7,10]],arp:[0,7,12,15,12,7,10,15],melody:[12,15,17,19,17,15,12,10],pad:'sine',lead:'triangle',pluck:'triangle',bass:'sine',sparkle:true},
   ryke:{name:'Ryke — Crossroads',bpm:104,root:50,progression:[[0,4,7],[5,9,12],[9,12,16],[7,11,14]],arp:[0,7,12,16,12,7,9,12],melody:[12,14,16,19,21,19,16,14],pad:'triangle',lead:'sine',pluck:'square',bass:'triangle',sparkle:true,drum:true},
@@ -21,7 +22,7 @@ const PRESETS={
   sky:{name:'Sky Nation — Open Blue',bpm:108,root:52,progression:[[0,4,7],[7,11,14],[5,9,12],[9,12,16]],arp:[0,7,12,16,19,16,12,7],melody:[16,19,21,23,24,23,21,19],pad:'sine',lead:'sine',pluck:'triangle',bass:'sine',sparkle:true},
   widersia:{name:'Widersia — Clockwork Promenade',bpm:118,root:45,progression:[[0,3,7],[5,8,12],[3,7,10],[7,10,14]],arp:[0,7,12,15,12,7,10,14],melody:[12,15,17,19,17,15,14,12],pad:'triangle',lead:'square',pluck:'square',bass:'triangle',drum:true}
 };
-const GROUPS={shared:['wayfarer','starlit','horizon'],world:['world','horizon','starlit'],tutorial:['tutorial','horizon','starlit']};
+const GROUPS={games:['rift','starlit','horizon'],shared:['wayfarer','starlit','horizon'],world:['world','horizon','starlit'],tutorial:['tutorial','horizon','starlit']};
 function ensure(){if(!AC)return null;try{if(!ctx)ctx=new AC();if(ctx.state==='suspended')ctx.resume();return ctx}catch(_){return null}}
 function connectMaster(){const c=ensure();if(!c)return false;const now=c.currentTime;master=c.createGain();master.gain.setValueAtTime(.0001,now);master.gain.exponentialRampToValueAtTime(.17,now+.9);dry=c.createGain();wet=c.createGain();delay=c.createDelay(1.5);feedback=c.createGain();dry.gain.value=.82;wet.gain.value=.24;delay.delayTime.value=.34;feedback.gain.value=.22;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=5200;master.connect(dry);dry.connect(lp);master.connect(delay);delay.connect(wet);wet.connect(lp);delay.connect(feedback);feedback.connect(delay);lp.connect(c.destination);return true}
 function note(midi,t,dur,vol,type='sine',attack=.02,release=.2,pan=0,detune=0){if(!ctx||!master)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=N(midi);o.detune.value=detune;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,vol),t+attack);g.gain.setValueAtTime(Math.max(.0002,vol*.82),Math.max(t+attack,t+dur-release));g.gain.exponentialRampToValueAtTime(.0001,t+dur);let tail=g;if(ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=pan;g.connect(p);tail=p}o.connect(g);tail.connect(master);liveNodes.add(o);o.onended=()=>liveNodes.delete(o);o.start(t);o.stop(t+dur+.05)}
@@ -35,9 +36,44 @@ function scheduleBar(t,index){const p=PRESETS[current]||PRESETS.wayfarer,beat=60
   if(p.drum){noise(t,beat*.11,.012,-.25);noise(t+beat*2,beat*.11,.01,.25);noise(t+beat*1.5,beat*.07,.006,.45);noise(t+beat*3.5,beat*.07,.006,-.45)}
 }
 function tick(){if(!playing||!ctx)return;const p=PRESETS[current]||PRESETS.wayfarer,barDur=60/p.bpm*4;while(nextBar<ctx.currentTime+1.2){scheduleBar(nextBar,barIndex++);nextBar+=barDur}}
-function start(preset){if(preset&&PRESETS[preset])current=preset;if(playing){setPreset(current);return current}if(!connectMaster())return null;playing=true;barIndex=0;nextBar=ctx.currentTime+.08;tick();scheduler=setInterval(tick,180);return current}
-function stop(){playing=false;if(scheduler){clearInterval(scheduler);scheduler=null}const m=master,c=ctx;master=null;delay=feedback=wet=dry=null;if(m&&c){const now=c.currentTime;try{m.gain.cancelScheduledValues(now);m.gain.setValueAtTime(Math.max(.0001,m.gain.value||.05),now);m.gain.exponentialRampToValueAtTime(.0001,now+.45)}catch(_){}setTimeout(()=>{liveNodes.forEach(n=>{try{n.stop()}catch(_){}});liveNodes.clear();try{m.disconnect()}catch(_){}},520)}}
-function setPreset(id){if(!PRESETS[id])return current;const was=playing;if(was)stop();current=id;if(was)setTimeout(()=>start(current),100);return current}
+function start(preset){
+  if(playing)return setPreset(preset||current);
+  if(preset&&PRESETS[preset])current=preset;
+  if(!connectMaster())return null;
+  playing=true;
+  barIndex=0;
+  nextBar=ctx.currentTime+.08;
+  tick();
+  scheduler=setInterval(tick,180);
+  return current;
+}
+function stop(){
+  playing=false;
+  if(scheduler){clearInterval(scheduler);scheduler=null}
+  const fadingMaster=master;
+  master=delay=feedback=wet=dry=null;
+  if(!fadingMaster||!ctx)return;
+  const now=ctx.currentTime;
+  fadingMaster.gain.cancelScheduledValues(now);
+  fadingMaster.gain.setValueAtTime(Math.max(.0001,fadingMaster.gain.value),now);
+  fadingMaster.gain.exponentialRampToValueAtTime(.0001,now+.45);
+
+  // A new track can start while this track fades. Clean up only the old notes.
+  const fadingNodes=[...liveNodes];
+  liveNodes.clear();
+  setTimeout(()=>{
+    fadingNodes.forEach(node=>{try{node.stop()}catch(_){}});
+    fadingMaster.disconnect();
+  },520);
+}
+function setPreset(id){
+  if(!PRESETS[id]||id===current)return current;
+  const wasPlaying=playing;
+  if(wasPlaying)stop();
+  current=id;
+  if(wasPlaying)start(id);
+  return current;
+}
 function cycle(group='shared'){const list=GROUPS[group]||GROUPS.shared;let i=list.indexOf(current);return setPreset(list[(i+1+list.length)%list.length])}
 function get(){return {id:current,name:(PRESETS[current]||PRESETS.wayfarer).name,playing}}
 function name(id){return (PRESETS[id]||{}).name||id}

@@ -7,12 +7,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/home.css?v=games-tile">
+  <link rel="stylesheet" href="css/app.css?v=nav-row">
+  <link rel="stylesheet" href="css/home.css?v=games-grid">
 </head>
 <body class="home-page">
   <div class="world-grid"></div>
-  <header class="topbar home-topbar">
+  <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true"><span class="brand-star"></span><span class="brand-core"></span></div>
       <div>
@@ -25,6 +25,14 @@
       <button class="ui-btn ghost" id="btnSiteAmbient" type="button" aria-pressed="false">Music: Off</button>
       <button class="ui-btn ghost" id="btnSiteTrack" type="button">Track: Wayfarer</button>
     </div>
+    <nav class="site-nav" aria-label="Isekai Hell tools">
+      <a class="site-link active" href="index.html" aria-current="page">Home</a>
+      <a class="site-link" href="create.html">Character Creation</a>
+      <a class="site-link" href="training.html">Rules Training</a>
+      <a class="site-link" href="lore.html">Lore</a>
+      <a class="site-link" href="races.html">Races</a>
+      <a class="site-link" href="games.html">Games</a>
+    </nav>
   </header>
 
   <main class="home-shell">
@@ -88,15 +96,16 @@
         <div class="gateway-overlay"></div>
         <div class="gateway-copy">
           <h3>Games</h3>
-          <p>Play Monster Mash or explore Amberleaf Hollow.</p>
+          <p>Discover browser games from Isekai Hell and beyond.</p>
           <span class="gateway-enter">Browse Games <b aria-hidden="true">›</b></span>
         </div>
       </a>
-    </section>
-
-    <section class="home-future" aria-label="Future site modules">
-      <div><span>06</span><strong>More paths are forming.</strong></div>
-      <p>The gateway is designed to expand without crowding the existing sections. Factions, gods, bestiary, items, materials and other compendium modules can join this screen later.</p>
+      <div class="home-future">
+        <div class="gateway-copy">
+          <h3>More paths are forming</h3>
+          <p>Factions, gods, bestiary entries, and more may join the gateway.</p>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -106,10 +115,7 @@
   </footer>
 
   <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
-  <script src="js/music.js"></script>
-  <script src="js/site-shell.js"></script>
-  <script>
-    jQuery(function(){ window.IHSiteSound?.setGroup('shared','wayfarer'); });
-  </script>
+  <script src="js/music.js?v=audio-prefs"></script>
+  <script src="js/site-shell.js?v=audio-prefs"></script>
 </body>
 </html>

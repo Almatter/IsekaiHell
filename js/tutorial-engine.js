@@ -258,7 +258,7 @@ function renderScene(){
   }
   window.scrollTo({top:0,behavior:'smooth'});
 }
-function begin(){state=freshState();state.started=true;$('#tutorialGate').addClass('hidden');$('#tutorialApp').removeClass('hidden');renderGlossary();renderScene();window.IHSiteSound?.setGroup?.('tutorial','tutorial');window.IHSiteSound?.enableAmbient?.('tutorial','tutorial');play('confirm');}
+function begin(){state=freshState();state.started=true;$('#tutorialGate').addClass('hidden');$('#tutorialApp').removeClass('hidden');renderGlossary();renderScene();window.IHSiteSound?.setGroup?.('tutorial','tutorial');play('confirm');}
 function restart(){
   if(state?.started&&!confirm('Restart the orientation from the beginning? Progress is not saved.'))return;
   state=freshState();$('#tutorialApp').addClass('hidden');$('#tutorialGate').removeClass('hidden');$('#rulesHud').removeClass('open');$('#rulesHudToggle').attr('aria-expanded','false');renderGlossary();window.scrollTo({top:0,behavior:'smooth'});play('transition');

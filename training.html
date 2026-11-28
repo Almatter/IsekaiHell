@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/training.css">
+  <link rel="stylesheet" href="css/app.css?v=nav-row">
+  <link rel="stylesheet" href="css/training.css?v=nav-row">
 </head>
 <body class="training-page">
   <div class="world-grid"></div>
@@ -17,19 +17,19 @@
       <div class="brand-mark" aria-hidden="true"><span class="brand-star"></span><span class="brand-core"></span></div>
       <div><div class="eyebrow">ISEKAI HELL // RULES TRAINING</div><h1>Fresh Soul Orientation.</h1></div>
     </div>
-    <nav class="site-nav" aria-label="Isekai Hell tools">
-      <a class="site-link" href="index.html">Home</a>
-      <a class="site-link" href="create.html">Character Creation</a>
-      <a class="site-link active" href="training.html">Rules Training</a>
-      <a class="site-link" href="lore.html">Lore</a>
-      <a class="site-link" href="races.html">Races</a>
-      <a class="site-link" href="games.html">Games</a>
-    </nav>
     <div class="top-actions">
       <button class="ui-btn ghost" id="btnSiteSound" type="button">FX: Off</button>
       <button class="ui-btn ghost" id="btnSiteAmbient" type="button">Music: Off</button>
       <button class="ui-btn ghost" id="btnSiteTrack" type="button">Track</button>
     </div>
+    <nav class="site-nav" aria-label="Isekai Hell tools">
+      <a class="site-link" href="index.html">Home</a>
+      <a class="site-link" href="create.html">Character Creation</a>
+      <a class="site-link active" aria-current="page" href="training.html">Rules Training</a>
+      <a class="site-link" href="lore.html">Lore</a>
+      <a class="site-link" href="races.html">Races</a>
+      <a class="site-link" href="games.html">Games</a>
+    </nav>
   </header>
 
   <main class="training-shell">
@@ -98,5 +98,6 @@
   <script src="js/music.js"></script>
   <script src="js/site-shell.js"></script>
   <script src="js/tutorial-engine.js"></script>
+  <script src="js/header-layout.js"></script>
 </body>
 </html>

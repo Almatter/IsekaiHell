@@ -22,9 +22,9 @@
 }
 .lore-nav-panel {
   position:sticky;
-  top:116px;
+  top:calc(var(--sticky-header-height, 88px) + 28px);
   align-self:start;
-  max-height:calc(100vh - 140px);
+  max-height:calc(100vh - var(--sticky-header-height, 88px) - 52px);
   overflow:auto;
   border:1px solid #493b37;
   background:linear-gradient(180deg,rgba(21,12,13,.94),rgba(6,6,6,.94));
@@ -136,7 +136,7 @@
 .hidden { display:none !important; }
 
 .race-compendium-shell { display:grid; grid-template-columns:310px minmax(0,1fr); gap:20px; max-width:1500px; margin:auto; padding:22px 24px 80px; }
-.race-directory-panel { position:sticky; top:116px; align-self:start; max-height:calc(100vh - 140px); overflow:auto; border:1px solid #493b37; background:linear-gradient(180deg,rgba(21,12,13,.95),rgba(6,6,6,.95)); padding:11px; box-shadow:var(--shadow); }
+.race-directory-panel { position:sticky; top:calc(var(--sticky-header-height, 88px) + 28px); align-self:start; max-height:calc(100vh - var(--sticky-header-height, 88px) - 52px); overflow:auto; border:1px solid #493b37; background:linear-gradient(180deg,rgba(21,12,13,.95),rgba(6,6,6,.95)); padding:11px; box-shadow:var(--shadow); }
 .race-directory { display:grid; gap:4px; }
 .race-directory .race-dir-group { margin-top:7px; }
 .race-directory .race-dir-label { font:10px var(--mono); color:var(--gold-dim); margin:8px 4px 4px; text-transform:uppercase; letter-spacing:.1em; }

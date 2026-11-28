@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/app.css?v=nav-row">
   <link rel="stylesheet" href="css/home.css?v=games-tile">
 </head>
 <body class="home-page games-page">
@@ -17,6 +17,11 @@
       <div class="brand-mark" aria-hidden="true"><span class="brand-star"></span><span class="brand-core"></span></div>
       <div><div class="eyebrow">ISEKAI HELL</div><h1>Games</h1></div>
     </div>
+    <div class="top-actions home-actions" aria-label="Site audio controls">
+      <button class="ui-btn ghost" id="btnSiteSound" type="button" aria-pressed="false">FX: Off</button>
+      <button class="ui-btn ghost" id="btnSiteAmbient" type="button" aria-pressed="false">Music: Off</button>
+      <button class="ui-btn ghost" id="btnSiteTrack" type="button">Track: Wayfarer</button>
+    </div>
     <nav class="site-nav" aria-label="Isekai Hell tools">
       <a class="site-link" href="index.html">Home</a>
       <a class="site-link" href="create.html">Character Creation</a>
@@ -25,11 +30,6 @@
       <a class="site-link" href="races.html">Races</a>
       <a class="site-link active" href="games.html" aria-current="page">Games</a>
     </nav>
-    <div class="top-actions home-actions" aria-label="Site audio controls">
-      <button class="ui-btn ghost" id="btnSiteSound" type="button" aria-pressed="false">FX: Off</button>
-      <button class="ui-btn ghost" id="btnSiteAmbient" type="button" aria-pressed="false">Music: Off</button>
-      <button class="ui-btn ghost" id="btnSiteTrack" type="button">Track: Wayfarer</button>
-    </div>
   </header>
   <main class="home-shell">
     <div class="gateway-grid">

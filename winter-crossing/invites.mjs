@@ -1,8 +1,8 @@
-import {createCoop} from './coop.mjs?v=4';
+import {createCoop} from './coop.mjs?v=5';
 
 const signalEndpoint='wss://planet-ih-multiplayer.handy-staircase.workers.dev';
 const secretPattern=/^[a-f0-9]{32}$/;
-const fragmentPattern=/^WC4 (\d{1,3}) (\d{1,3}) ([A-Za-z0-9_-]{1,85})$/;
+const fragmentPattern=/^WC5 ([a-f0-9]{8}) (\d{1,3}) (\d{1,3}) ([A-Za-z0-9_-]{1,77})$/;
 const maximumFragments=75;
 const pause=msec=>new Promise(resolve=>setTimeout(resolve,msec));
 const encode=new TextEncoder();
@@ -44,88 +44,110 @@ async function transform(data,compressed){
   const transformStream=compressed?new CompressionStream('deflate'):new DecompressionStream('deflate');
   return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(transformStream)).arrayBuffer());
 }
-function associatedData(room,sender,role){return encode.encode(room+':'+sender+':'+role);}
+function associatedData(room,sender,recipient,role){return encode.encode(room+':'+sender+':'+recipient+':'+role);}
 
-async function seal(signal,material,sender,role){
+async function seal(signal,material,sender,recipient,role){
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const packed=await transform(encode.encode(signal),true);
-  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:associatedData(material.room,sender,role)},material.key,packed);
+  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:associatedData(material.room,sender,recipient,role)},material.key,packed);
   const framed=new Uint8Array(12+ciphertext.byteLength);
   framed.set(iv);
   framed.set(new Uint8Array(ciphertext),12);
   return text64(framed);
 }
 
-async function unseal(text,material,sender,role){
+async function unseal(text,material,sender,recipient,role){
   const framed=from64(text);
-  const compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:framed.subarray(0,12),additionalData:associatedData(material.room,sender,role)},material.key,framed.subarray(12));
+  const compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:framed.subarray(0,12),additionalData:associatedData(material.room,sender,recipient,role)},material.key,framed.subarray(12));
   return decode.decode(await transform(compressed,false));
 }
 
-export function createLinkedCoop(role,secret,{available,opened,receive,closed},endpoint=signalEndpoint){
+export function createLinkedCoop(role,secret,{available,opened,receive,disconnected,closed},endpoint=signalEndpoint){
   if(!secretPattern.test(secret))throw new Error('This invitation is incomplete.');
-  let finished=false,paired=false,consumed=false;
-  let socket,material,self,peer,timeout;
-  const parts=new Map();
-  const end=reason=>{
+  let finished=false,socket,material,self,timeout;
+  let outgoing=Promise.resolve(), lastSent=0;
+  const peers=new Map();
+  function end(reason){
     if(finished)return;
+    if(role==='host')wire({type:'close'});
     finished=true;
     clearTimeout(timeout);
     socket?.close();
-    direct.close();
+    for(const peer of peers.values()){
+      clearTimeout(peer.timer);
+      peer.direct.close();
+    }
+    peers.clear();
     closed(reason);
-  };
-  const direct=createCoop(role,{
-    opened(){
-      if(finished)return;
-      paired=true;
-      clearTimeout(timeout);
-      socket?.close();
-      opened();
-    },
-    receive,
-    closed:end
-  });
-  const wire=packet=>{
-    if(socket?.readyState!==WebSocket.OPEN||finished||paired)return false;
-    socket.send(JSON.stringify(packet));
-    return true;
-  };
-  async function publish(signal){
-    const text=await seal(signal,material,self,role);
-    const fragments=text.match(/.{1,85}/g)??[];
+  }
+  function wire(packet){
+    if(socket?.readyState!==WebSocket.OPEN||finished)return false;
+    socket.send(JSON.stringify(packet));return true;
+  }
+  async function transmit(signal,peer){
+    const text=await seal(signal,material,self,peer.id,role);
+    const fragments=text.match(/.{1,77}/g)??[];
     if(!fragments.length||fragments.length>maximumFragments)throw new Error('The invitation could not fit this connection.');
     for(const [index,data] of fragments.entries()){
-      if(!wire({type:'say',text:'WC4 '+index+' '+fragments.length+' '+data})){
-        if(paired||finished)return;
+      await pause(Math.max(0,lastSent+550-Date.now()));
+      if(finished||!peers.has(peer.id)||peer.paired)return;
+      if(!wire({type:'say',text:'WC5 '+peer.id.slice(0,8)+' '+index+' '+fragments.length+' '+data})){
         throw new Error('The room connection was interrupted.');
       }
-      if(index<fragments.length-1)await pause(560);
+      lastSent=Date.now();
+    }
+    if(!peer.paired&&peers.has(peer.id))peer.timer=setTimeout(()=>peer.direct.close('Connection timed out.'),75000);
+  }
+  function publish(signal,peer){
+    const pending=outgoing.then(()=>transmit(signal,peer));
+    outgoing=pending.catch(()=>{});
+    return pending;
+  }
+  function choosePeers(players){
+    if(!self||!Array.isArray(players))return;
+    const candidates=role==='host'?players:players.filter(player=>player.name==='Crossing host');
+    for(const candidate of candidates){
+      const id=candidate?.id;
+      if(typeof id!=='string'||id===self||peers.has(id))continue;
+      const peer={id,parts:new Map(),consumed:false,paired:false};
+      peer.direct=createCoop(role,{
+        opened(){
+          if(finished)return;
+          peer.paired=true;
+          clearTimeout(peer.timer);
+          if(role==='guest'){clearTimeout(timeout);socket?.close();}
+          opened(id);
+        },
+        receive(packet){if(!finished)receive(packet,id);},
+        closed(reason){
+          clearTimeout(peer.timer);
+          peers.delete(id);
+          if(finished)return;
+          if(role==='guest')end(reason);
+          else disconnected?.(id,reason);
+        }
+      });
+      peers.set(id,peer);
+      if(role==='host')void peer.direct.invite().then(signal=>publish(signal,peer)).catch(error=>peer.direct.close(error.message));
     }
   }
-  function choosePeer(players){
-    if(peer||!self||!Array.isArray(players))return;
-    const id=players.find(player=>typeof player?.id==='string'&&player.id!==self)?.id;
-    if(!id)return;
-    peer=id;
-    clearTimeout(timeout);
-    timeout=setTimeout(()=>end('The invite connected to the room, but the browsers could not connect to each other.'),85000);
-    if(role==='host')void direct.invite().then(publish).catch(error=>end(error.message));
-  }
   async function handleSignal(entry){
-    if(consumed||entry?.playerId!==peer||typeof entry.text!=='string')return;
+    const peer=peers.get(entry?.playerId);
+    if(!peer||peer.consumed||typeof entry.text!=='string')return;
     const match=fragmentPattern.exec(entry.text);
-    if(!match)return;
-    const [,index,count,data]=match;
+    if(!match||match[1]!==self.slice(0,8))return;
+    const [,,index,count,data]=match;
     const total=Number(count);
     if(total<1||total>maximumFragments||Number(index)>=total)return;
-    parts.set(Number(index),data);
-    if(parts.size!==total)return;
-    const text=Array.from({length:total},(_,i)=>parts.get(i)??'').join('');
-    consumed=true;
-    const signal=await unseal(text,material,peer,role==='host'?'guest':'host');
-    if(role==='host')await direct.accept(signal);
-    else await publish(await direct.answer(signal));
+    peer.parts.set(Number(index),data);
+    if(peer.parts.size!==total)return;
+    const text=Array.from({length:total},(_,i)=>peer.parts.get(i)??'').join('');
+    peer.consumed=true;
+    try{
+      const signal=await unseal(text,material,peer.id,self,role==='host'?'guest':'host');
+      if(role==='host')await peer.direct.accept(signal);
+      else await publish(await peer.direct.answer(signal),peer);
+    }catch(error){peer.direct.close(error.message);}
   }
   async function connect(){
     material=await secretMaterial(secret);
@@ -135,30 +157,42 @@ export function createLinkedCoop(role,secret,{available,opened,receive,closed},e
       wire({type:'join',token:crypto.randomUUID(),create:role==='host',name:role==='host'?'Crossing host':'Crossing guest'});
     });
     socket.addEventListener('message',event=>{
-      if(finished||paired||typeof event.data!=='string')return;
+      if(finished||typeof event.data!=='string')return;
       let packet;
       try{packet=JSON.parse(event.data);}
       catch{return;}
       if(packet?.type==='welcome'){
         self=packet.player?.id;
         if(!self||packet.host!==(role==='host')){end('This invitation is unavailable.');return;}
-        if(role==='guest'&&!packet.players?.some(player=>player.id!==self)){
+        if(role==='guest'&&!packet.players?.some(player=>player.name==='Crossing host')){
           end('The host has left this crossing.');return;
         }
         clearTimeout(timeout);
+        if(role==='guest')timeout=setTimeout(()=>end('Could not establish a direct connection to the host.'),145000);
         available?.();
-        choosePeer(packet.players);
+        choosePeers(packet.players);
       }else if(packet?.type==='roster'){
-        choosePeer(packet.players);
+        choosePeers(packet.players);
       }else if(packet?.type==='chat'){
-        void handleSignal(packet.entry).catch(error=>end(error.message));
+        void handleSignal(packet.entry);
       }
     });
     socket.addEventListener('close',()=>{
-      if(!paired&&!finished)end(role==='guest'?'This invitation expired or its host left.':'Could not reach the room service.');
+      if(finished)return;
+      if(role==='guest'&&[...peers.values()].some(peer=>peer.paired))return;
+      end(role==='guest'?'This invitation expired or its host left.':'The room service disconnected.');
     });
   }
   timeout=setTimeout(()=>end('Could not reach the room service.'),12000);
   void connect().catch(error=>end(error.message));
-  return {role,send:direct.send,close:()=>end('Co-op room closed.')};
+  return {
+    role,
+    send(packet,id){
+      if(id!==undefined)return peers.get(id)?.direct.send(packet)??false;
+      let sent=false;
+      for(const peer of peers.values())if(peer.direct.send(packet))sent=true;
+      return sent;
+    },
+    close:()=>end('Co-op room closed.')
+  };
 }

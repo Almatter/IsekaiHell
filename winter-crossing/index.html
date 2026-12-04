@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#08131c">
   <meta name="description" content="An Isekai Hell action RPG. Follow the last watchfire across the frozen sea.">
-  <link rel="stylesheet" href="./game.css?v=4">
+  <link rel="stylesheet" href="./game.css?v=5">
   <title>Winter Crossing | Isekai Hell</title>
 </head>
 <body>
@@ -115,10 +115,12 @@
   <dialog id="coop">
     <h2 id="coop-title"></h2>
     <p id="coop-status" role="status"></p>
+    <label id="host-save-label" hidden>Host world<select id="host-save"></select></label>
     <label id="output-label" hidden>Invite link<textarea id="coop-output" readonly spellcheck="false"></textarea></label>
     <button id="coop-copy" hidden>Copy invite link</button>
     <label id="input-label">Invite link<input id="coop-input" type="url" autocomplete="off" spellcheck="false" maxlength="1024"></label>
     <div class="dialog-actions">
+      <button id="coop-create" class="primary" hidden>Create invite link</button>
       <button id="coop-submit" class="primary">Join crossing</button>
       <button id="coop-back">Back</button>
     </div>
@@ -136,9 +138,9 @@
     <label>Effects volume <input id="sound" type="range" min="0" max="1" step=".05" value=".75"></label>
     <label>Visual quality<select id="quality"><option value="auto">Standard</option><option value="low">Low</option></select></label>
     <label class="toggle-setting"><input id="fps-toggle" type="checkbox"> Show FPS counter</label>
-    <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="return-title" hidden>Return to title</button></div>
+    <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-<script type="module" src="./game.mjs?v=4"></script>
+<script type="module" src="./game.mjs?v=5"></script>
 </body>
 </html>

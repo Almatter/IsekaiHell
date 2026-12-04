@@ -41,7 +41,8 @@ function validate(data) {
     rank,renown:number(data.renown,0,9999),
     kit,stats:readStats(data.stats??startingKits[kit].stats),
     points:Number.isFinite(data.points)?number(data.points,0,100):(rank-1)*gradeCost,
-    weapon:(data.scavenged||kit==='watch')&&data.weapon==='heavy'?'heavy':'sword',spell:['ward','orb'].includes(data.spell)?data.spell:'shadow',
+    heavyUnlocked:data.heavyUnlocked===true||data.scavenged===true||kit==='watch',
+    weapon:(data.heavyUnlocked||data.scavenged||kit==='watch')&&data.weapon==='heavy'?'heavy':'sword',spell:['ward','orb'].includes(data.spell)?data.spell:'shadow',
     scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
   };
 }

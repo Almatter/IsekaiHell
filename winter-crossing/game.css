@@ -112,7 +112,6 @@ dialog input{accent-color:#dfbd8b}
  .touch-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;position:absolute;bottom:max(18px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right))}
  .touch-actions button{padding:.52rem .62rem;font-size:.83rem}
  .touch-actions button[aria-pressed="true"]{border-color:var(--gold);color:var(--pale)}
- .touch-actions .guard-control{grid-column:1/-1}
  #interact{bottom:172px}
 }
 @media(max-width:680px){

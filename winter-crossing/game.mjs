@@ -1,14 +1,17 @@
-import {createSoundscape} from './audio.mjs?v=3';
+import {createSoundscape} from './audio.mjs?v=4';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs';
 import {armorChoices,cleanName,createSaveBook,portraits,readArmor} from './saves.mjs?v=3';
 import {recolor} from './appearance.mjs?v=3';
-import {createCoop} from './coop.mjs?v=3';
+import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=4';
 import {crossesContact,inArc,resolveGuard} from './combat.mjs';
 import {characterGrade,fieldValues,gradeCost,grades,powerNames,readStats,startingKits,statDescriptions,statNames,weaponNames} from './progression.mjs';
 
 const $ = id => document.getElementById(id);
 const sound = createSoundscape();
 const canvas = $('world'), ctx = canvas.getContext('2d',{alpha:false});
+const poseLayer=document.createElement('canvas');
+poseLayer.width=poseLayer.height=256;
+const poseCtx=poseLayer.getContext('2d');
 const settingsKey = 'ih-winter-crossing.settings.v1';
 const book = createSaveBook(getStorage());
 const startPoint = {x:448,y:378}, fire = {x:1266,y:368};
@@ -33,7 +36,8 @@ let playerArt,partnerArt;
 let assetsReady=false, storageOk=true, runCheckpoint=null, characterOrigin='new', appearanceDraft, portraitRevision=0;
 let coop=null, coopConnected=false, coopStarted=false, remoteReady=false, partner=null, nextPacket=0;
 let partnerLook='', remoteStrike=0;
-let frameTime=0,frameCount=0, guardPointer=null, hitPause=0;
+let frameTime=0,frameCount=0,guardPointer=null,sprintPointer=null,hitPause=0;
+let guardWalkAtlas,sprintAtlas;
 const portraitImages = new Map();
 
 function getStorage(){
@@ -90,7 +94,7 @@ function restore(saved) {
     x:saved?.fire ? fire.x : startPoint.x, y:saved?.fire ? fire.y+57 : startPoint.y,
     id:saved?.id??crypto.randomUUID(),name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',
     kit:'scout',stats:readStats(startingKits.scout.stats),points:0,
-    scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0
+    scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,sprint:false,exhausted:false,staminaDelay:0,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0
   },saved ?? {});
   player.field=fieldValues(player.stats);
   player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;
@@ -116,7 +120,9 @@ function move(who,dx,dy) {
 function clearInputs() {
   keys.clear();
   guardPointer=null;
+  sprintPointer=null;
   player.guard=false;
+  player.sprint=false;
   stick.id = null;
   stick.x = stick.y = 0;
   $('stick').firstElementChild.style.transform='';
@@ -170,11 +176,13 @@ function updateHud() {
   $('resources').textContent = 'Rank ' + player.rank + ' · ' + player.focus + ' focus · ' + player.renown + ' renown';
   document.querySelector('[data-action=crouch]').setAttribute('aria-pressed',String(player.crouch));
   document.querySelector('[data-action=guard]').setAttribute('aria-pressed',String(player.guard));
+  document.querySelector('[data-action=sprint]').setAttribute('aria-pressed',String(player.sprint));
 }
 function costume(armor){
   return {
     idle:recolor(atlas,armor,{heroRows:true}),motion:recolor(motionAtlas,armor),stride:recolor(strideAtlas,armor),
-    guard:recolor(guardAtlas,armor),recoil:recolor(recoilAtlas,armor)
+    guard:recolor(guardAtlas,armor),recoil:recolor(recoilAtlas,armor),
+    guardWalk:recolor(guardWalkAtlas,armor),sprint:recolor(sprintAtlas,armor)
   };
 }
 function updateAppearance(){
@@ -357,6 +365,7 @@ function drawSheet(){
     ['Swordplay · '+grades[player.stats.Strength],'Time the windup and face your target.'],
     ['Guard · '+grades[player.stats.Vitality],'Hold Q or the on-screen guard button. A normal scout strike costs 29 stamina to block.'],
     ['Quiet Step · '+grades[player.stats.Precision],'Crouch to reduce detection.'],
+    ['Sprint · '+grades[player.stats.Speed],'Hold Shift or the on-screen Sprint button while moving. Costs 25 stamina per second.'],
     ['Dodge · '+grades[player.stats.Speed],'Dodge in your current facing direction. Costs 25 stamina.']
   ]);
   $('sheet-context').textContent=$('rest').open?'Spend your points here. Rest and save to keep these changes.':'Spend advancement points at the Last Watchfire.';
@@ -601,8 +610,12 @@ function tick(dt){
   if(n>1){x/=n;y/=n;}
   const directed=n>.10&&!player.action&&player.hurt<=0&&player.block<=0;
   player.guard=!player.action&&player.hurt<=0&&player.stamina>=12&&(keys.has('KeyQ')||guardPointer!==null);
+  const sprintHeld=keys.has('ShiftLeft')||keys.has('ShiftRight')||sprintPointer!==null;
+  if(!sprintHeld)player.exhausted=false;
+  player.sprint=directed&&sprintHeld&&!player.guard&&!player.exhausted&&player.stamina>=8;
+  if(player.sprint)player.crouch=false;
   if(directed){player.dx=x/Math.min(n,1);player.dy=y/Math.min(n,1);}
-  const speed=directed?(player.guard?74:player.crouch?95:196)*player.field.pace:0;
+  const speed=directed?(player.guard?74:player.crouch?95:player.sprint?286:196)*player.field.pace:0;
   const response=1-Math.exp(-18*dt);
   player.vx+=(x*speed-player.vx)*response;
   player.vy+=(y*speed-player.vy)*response;
@@ -612,14 +625,20 @@ function tick(dt){
   const travel=Math.hypot(player.x-fromX,player.y-fromY);
   player.moving=travel>dt*13;
   if(player.moving){
-    player.walk+=travel/(player.crouch?85:116);
+    player.walk+=travel/(player.guard?68:player.crouch?85:player.sprint?146:116);
     player.step+=travel;
     if(player.step>=103){
       player.step%=103;
       if(!player.crouch&&!player.guard)sound.play(player.y>730?'snow':'step');
     }
   }
-  if(!player.action&&!player.block&&player.hurt<=0) player.stamina=Math.min(player.field.stamina,player.stamina+(player.guard?8:32)*dt);
+  player.staminaDelay=Math.max(0,player.staminaDelay-dt);
+  if(player.sprint&&travel>dt*13){
+    player.stamina=Math.max(0,player.stamina-25*dt);
+    player.staminaDelay=.46;
+    if(player.stamina<8){player.exhausted=true;player.sprint=false;}
+  }
+  if(!player.sprint&&!player.action&&!player.block&&player.hurt<=0&&!player.staminaDelay) player.stamina=Math.min(player.field.stamina,player.stamina+(player.guard?8:32)*dt);
   updateAction(dt);
   if(!coopStarted||(coop.role==='host'&&remoteReady)) updateScout(dt);
   for(let i=effects.length-1;i>=0;i--){
@@ -640,22 +659,40 @@ function direction(who) {
   if(Math.abs(who.dx)>Math.abs(who.dy)) return who.dx>0?1:3;
   return who.dy>0?0:2;
 }
-function actorFrame(image,row,col,x,y,height,options={}) {
+function poseSource(image,row,col,options={}) {
   const rows=options.rows??((image===playerArt?.recoil||image===partnerArt?.recoil)?2:4);
-  const cellW=image.width/4,cellH=image.height/rows,width=height*cellW/cellH;
+  const w=image.width/4,h=image.height/rows;
+  return [col*w,row*h,w,h];
+}
+function actorFrame(image,row,col,x,y,height,options={}) {
+  const [left,top,w,h]=poseSource(image,row,col,options),width=height*w/h;
   ctx.save();
   ctx.translate(x,y);
   if(options.flip) ctx.scale(-1,1);
   if(options.twist) ctx.rotate(options.twist);
   ctx.globalAlpha=options.alpha??1;
-  ctx.drawImage(image,col*cellW,row*cellH,cellW,cellH,-width/2,-height*.89,width,height);
+  ctx.drawImage(image,left,top,w,h,-width/2,-height*.89,width,height);
   ctx.restore();
 }
 function drawPoses(x,y,height,first,second,fraction,options={}){
   const blend=clamp((fraction-.58)/.42,0,1);
-  const alpha=options.alpha??1;
-  if(blend<1) actorFrame(first[0],first[1],first[2],x,y,height,{...options,alpha:alpha*(1-blend)});
-  if(blend>0) actorFrame(second[0],second[1],second[2],x,y,height,{...options,alpha:alpha*blend});
+  if(blend<=0||blend>=1){actorFrame(...(blend<=0?first:second),x,y,height,options);return;}
+  const size=poseLayer.width;
+  poseCtx.clearRect(0,0,size,size);
+  // Accumulate weighted premultiplied pixels before compositing with the ice.
+  // Source-over painting two faded poses directly lets the ice show through.
+  poseCtx.globalCompositeOperation='lighter';
+  poseCtx.globalAlpha=1-blend;
+  poseCtx.drawImage(first[0],...poseSource(...first,options),0,0,size,size);
+  poseCtx.globalAlpha=blend;
+  poseCtx.drawImage(second[0],...poseSource(...second,options),0,0,size,size);
+  ctx.save();
+  ctx.translate(x,y);
+  if(options.flip)ctx.scale(-1,1);
+  if(options.twist)ctx.rotate(options.twist);
+  ctx.globalAlpha=options.alpha??1;
+  ctx.drawImage(poseLayer,-height/2,-height*.89,height,height);
+  ctx.restore();
 }
 function cycle(image, frames, phase, x,y,height,options){
   const index=Math.floor(phase);
@@ -699,11 +736,11 @@ function hero(who=player){
     const heading=who.action.heading??d;
     timedPoses(x,y,143,[[0,art.motion,0,heading],[.061,art.motion,3,heading],[.247,art.stride,1,heading],[.335,art.idle,0,heading]],who.action.t??.13,opts);
   }else if(who.guard){
-    const shift=who.moving?Math.sin(who.walk*Math.PI*4):0;
-    actorFrame(art.guard,3,d,x,y+shift*1.7,143,{...opts,twist:shift*.032});
+    if(who.moving)cycle(art.guardWalk,[[0,d],[1,d],[2,d],[3,d]],who.walk*4,x,y,143,opts);
+    else actorFrame(art.guard,3,d,x,y,143,opts);
   }else if(who.moving){
     const frames=who.crouch?[[1,d],[0,d],[2,d],[0,d]]:[[0,d],[1,d],[2,d],[3,d]];
-    cycle(who.crouch?art.motion:art.stride,frames,who.walk*4,x,y,143,opts);
+    cycle(who.crouch?art.motion:who.sprint?art.sprint:art.stride,frames,who.walk*4,x,y,143,opts);
   }else{
     actorFrame(who.crouch?art.motion:art.idle,0,d,x,y,143,opts);
   }
@@ -809,7 +846,7 @@ function frame(timestamp){
     if(partner){
       const x=partner.viewX,y=partner.viewY;
       partner.viewX+=(partner.x-partner.viewX)*blend;partner.viewY+=(partner.y-partner.viewY)*blend;
-      partner.walk+=Math.hypot(partner.viewX-x,partner.viewY-y)/(partner.crouch?85:116);
+      partner.walk+=Math.hypot(partner.viewX-x,partner.viewY-y)/(partner.guard?68:partner.crouch?85:partner.sprint?146:116);
       if(partner.action)partner.action.t+=dt;
       partner.hurt=Math.max(0,partner.hurt-dt);partner.block=Math.max(0,partner.block-dt);
     }
@@ -841,6 +878,7 @@ window.addEventListener('keydown',event=>{
   if(event.code==='Tab'&&!event.shiftKey&&event.target===canvas){event.preventDefault();openSheet();return;}
   if(moves.has(event.code)){event.preventDefault();keys.add(event.code);}
   if(event.code==='KeyQ'){event.preventDefault();keys.add(event.code);}
+  if(event.code==='ShiftLeft'||event.code==='ShiftRight'){event.preventDefault();keys.add(event.code);}
   if(event.code==='Space'&&event.target.tagName==='BUTTON') return;
   if(buttons[event.code]){event.preventDefault();if(!event.repeat) action(buttons[event.code]);}
   if(event.code==='KeyE'&&!event.repeat) interact();
@@ -874,6 +912,14 @@ for(const type of ['pointerup','pointercancel','lostpointercapture']) $('stick')
 });
 for(const button of document.querySelectorAll('[data-action]')) button.addEventListener('click',()=>action(button.dataset.action));
 const guardControl=document.querySelector('[data-action=guard]');
+const sprintControl=document.querySelector('[data-action=sprint]');
+sprintControl.addEventListener('pointerdown',event=>{
+  if(sprintPointer!==null)return;
+  sprintPointer=event.pointerId;sprintControl.setPointerCapture(event.pointerId);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture']) sprintControl.addEventListener(type,event=>{
+  if(event.pointerId===sprintPointer)sprintPointer=null;
+});
 guardControl.addEventListener('pointerdown',event=>{
   if(guardPointer!==null)return;
   guardPointer=event.pointerId;guardControl.setPointerCapture(event.pointerId);
@@ -893,6 +939,7 @@ $('resume').addEventListener('click',()=>{const saved=book.all()[0];if(saved)beg
 $('load').addEventListener('click',openSaves);
 $('close-saves').addEventListener('click',()=>$('saves').close());
 $('next').addEventListener('click',()=>{
+  sound.start();
   if(state==='death'){
     if(coopStarted){
       const worldState={...scout};
@@ -972,7 +1019,7 @@ function canRestTogether(){
 }
 function transmit(){
   nextPacket=now+.075;
-  const heroData=Object.fromEntries(['x','y','dx','dy','name','armor','crouch','moving','guard','hurt','block','weapon','rank','walk','stats'].map(key=>[key,player[key]]));
+  const heroData=Object.fromEntries(['x','y','dx','dy','name','armor','crouch','moving','guard','sprint','hurt','block','weapon','rank','walk','stats'].map(key=>[key,player[key]]));
   heroData.hidden=player.veil>0&&player.spell==='shadow';
   heroData.action=player.action?.kind;
   heroData.heading=player.action?.heading;
@@ -984,6 +1031,7 @@ function transmit(){
 function receiveCoop(packet){
   if(packet.kind==='start'&&coop.role==='guest'&&coopConnected&&!coopStarted){
     coopStarted=true;
+    clearInviteAddress();
     $('coop').close();
     begin(null);
     return;
@@ -1003,7 +1051,7 @@ function receiveCoop(packet){
       x:clamp(data.x,0,world.width),y:clamp(data.y,0,world.height),
       viewX:partner?.viewX??data.x,viewY:partner?.viewY??data.y,
       dx:clamp(data.dx,-1,1),dy:clamp(data.dy,-1,1),name:cleanName(data.name)||'Rotian scout',
-      crouch:data.crouch===true,moving:data.moving===true,hidden:data.hidden===true,guard:data.guard===true,
+      crouch:data.crouch===true,moving:data.moving===true,hidden:data.hidden===true,guard:data.guard===true,sprint:data.sprint===true,
       hurt:Number.isFinite(data.hurt)?clamp(data.hurt,0,.49):0,block:Number.isFinite(data.block)?clamp(data.block,0,.23):0,
       walk:partner?.walk??0,field:fieldValues(readStats(data.stats)),
       weapon:data.weapon==='heavy'?'heavy':'sword',
@@ -1047,36 +1095,36 @@ function receiveCoop(packet){
     if(packet.kind==='loot-granted'){player.renown+=2;sound.play('panel');notify('Recovered 2 renown');}
   }
 }
-function showLobbyCode(text,caption){
-  $('coop-output').value=text;
-  $('output-caption').textContent=caption;
-  $('output-label').hidden=false;
-  $('coop-copy').hidden=false;
+function clearInviteAddress(){
+  const url=new URL(location.href);
+  if(!url.searchParams.has('room'))return;
+  url.searchParams.delete('room');
+  history.replaceState(null,'',url);
 }
-async function openLobby(role){
-  endCoop();
-  const modal=$('coop');
-  $('coop-title').textContent=role==='host'?'Host a crossing':'Join a crossing';
-  $('coop-status').textContent=role==='host'?'Preparing your invitation…':'Paste the invitation from the host.';
-  $('coop-input').value='';
-  $('output-label').hidden=true;
-  $('coop-copy').hidden=true;
-  $('input-label').hidden=role==='host';
-  $('input-caption').textContent=role==='host'?'Partner’s reply code':'Host invitation code';
-  $('coop-submit').textContent=role==='host'?'Connect partner':'Create reply';
-  $('coop-submit').hidden=role==='host';
-  $('coop-submit').disabled=false;
-  $('coop-enter').hidden=true;
-  modal.showModal();
+function connectLobby(role,secret){
+  $('coop-status').textContent=role==='host'?'Creating a private room…':'Connecting to the host…';
+  $('input-label').hidden=true;
+  $('coop-submit').hidden=true;
   try{
-    const active=createCoop(role,{
+    const active=createLinkedCoop(role,secret,{
+      available(){
+        if(coop!==active||role!=='host')return;
+        $('coop-output').value=createInvite(secret);
+        $('output-label').hidden=false;
+        $('coop-copy').hidden=false;
+        $('coop-status').textContent='Share this link with your partner. The crossing begins when they connect.';
+      },
       opened(){
         if(coop!==active)return;
         coopConnected=true;
-        $('input-label').hidden=true;$('coop-submit').hidden=true;$('output-label').hidden=true;$('coop-copy').hidden=true;
-        $('coop-status').textContent=role==='host'?'Your partner has connected.':'Connected. Waiting for the host to begin.';
-        $('coop-enter').hidden=role!=='host';
-        $('coop-enter').textContent='Begin together';
+        if(role==='host'){
+          if(!coop.send({kind:'start'})){active.close();return;}
+          coopStarted=true;
+          $('coop').close();
+          begin(null);
+        }else{
+          $('coop-status').textContent='Connected. The crossing is starting…';
+        }
       },
       receive(packet){if(coop===active)receiveCoop(packet);},
       closed(message){
@@ -1084,54 +1132,47 @@ async function openLobby(role){
         const inGame=coopStarted;
         detachCoop();
         if(inGame)notify(message+' Continuing solo.',4);
-        else $('coop-status').textContent=message;
+        else{
+          $('coop-status').textContent=message;
+          $('coop-copy').hidden=true;
+          $('output-label').hidden=true;
+          $('input-label').hidden=role==='host';
+          $('coop-submit').hidden=role==='host';
+        }
       }
     });
     coop=active;
-    if(role==='host'){
-      const code=await active.invite();
-      if(coop!==active)return;
-      showLobbyCode(code,'Your invitation code');
-      $('coop-status').textContent='Send your invitation to your partner. Paste the reply they send back.';
-      $('input-label').hidden=false;
-      $('coop-submit').hidden=false;
-    }
   }catch(error){
-    if(modal.open)$('coop-status').textContent=error.message;
+    $('coop-status').textContent=error.message;
   }
 }
-$('host').addEventListener('click',()=>{sound.start();void openLobby('host');});
-$('join').addEventListener('click',()=>{sound.start();void openLobby('guest');});
-$('coop-back').addEventListener('click',()=>{endCoop();$('coop').close();});
-$('coop').addEventListener('cancel',endCoop);
+function openLobby(role,secret){
+  endCoop();
+  $('coop-title').textContent=role==='host'?'Host a crossing':'Join a crossing';
+  $('coop-input').value='';
+  $('coop-output').value='';
+  $('output-label').hidden=true;
+  $('coop-copy').hidden=true;
+  $('coop-copy').textContent='Copy invite link';
+  $('input-label').hidden=role==='host'||Boolean(secret);
+  $('coop-submit').hidden=role==='host'||Boolean(secret);
+  $('coop-status').textContent='Open an invite link to join automatically, or paste it here.';
+  $('coop').showModal();
+  if(role==='host')connectLobby(role,crypto.randomUUID().replaceAll('-',''));
+  else if(secret)connectLobby(role,secret);
+}
+$('host').addEventListener('click',()=>{sound.start();openLobby('host');});
+$('join').addEventListener('click',()=>{sound.start();openLobby('guest');});
+$('coop-back').addEventListener('click',()=>{endCoop();clearInviteAddress();$('coop').close();});
+$('coop').addEventListener('cancel',()=>{endCoop();clearInviteAddress();});
 $('coop-copy').addEventListener('click',async()=>{
-  try {await navigator.clipboard.writeText($('coop-output').value);$('coop-copy').textContent='Copied';}
+  try{await navigator.clipboard.writeText($('coop-output').value);$('coop-copy').textContent='Copied';}
   catch{$('coop-output').focus();$('coop-output').select();}
 });
-$('coop-submit').addEventListener('click',async()=>{
-  const active=coop, code=$('coop-input').value;
-  if(!active||!code.trim())return;
-  $('coop-submit').disabled=true;
-  try{
-    if(active.role==='host'){
-      await active.accept(code);
-      if(coop===active&&!coopConnected)$('coop-status').textContent='Connecting to your partner…';
-    }else{
-      const reply=await active.answer(code);
-      if(coop!==active)return;
-      showLobbyCode(reply,'Your reply code');
-      $('input-label').hidden=true;
-      $('coop-submit').hidden=true;
-      $('coop-status').textContent='Send this reply to the host so they can connect you.';
-    }
-  }catch(error){if(coop===active)$('coop-status').textContent=error.message;}
-  finally{if(coop===active)$('coop-submit').disabled=false;}
-});
-$('coop-enter').addEventListener('click',()=>{
-  if(coop?.role!=='host'||!coopConnected||!coop.send({kind:'start'}))return;
-  coopStarted=true;
-  $('coop').close();
-  begin(null);
+$('coop-submit').addEventListener('click',()=>{
+  const secret=roomFromLink($('coop-input').value);
+  if(!secret){$('coop-status').textContent='Paste a complete Winter Crossing invitation link.';return;}
+  connectLobby('guest',secret);
 });
 for(const id of ['quality','music','sound']){
   const input=$(id);
@@ -1153,14 +1194,17 @@ fpsControl.addEventListener('change',()=>{
 });
 updateFPS();
 sound.volume(settings.music,settings.sound);
-Promise.all(['terrain-overview','actors','motion','wake-sequence','effects','hero-stride','hero-guard','hero-recoil','scout-combat','scout-vertical'].map(file=>loadImage('./assets/'+file+'.webp'))).then(([overview,sprites,motion,intro,visualEffects,stride,guard,recoil,scoutArt,verticalArt])=>{
+Promise.all(['terrain-overview','actors','motion','wake-sequence','effects','hero-stride','hero-guard','hero-recoil','scout-combat','scout-vertical','hero-guard-walk','hero-sprint'].map(file=>loadImage('./assets/'+file+'.webp'))).then(([overview,sprites,motion,intro,visualEffects,stride,guard,recoil,scoutArt,verticalArt,guardWalk,sprintArt])=>{
   atlas=sprites;motionAtlas=motion;introAtlas=intro;effectAtlas=visualEffects;
   strideAtlas=stride;guardAtlas=guard;recoilAtlas=recoil;scoutAtlas=scoutArt;scoutVertical=verticalArt;
+  guardWalkAtlas=guardWalk;sprintAtlas=sprintArt;
   drawTerrain=terrainRenderer(overview);
   updateAppearance();
   assetsReady=true;
   updateTitle();
   $('loading').textContent='';
+  const invite=roomFromLink(location.href);
+  if(invite)openLobby('guest',invite);
 }).catch(error=>{
   console.error(error);
   $('loading').textContent='The crossing failed to load. Reload to retry.';

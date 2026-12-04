@@ -1,5 +1,5 @@
 import {createSoundscape} from './audio.mjs?v=7';
-import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs';
+import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=8';
 import {armorChoices,cleanName,createSaveBook,portraits,readArmor} from './saves.mjs?v=7';
 import {recolor} from './appearance.mjs?v=3';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
@@ -21,6 +21,7 @@ const scoutStrike = {prepare:.40,contact:.53,follow:.70,end:1.10,reach:88};
 const headings=[[0,1],[1,0],[0,-1],[-1,0]];
 const walls = [[144,184,210,135],[957,216,139,100],[1098,126,322,179],[1402,240,95,133],[22,772,211,237],[1340,724,185,285]];
 const camera = {x:0,y:0,w:0,h:0,zoom:1};
+const actorLayers = [];
 const keys = new Set(), stick = {id:null,x:0,y:0};
 const player = {x:startPoint.x,y:startPoint.y,hp:100,stamina:100,focus:3,id:'',name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0};
 let encounters=prepareEncounters(new Map(),1);
@@ -1107,6 +1108,9 @@ function paintEffect(kind,x,y,size,angle,alpha){
   ctx.drawImage(effectAtlas,frame%4*tileW,Math.floor(frame/4)*tileH,tileW,tileH,-size/2,-size/2,size,size);
   ctx.restore();
 }
+function onCamera(x,y,left,right,above,below){
+  return x>=camera.x-left&&x<=camera.x+camera.w+right&&y>=camera.y-above&&y<=camera.y+camera.h+below;
+}
 function vfx(){
   for(const fx of effects){
     if(fx.life<=0) continue;
@@ -1114,13 +1118,17 @@ function vfx(){
     const strike=fx.kind==='sword'||fx.kind==='heavy';
     const base=fx.kind==='heavy'?192:strike?146:fx.kind==='impact'?83:162;
     const envelope=Math.min(1,(1-phase)*2.8);
-    paintEffect(fx.kind,fx.x,fx.y,base*(.58+phase*.7),fx.angle,envelope);
+    const size=base*(.58+phase*.7),margin=size*.72;
+    if(onCamera(fx.x,fx.y,margin,margin,margin,margin))paintEffect(fx.kind,fx.x,fx.y,size,fx.angle,envelope);
   }
   for(const shot of shots.values()){
+    if(!onCamera(shot.x,shot.y-42,56,56,56,56))continue;
     ctx.save();ctx.translate(shot.x,shot.y-42);ctx.rotate(shot.angle);
     ctx.drawImage(lanceArt,-51,-16,102,32);ctx.restore();
   }
 }
+function actorDepth(actor){return actor===player?actor.y:actor.type&&!isGuest()?actor.y:actor.viewY;}
+function compareActorDepth(a,b){return actorDepth(a)-actorDepth(b);}
 function draw(){
   if(!drawTerrain||state==='start'||state==='title'||!viewport) return;
   const {width,height,scale}=viewport;
@@ -1133,25 +1141,37 @@ function draw(){
   const zoom=camera.zoom*scale;
   ctx.setTransform(zoom,0,0,zoom,-camera.x*zoom,-camera.y*zoom);
   drawTerrain(ctx,camera,settings.quality==='low');
-  const layers=[{y:player.y,render:()=>hero()}];
-  const visible=(x,y)=>x>=camera.x-165&&x<=camera.x+camera.w+165&&y>=camera.y-75&&y<=camera.y+camera.h+165;
+  actorLayers.length=0;
+  actorLayers.push(player);
+  const remote=isGuest();
   if(!cinematic){
-    for(const scout of encounters.values())if(presentEnemy(scout)&&visible(scout.x,scout.y))layers.push({y:scout.y,render:()=>enemy(scout)});
-    for(const member of readyTeammates())if(member.alive&&visible(member.viewX,member.viewY))layers.push({y:member.viewY,render:()=>hero(member)});
+    for(const scout of encounters.values()){
+      const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
+      if(presentEnemy(scout)&&onCamera(x,y,105,105,32,160))actorLayers.push(scout);
+    }
+    for(const {hero:member} of party.values()){
+      if(member?.alive&&onCamera(member.viewX,member.viewY,105,105,32,160))actorLayers.push(member);
+    }
   }
-  layers.sort((a,b)=>a.y-b.y);
-  for(const layer of layers) layer.render();
+  actorLayers.sort(compareActorDepth);
+  for(const actor of actorLayers){
+    if(actor.type)enemy(actor);
+    else hero(actor);
+  }
   vfx();
   if(!cinematic){
-    if(!player.scavenged)drawGlint(startPoint.x-15,startPoint.y-32);
+    if(!player.scavenged&&onCamera(startPoint.x,startPoint.y,50,50,30,70))drawGlint(startPoint.x-15,startPoint.y-32);
     if(!player.relic){
-      ctx.drawImage(relicArt,relicSupply.x-11,relicSupply.y-28,22,24);
-      drawGlint(relicSupply.x,relicSupply.y-15,.9);
-      if(player.fire)drawGlint(fire.x-26,fire.y-32,2.1);
+      if(onCamera(relicSupply.x,relicSupply.y,50,50,30,70)){
+        ctx.drawImage(relicArt,relicSupply.x-11,relicSupply.y-28,22,24);
+        drawGlint(relicSupply.x,relicSupply.y-15,.9);
+      }
+      if(player.fire&&onCamera(fire.x,fire.y,65,65,30,70))drawGlint(fire.x-26,fire.y-32,2.1);
     }
-    drawGlint(fire.x,fire.y-30,1.4);
+    if(onCamera(fire.x,fire.y,50,50,30,70))drawGlint(fire.x,fire.y-30,1.4);
     for(const scout of encounters.values()){
-      if(scout.drop&&visible(scout.x,scout.y))drawLoot(scout);
+      const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
+      if(scout.drop&&onCamera(x,y,80,80,30,110))drawLoot(scout);
       if(player.reveal>0&&liveEnemy(scout)){
         const x=clamp(scout.x,camera.x+42,camera.x+camera.w-42);
         const y=clamp(scout.y-138,camera.y+94,camera.y+camera.h-100);
@@ -1160,7 +1180,9 @@ function draw(){
     }
     if(coopStarted){
       drawChatBubble(isGuest()?guestId:'host',player.x,player.y);
-      for(const hero of readyTeammates())if(visible(hero.viewX,hero.viewY))drawChatBubble(hero.id,hero.viewX,hero.viewY);
+      for(const {hero} of party.values()){
+        if(hero&&onCamera(hero.viewX,hero.viewY,105,105,32,160))drawChatBubble(hero.id,hero.viewX,hero.viewY);
+      }
     }
   }
 }

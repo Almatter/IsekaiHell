@@ -809,3 +809,10 @@ select option:hover { background: #4f1720; color: #fff5e7; }
 
 .grant-section summary { cursor:var(--cursor-action); padding:8px 10px; border:1px solid transparent; transition:background .14s ease,border-color .14s ease,box-shadow .14s ease; }
 .grant-section summary:hover,.grant-section summary:focus-visible { border-color:var(--gold); background:linear-gradient(180deg,rgba(116,33,40,.96),rgba(48,13,17,.98)); box-shadow:0 0 14px rgba(212,186,115,.14),inset 3px 0 var(--teal); outline:none; }
+
+.character-data-notice { margin: 12px auto; width: min(94%, 1000px); }
+.character-data-body { padding: 16px; overflow: auto; max-height: min(75vh, calc(100dvh - 86px)); min-height: 0; }
+.character-data-body p { margin: 0; overflow-wrap: anywhere; }
+.character-data-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.character-data-actions button { min-height: 44px; }
+.character-data-body [hidden] { display: none; }

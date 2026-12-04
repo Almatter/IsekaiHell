@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=nav-row">
+  <link rel="stylesheet" href="css/app.css?v=character-data">
 </head>
 <body>
   <div class="world-grid"></div>
@@ -21,14 +21,10 @@
       </div>
     </div>
     <div class="top-actions" aria-label="Character data controls">
-      <button class="ui-btn ghost" id="btnImport" title="Import a character JSON file">Import</button>
-      <button class="ui-btn ghost" id="btnExport" title="Export this character as JSON">Export</button>
-      <button class="ui-btn" id="btnSaveLocal" title="Save this character in this browser">Save</button>
+      <button class="ui-btn" id="btnDataManagement" type="button" aria-haspopup="dialog">Data Management</button>
       <button class="ui-btn ghost sound-toggle" id="btnSound" type="button" aria-pressed="false" title="Toggle interface sounds">FX: Off</button>
       <button class="ui-btn ghost ambient-toggle" id="btnAmbient" type="button" aria-pressed="false" title="Toggle musical background ambience">Music: Off</button>
       <button class="ui-btn ghost" id="btnTrack" type="button" title="Cycle background music">Track: Wayfarer</button>
-      <button class="ui-btn danger subtle" id="btnReset" type="button" title="Clear the current on-screen build without deleting the browser save">Reset</button>
-      <input id="fileImport" type="file" accept="application/json,.json" hidden>
     </div>
     <nav class="site-nav" aria-label="Isekai Hell tools">
       <a class="site-link" href="index.html">Home</a>
@@ -39,6 +35,8 @@
       <a class="site-link" href="games.html">Games</a>
     </nav>
   </header>
+
+  <p id="characterDataNotice" class="character-data-notice rule-callout" role="status" hidden></p>
 
   <main class="app-shell">
     <aside class="rail">
@@ -232,7 +230,6 @@
         <div id="validationSummary"></div>
         <div class="review-actions">
           <button class="ui-btn" id="btnGenerateSheet">Generate Sheet</button>
-          <button class="ui-btn ghost" id="btnCopySheet">Copy Text</button>
         </div>
         <textarea id="sheetOutput" class="sheet-output" rows="28" spellcheck="false" placeholder="Generated character sheet will appear here."></textarea>
       </section>
@@ -271,6 +268,35 @@
     <button id="mobileReview">Review</button>
   </div>
 
+  <dialog id="characterDataDialog" aria-labelledby="characterDataTitle">
+    <form method="dialog" class="modal-card">
+      <div class="modal-head">
+        <h3 id="characterDataTitle">Data Management</h3>
+        <button class="icon-btn" aria-label="Close Data Management">×</button>
+      </div>
+      <div class="modal-form character-data-body">
+        <p id="characterDataCurrent"></p>
+        <label>Saved characters<select id="savedCharacters" class="no-enhance"></select></label>
+        <div class="character-data-actions">
+          <button type="button" class="ui-btn ghost" id="btnOpenCharacter">Open selected</button>
+          <button type="button" class="ui-btn ghost" id="btnNewCharacter">New character</button>
+          <button type="button" class="ui-btn" id="btnSaveLocal">Save character</button>
+        </div>
+        <small>Saved characters stay in this browser. Save before switching to keep your changes.</small>
+        <div class="character-data-actions">
+          <button type="button" class="ui-btn" id="btnShareCharacter">Copy share link</button>
+          <button type="button" class="ui-btn ghost" id="btnCopySheet">Copy sheet text</button>
+          <button type="button" class="ui-btn ghost" id="btnImport">Import JSON</button>
+          <button type="button" class="ui-btn ghost" id="btnExport">Export JSON</button>
+          <input id="fileImport" type="file" accept="application/json,.json" hidden>
+        </div>
+        <small>The link contains the current character, including notes and backstory. Anyone with the link can open this snapshot. Copy a new link after making changes.</small>
+        <label id="shareCharacterField" hidden><span>Share link</span><textarea id="shareCharacterUrl" rows="3" readonly></textarea></label>
+        <p id="characterDataStatus" role="status"></p>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="modal">
     <form method="dialog" class="modal-card">
       <div class="modal-head"><h3 id="modalTitle">Edit</h3><button value="cancel" class="icon-btn">×</button></div>
@@ -290,7 +316,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/app.js?v=0.12.2-audio"></script>
+  <script src="js/character-data.js?v=1"></script>
+  <script src="js/app.js?v=character-data"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

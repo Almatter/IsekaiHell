@@ -1510,6 +1510,7 @@ startupLow.addEventListener('change',()=>{
   $('quality').value=settings.quality;
   saveOptions();resize();
 });
+startupLow.disabled=false;
 async function loadCrossing(){
   const progress=$('asset-progress');
   progress.max=loadNames.length;progress.value=loadedArt.size;

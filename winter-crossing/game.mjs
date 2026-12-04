@@ -1,8 +1,10 @@
-import {createSoundscape} from './audio.mjs?v=2';
+import {createSoundscape} from './audio.mjs?v=3';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs';
-import {armorChoices,cleanName,createSaveBook,portraits,readArmor} from './saves.mjs';
-import {recolor} from './appearance.mjs';
-import {createCoop} from './coop.mjs';
+import {armorChoices,cleanName,createSaveBook,portraits,readArmor} from './saves.mjs?v=3';
+import {recolor} from './appearance.mjs?v=3';
+import {createCoop} from './coop.mjs?v=3';
+import {crossesContact,inArc,resolveGuard} from './combat.mjs';
+import {characterGrade,fieldValues,gradeCost,grades,powerNames,readStats,startingKits,statDescriptions,statNames,weaponNames} from './progression.mjs';
 
 const $ = id => document.getElementById(id);
 const sound = createSoundscape();
@@ -10,12 +12,14 @@ const canvas = $('world'), ctx = canvas.getContext('2d',{alpha:false});
 const settingsKey = 'ih-winter-crossing.settings.v1';
 const book = createSaveBook(getStorage());
 const startPoint = {x:448,y:378}, fire = {x:1266,y:368};
-const kit = {sword:{damage:25,reach:96,cost:22,windup:.18,end:.50},heavy:{damage:41,reach:114,cost:34,windup:.32,end:.72}};
+const kit = {sword:{damage:25,reach:92,cost:22,windup:.27,end:.66},heavy:{damage:41,reach:109,cost:34,windup:.43,end:.92}};
+const scoutStrike = {prepare:.40,contact:.53,follow:.70,end:1.10,reach:88};
+const headings=[[0,1],[1,0],[0,-1],[-1,0]];
 const walls = [[144,184,210,135],[957,216,139,100],[1098,126,322,179],[1402,240,95,133],[22,772,211,237],[1340,724,185,285]];
 const camera = {x:0,y:0,w:0,h:0,zoom:1};
 const keys = new Set(), stick = {id:null,x:0,y:0};
-const player = {x:startPoint.x,y:startPoint.y,hp:100,stamina:100,focus:3,id:'',name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',scavenged:false,fire:false,dx:1,dy:0,crouch:false,moving:false,action:null,step:0,hurt:0,veil:0,reveal:0};
-const scout = {x:822,y:414,dx:-1,dy:0,hp:71,alert:false,wind:0,recover:0,hurt:0,dead:0,patrol:0,drop:false};
+const player = {x:startPoint.x,y:startPoint.y,hp:100,stamina:100,focus:3,id:'',name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0};
+const scout = {x:822,y:414,dx:-1,dy:0,hp:71,alert:false,swing:-1,recover:0,hurt:0,dead:0,patrol:0,drop:false,vx:0,vy:0,walk:0,recoilX:0,recoilY:0};
 const route = [[822,414],[954,533],[743,572],[680,439]];
 const story = [
   'The snow had nearly covered them all.',
@@ -23,11 +27,13 @@ const story = [
   'One watchfire still burns. Recover the company dispatch. Rotia needs to know where the line broke.'
 ];
 const effects = [];
-let state = 'title', wake = 0, line = 0, last = performance.now(), now = 0, nextHud = 0;
-let noticeUntil = 0, drawTerrain, atlas, motionAtlas, introAtlas, effectAtlas, paletteAtlas, paletteMotion, viewport;
+let state = 'start', wake = 0, line = 0, last = performance.now(), now = 0, nextHud = 0;
+let noticeUntil=0,drawTerrain,atlas,motionAtlas,introAtlas,effectAtlas,strideAtlas,guardAtlas,recoilAtlas,scoutAtlas,scoutVertical,viewport;
+let playerArt,partnerArt;
 let assetsReady=false, storageOk=true, runCheckpoint=null, characterOrigin='new', appearanceDraft, portraitRevision=0;
-let coop=null, coopConnected=false, coopStarted=false, remoteReady=false, partner=null, partnerAtlas=null, partnerMotion=null, nextPacket=0;
+let coop=null, coopConnected=false, coopStarted=false, remoteReady=false, partner=null, nextPacket=0;
 let partnerLook='', remoteStrike=0;
+let frameTime=0,frameCount=0, guardPointer=null, hitPause=0;
 const portraitImages = new Map();
 
 function getStorage(){
@@ -47,17 +53,19 @@ const initial = read(settingsKey);
 const settings = {
   quality:initial?.quality === 'low' ? 'low' : 'auto',
   music:Number.isFinite(initial?.music) ? clamp(initial.music,0,1) : .65,
-  sound:Number.isFinite(initial?.sound) ? clamp(initial.sound,0,1) : .75
+  sound:Number.isFinite(initial?.sound) ? clamp(initial.sound,0,1) : .75,
+  fps:initial?.fps===true
 };
 function saveOptions() { write(settingsKey,settings); }
 function restSave() {
-  runCheckpoint = Object.fromEntries(['id','name','armor','portrait','fire','rank','renown','weapon','spell','scavenged'].map(k=>[k,player[k]]));
+  runCheckpoint = Object.fromEntries(['id','name','armor','portrait','fire','rank','renown','weapon','spell','scavenged','kit','stats','points'].map(k=>[k,player[k]]));
   storageOk=book.save(runCheckpoint);
   updateTitle();
   return storageOk;
 }
 function updateTitle() {
   const available=book.all();
+  $('press-start').disabled=!assetsReady;
   for(const id of ['begin','host','join']) $(id).disabled=!assetsReady;
   $('resume').disabled=!assetsReady||!available.length;
   $('load').disabled=!assetsReady||!available.length;
@@ -80,19 +88,21 @@ function openSaves() {
 function restore(saved) {
   Object.assign(player,{
     x:saved?.fire ? fire.x : startPoint.x, y:saved?.fire ? fire.y+57 : startPoint.y,
-    id:saved?.id??crypto.randomUUID(),name:'',armor:readArmor(),portrait:'neutral',stamina:100,focus:3,rank:1,renown:0,weapon:'sword',spell:'shadow',
-    scavenged:false,fire:false,dx:1,dy:0,crouch:false,moving:false,action:null,step:0,hurt:0,veil:0,reveal:0
+    id:saved?.id??crypto.randomUUID(),name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',
+    kit:'scout',stats:readStats(startingKits.scout.stats),points:0,
+    scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0
   },saved ?? {});
-  player.hp = maxHealth();
+  player.field=fieldValues(player.stats);
+  player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;
   resetScout();
-  effects.length = 0;
+  effects.length = 0;hitPause=0;
   updateAppearance();
   updateHud();
 }
 function resetScout() {
-  Object.assign(scout,{x:822,y:414,dx:-1,dy:0,hp:71,alert:false,wind:0,recover:0,hurt:0,dead:0,patrol:0,drop:false});
+  Object.assign(scout,{x:822,y:414,viewX:822,viewY:414,dx:-1,dy:0,hp:71,alert:false,swing:-1,recover:0,hurt:0,dead:0,patrol:0,drop:false,vx:0,vy:0,walk:0,recoilX:0,recoilY:0});
 }
-function maxHealth() { return 100 + 12*(player.rank-1); }
+function maxHealth() { return player.field.health; }
 function distance(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
 function insideWall(x,y) {
   return walls.some(([left,top,w,h])=>x>=left-10&&x<=left+w+10&&y>=top-7&&y<=top+h+7);
@@ -105,14 +115,20 @@ function move(who,dx,dy) {
 }
 function clearInputs() {
   keys.clear();
+  guardPointer=null;
+  player.guard=false;
   stick.id = null;
   stick.x = stick.y = 0;
   $('stick').firstElementChild.style.transform='';
 }
 function display(next) {
   state = next;
-  $('cover').hidden = next !== 'title';
-  canvas.hidden = next === 'title';
+  const cover=next==='start'||next==='title';
+  $('cover').hidden = !cover;
+  canvas.hidden = cover;
+  $('press-start').hidden=next!=='start';
+  $('title-menu').hidden=next!=='title';
+  $('settings').hidden=next==='start';
   $('hud').hidden = next !== 'play';
   $('controls').hidden = next !== 'play';
   $('dialogue').hidden = !['intro','death','dispatch'].includes(next);
@@ -143,7 +159,7 @@ function notify(text,seconds=2.3) {
   noticeUntil = now+seconds;
 }
 function updateHud() {
-  const health = Math.round(player.hp / maxHealth() * 100), stamina = Math.floor(player.stamina);
+  const health = Math.round(player.hp / maxHealth() * 100), stamina = Math.floor(100*player.stamina/player.field.stamina);
   for (const [name,value] of [['health',health],['stamina',stamina]]) {
     const bar = document.querySelector('.'+name);
     bar.setAttribute('aria-valuenow',String(value));
@@ -153,11 +169,16 @@ function updateHud() {
   $('hero-name').textContent=player.name;
   $('resources').textContent = 'Rank ' + player.rank + ' · ' + player.focus + ' focus · ' + player.renown + ' renown';
   document.querySelector('[data-action=crouch]').setAttribute('aria-pressed',String(player.crouch));
+  document.querySelector('[data-action=guard]').setAttribute('aria-pressed',String(player.guard));
+}
+function costume(armor){
+  return {
+    idle:recolor(atlas,armor,{heroRows:true}),motion:recolor(motionAtlas,armor),stride:recolor(strideAtlas,armor),
+    guard:recolor(guardAtlas,armor),recoil:recolor(recoilAtlas,armor)
+  };
 }
 function updateAppearance(){
-  if(!atlas||!motionAtlas) return;
-  paletteAtlas=recolor(atlas,player.armor,{heroRows:true});
-  paletteMotion=recolor(motionAtlas,player.armor);
+  if(strideAtlas)playerArt=costume(player.armor);
 }
 function makeArmorOptions(){
   for(const [part,options] of Object.entries(armorChoices)){
@@ -213,13 +234,29 @@ function openCharacter(origin){
   $('character-title').textContent=origin==='new'?'The Survivor':'Refit armor';
   $('confirm-character').textContent=origin==='new'?'Begin crossing':'Wear this armor';
   $('character-name').value=player.name;
+  $('starting-kit').hidden=origin!=='new';
   const form=$('character-form');
   form.elements.namedItem('portrait').value=appearanceDraft.portrait;
   for(const [part,value] of Object.entries(appearanceDraft.armor)) form.elements.namedItem(part).value=value;
+  if(origin==='new'){
+    $('kit-select').value='scout';
+    $('training-select').value='Vitality';
+    updateKitSummary();
+  }
   $('character').showModal();
   void drawPortrait();
 }
 makeArmorOptions();
+for(const [id,entry] of Object.entries(startingKits)) $('kit-select').add(new Option(entry.name,id));
+for(const name of statNames)$('training-select').add(new Option(name+' +1 grade',name));
+function updateKitSummary(){
+  const selected=startingKits[$('kit-select').value];
+  const attributes=Object.keys(selected.stats).map(name=>name+' E').join(' · ');
+  $('kit-summary').textContent=weaponNames[selected.weapon]+' · '+powerNames[selected.spell]+' · '+attributes;
+  $('training-summary').textContent=statDescriptions[$('training-select').value];
+}
+$('kit-select').addEventListener('change',updateKitSummary);
+$('training-select').addEventListener('change',updateKitSummary);
 $('character-form').addEventListener('change',event=>{
   const {name,value}=event.target;
   if(name==='portrait'&&portraits.includes(value)) appearanceDraft.portrait=value;
@@ -239,6 +276,13 @@ $('character-form').addEventListener('submit',event=>{
   updateAppearance();
   $('character').close();
   if(characterOrigin==='new'){
+    player.kit=$('kit-select').value;
+    const chosen=startingKits[player.kit];
+    player.weapon=chosen.weapon;player.spell=chosen.spell;
+    player.stats=readStats(chosen.stats);
+    player.stats[$('training-select').value]++;
+    player.field=fieldValues(player.stats);
+    player.hp=player.field.health;player.stamina=player.field.stamina;player.focus=player.field.focus;
     restSave();
     display('play');
     if(coopStarted) coop.send({kind:'ready'});
@@ -248,7 +292,7 @@ $('character-form').addEventListener('submit',event=>{
 $('character-name').addEventListener('input',event=>event.target.setCustomValidity(''));
 function restLabels(){
   $('weapon').value=player.weapon;
-  $('weapon').options[1].disabled=!player.scavenged;
+  $('weapon').options[1].disabled=!player.scavenged&&player.kit!=='watch';
   $('spell').value=player.spell;
   $('weapon-art').dataset.icon=player.weapon;
   $('spell-art').dataset.icon=player.spell;
@@ -260,8 +304,71 @@ function restLabels(){
   }[player.spell];
   const cost = player.rank * 2;
   $('level').disabled=player.renown<cost || player.rank===12;
-  $('rest-info').textContent='Rank '+player.rank+' · '+player.renown+' renown'+(player.rank===12 ? ' · Highest rank' : ' · Next rank costs '+cost);
+  $('rest-info').textContent='Rank '+player.rank+' · '+player.renown+' renown · '+player.points+' unspent points'+(player.rank===12 ? ' · Highest rank' : ' · Next rank costs '+cost+' renown');
 }
+function sheetDefinition(id,entries){
+  const root=$(id);root.replaceChildren();
+  for(const [title,description] of entries){
+    const dt=document.createElement('dt'),dd=document.createElement('dd');
+    dt.textContent=title;dd.textContent=description;root.append(dt,dd);
+  }
+}
+function drawSheet(){
+  const values=player.field;
+  $('sheet-name').textContent=player.name;
+  $('sheet-rank').textContent='Rank '+player.rank+' · Character grade '+characterGrade(player.stats)+' · '+player.renown+' renown · '+startingKits[player.kit].name;
+  $('sheet-points').textContent=player.points+' unspent points · '+gradeCost+' points per grade';
+  const numbers={
+    Strength:(kit[player.weapon].damage+values.melee)+' melee damage',
+    Precision:Math.round(183*values.sight)+' standing / '+Math.round(94*values.sight)+' crouched detection range',
+    Intelligence:values.focus+' max focus · '+Math.round(values.duration*100)+'% power duration',
+    Vitality:values.health+' max health · '+values.stamina+' max stamina',
+    Speed:Math.round(values.pace*100)+'% movement and dash speed'
+  };
+  const list=$('sheet-stats');list.replaceChildren();
+  for(const name of statNames){
+    const rank=player.stats[name],row=document.createElement('div');
+    const title=document.createElement('strong'),desc=document.createElement('small'),button=document.createElement('button');
+    row.className='stat-row';
+    title.textContent=name+' · '+grades[rank];desc.textContent=numbers[name]+'. '+statDescriptions[name];
+    button.textContent=rank===5?'Grade A':grades[rank]+' to '+grades[rank+1];
+    button.setAttribute('aria-label','Raise '+name+' to grade '+(grades[rank+1]??'A')+' for '+gradeCost+' points');
+    button.disabled=rank===5||player.points<gradeCost||!$('rest').open;
+    button.addEventListener('click',()=>{
+      if(player.points<gradeCost||player.stats[name]>=5||!$('rest').open)return;
+      const before=player.field;
+      player.stats[name]++;player.points-=gradeCost;player.field=fieldValues(player.stats);
+      player.hp+=player.field.health-before.health;
+      player.stamina+=player.field.stamina-before.stamina;
+      player.focus+=player.field.focus-before.focus;
+      restLabels();updateHud();drawSheet();sound.play('save');
+    });
+    row.append(title,desc,button);list.append(row);
+  }
+  const outfit=Object.entries(armorChoices).map(([part,choices])=>choices.find(item=>item.id===player.armor[part]).label).join(' · ');
+  const spellBase={shadow:4.5,ward:8,orb:11};
+  const powerDesc={shadow:'Break pursuit and hide from the scout.',ward:'Absorb most of the next blow.',orb:'Reveal the scout beyond your view.'};
+  sheetDefinition('sheet-loadout',[
+    [weaponNames[player.weapon],numbers.Strength+' · '+kit[player.weapon].cost+' stamina per strike'],
+    ['Rotian infantry armor',outfit],
+    [powerNames[player.spell],powerDesc[player.spell]+' '+(spellBase[player.spell]*values.duration).toFixed(1)+' s · 1 focus per cast']
+  ]);
+  sheetDefinition('sheet-skills',[
+    ['Swordplay · '+grades[player.stats.Strength],'Time the windup and face your target.'],
+    ['Guard · '+grades[player.stats.Vitality],'Hold Q or the on-screen guard button. A normal scout strike costs 29 stamina to block.'],
+    ['Quiet Step · '+grades[player.stats.Precision],'Crouch to reduce detection.'],
+    ['Dodge · '+grades[player.stats.Speed],'Dodge in your current facing direction. Costs 25 stamina.']
+  ]);
+  $('sheet-context').textContent=$('rest').open?'Spend your points here. Rest and save to keep these changes.':'Spend advancement points at the Last Watchfire.';
+}
+function openSheet(){
+  if(state!=='play'||$('hero-sheet').open||$('options').open||$('character').open)return;
+  clearInputs();drawSheet();$('hero-sheet').showModal();
+}
+$('hero-sheet-button').addEventListener('click',openSheet);
+$('rest-sheet').addEventListener('click',openSheet);
+$('close-sheet').addEventListener('click',()=>$('hero-sheet').close());
+$('hero-sheet').addEventListener('close',()=>{if(!$('rest').open)canvas.focus({preventScroll:true});});
 function interaction() {
   if(distance(player,fire)<90 && !scout.alert) return 'watchfire';
   if(!player.scavenged && distance(player,startPoint)<68) return 'dispatch';
@@ -292,19 +399,23 @@ function interact() {
   }
 }
 function action(kind) {
-  if(state!=='play'||$('rest').open||$('options').open||$('character').open) return;
+  if(state!=='play'||$('rest').open||$('options').open||$('character').open||$('hero-sheet').open) return;
   if(kind==='crouch' && !player.action) { player.crouch=!player.crouch;updateHud();return; }
-  if(player.action || player.hurt>.11) return;
+  if(player.action || player.hurt>.11 || player.block>0 || (player.guard&&kind!=='dodge')) return;
   const blade=kit[player.weapon];
   if(kind==='attack' && player.stamina>=blade.cost){
     player.stamina-=blade.cost;
-    player.action={kind,t:0,trigger:false};
+    const heading=direction(player);
+    const [dx,dy]=headings[heading];
+    player.dx=dx;player.dy=dy;
+    player.action={kind,t:0,heading};
   }
   if(kind==='dodge'&&player.stamina>=25){
     player.stamina-=25;
     player.crouch=false;
     const heading=direction(player);
-    const [x,y]=[[0,1],[1,0],[0,-1],[-1,0]][heading];
+    const [x,y]=headings[heading];
+    player.guard=false;
     player.action={kind,t:0,heading,x,y};
     sound.play('dodge');
   }
@@ -314,23 +425,56 @@ function action(kind) {
     sound.play('spell');
   }
 }
-function strikeScout(amount){
+function recoil(who,source,duration,strength){
+  const distance=Math.hypot(who.x-source.x,who.y-source.y)||1;
+  who.recoilX=(who.x-source.x)/distance*strength;
+  who.recoilY=(who.y-source.y)/distance*strength;
+  who.hurt=duration;
+}
+function applyRecoil(who,dt){
+  if(who.hurt<=0)return;
+  move(who,who.recoilX*dt,who.recoilY*dt);
+  who.recoilX*=Math.exp(-11*dt);
+  who.recoilY*=Math.exp(-11*dt);
+  who.hurt=Math.max(0,who.hurt-dt);
+}
+function strikeScout(amount,source){
   if(scout.hp<=0) return;
   scout.hp=Math.max(0,scout.hp-amount);
-  scout.hurt=.18;
+  recoil(scout,source,.36,235);
+  scout.vx=scout.vy=0;scout.swing=-1;scout.recover=.14;
   scout.alert=scout.hp>0;
-  if(!scout.hp){scout.drop=true;scout.dead=.25;scout.wind=0;scout.recover=0;}
-  burst('impact',scout.x,scout.y-37,.27);
+  if(!scout.hp){scout.drop=true;scout.dead=.25;scout.recover=0;}
+  const direction=Math.atan2(scout.y-source.y,scout.x-source.x);
+  burst('impact',scout.x-Math.cos(direction)*17,scout.y-50-Math.sin(direction)*17,.25,direction);
+  if(!coopStarted)hitPause=.041;
   sound.play('hit');
 }
-function hurtPlayer(amount){
+function hurtPlayer(amount,source){
   if(player.action?.kind==='dodge'&&player.action.t<.26) return;
+  const result=resolveGuard(player,source,amount);
+  player.stamina-=result.cost;
+  if(result.blocked){
+    player.block=.23;
+    recoil(player,source,.13,91);
+    burst('absorb',player.x+player.dx*22,player.y-57+player.dy*22,.23);
+    sound.play('block');
+    if(!coopStarted)hitPause=.043;
+    updateHud();
+    return;
+  }
+  if(result.broken){player.guard=false;notify('Guard broken');}
   if(player.veil>0&&player.spell==='ward') { player.veil=0; amount=Math.ceil(amount*.25);burst('absorb',player.x,player.y-40,.40); }
   player.hp=Math.max(0,player.hp-amount);
-  player.hurt=.28;
-  if(player.action?.kind==='attack' && !player.action.trigger) player.action=null;
+  recoil(player,source,result.broken?.49:.36,209);
+  player.action=null;
+  player.vx=player.vy=0;
+  burst('impact',player.x,player.y-52,.25);
+  if(!coopStarted)hitPause=.053;
   sound.play('hurt');
+  updateHud();
   if (!player.hp) {
+    for(const id of ['hero-sheet','character','chart','rest','options']) if($(id).open)$(id).close();
     display('death');
     showLine('The ice claims another',runCheckpoint?'Return to the Last Watchfire.':'Rise again where your company fell.','Rise again');
     sound.state('crossing');
@@ -340,13 +484,14 @@ function updateAction(dt){
   const current=player.action;
   if(!current) return;
   const blade=kit[player.weapon];
+  const before=current.t;
   current.t+=dt;
   if(current.kind==='dodge') {
-    if(current.t<.28) move(player,current.x*390*dt,current.y*390*dt);
+    if(current.t<.28) move(player,current.x*390*player.field.pace*dt,current.y*390*player.field.pace*dt);
     if(current.t>.36) player.action=null;
   } else if(current.kind==='attack'){
-    if (current.t>=blade.windup && !current.trigger) {
-      current.trigger=true;
+    if(current.t>blade.windup-.09&&current.t<blade.windup+.09)move(player,player.dx*95*dt,player.dy*95*dt);
+    if (crossesContact(before,current.t,blade.windup)) {
       sound.play('strike');
       const angle=Math.atan2(player.dy,player.dx);
       burst(player.weapon,player.x+player.dx*51,player.y-35+player.dy*51,.25,angle);
@@ -362,11 +507,11 @@ function updateAction(dt){
       current.trigger=true;
       if(player.spell==='orb'){
         player.veil=0;
-        player.reveal=11;
-      } else player.veil=player.spell==='ward'?8:4.5;
+        player.reveal=11*player.field.duration;
+      } else player.veil=(player.spell==='ward'?8:4.5)*player.field.duration;
       burst(player.spell,player.x,player.y-42,.63);
       if(coopStarted) coop.send({kind:'effect',effect:player.spell,angle:0});
-      if(player.spell==='shadow'&&(!coopStarted||coop.role==='host')){scout.alert=false;scout.wind=0;scout.recover=.4;}
+      if(player.spell==='shadow'&&(!coopStarted||coop.role==='host')){scout.alert=false;scout.swing=-1;scout.recover=.4;}
     }
     if(current.t>.51) player.action=null;
   }
@@ -377,12 +522,10 @@ function burst(kind,x,y,length,angle=0){
 }
 function hitFrom(who){
   const blade=kit[who.weapon];
-  const gap=distance(who,scout);
-  const dot=(scout.x-who.x)*who.dx+(scout.y-who.y)*who.dy;
-  if(gap<blade.reach&&dot>Math.max(-18,gap*.29)) strikeScout(blade.damage+(who.rank-1)*3);
+  if(inArc(who,scout,blade.reach,who.field.arc)) strikeScout(blade.damage+who.field.melee,who);
 }
 function updateScout(dt) {
-  scout.hurt=Math.max(0,scout.hurt-dt);
+  applyRecoil(scout,dt);
   if (scout.hp<=0) {scout.dead=Math.max(0,scout.dead-dt);return;}
   const localTarget=state==='play'&&(player.veil<=0||player.spell!=='shadow');
   const remoteTarget=partner&&remoteReady&&!partner.hidden;
@@ -390,34 +533,47 @@ function updateScout(dt) {
   const gap=distance(target,scout);
   const unseen=target===partner?!remoteTarget:!localTarget;
   const dot=(target.x-scout.x)*scout.dx+(target.y-scout.y)*scout.dy;
-  const sight=target.crouch ? 94 : 183;
+  const sight=(target.crouch?94:183)*target.field.sight;
   if(!scout.alert && !unseen && (gap<58 || (gap<sight && dot>gap*.18))) {
     scout.alert=true;sound.play('alert');notify('The Horde scout heard you');
   }
   if(scout.alert && (gap>360 || (distance(target,fire)<80 && gap>145))) scout.alert=false;
   scout.recover=Math.max(0,scout.recover-dt);
-  if(scout.wind>0) {
-    scout.wind-=dt;
-    if(scout.wind<=0){
-      scout.recover=.78;
-      if(gap<90&&!unseen){
-        if(target===partner) coop?.send({kind:'hit'});
-        else hurtPlayer(23);
-      }
+  if(scout.swing>=0) {
+    const before=scout.swing;
+    scout.swing+=dt;
+    if(scout.swing>=scoutStrike.prepare&&scout.swing<scoutStrike.follow){
+      const speed=scout.swing<scoutStrike.contact?114:46;
+      move(scout,scout.dx*speed*dt,scout.dy*speed*dt);
     }
+    if(crossesContact(before,scout.swing,scoutStrike.contact)){
+      const angle=Math.atan2(scout.dy,scout.dx);
+      burst('heavy',scout.x+scout.dx*45,scout.y-38+scout.dy*45,.24,angle);
+      sound.play('strike');
+      if(coopStarted)coop.send({kind:'scout-swing',angle});
+      if(localTarget&&inArc(scout,player,scoutStrike.reach,.59))hurtPlayer(23,scout);
+      if(remoteTarget&&inArc(scout,partner,scoutStrike.reach,.59))coop.send({kind:'hit',x:scout.x,y:scout.y});
+    }
+    if(scout.swing>=scoutStrike.end){scout.swing=-1;scout.recover=.20;}
     return;
   }
   if(scout.hurt>0 || scout.recover>0) return;
-  if(scout.alert && gap<75) {
-    scout.wind=.53;sound.play('alert');return;
+  if(scout.alert && !unseen && gap<81 && gap>1) {
+    scout.dx=(target.x-scout.x)/gap;scout.dy=(target.y-scout.y)/gap;
+    scout.vx=scout.vy=0;scout.swing=0;sound.play('alert');return;
   }
   const goal=scout.alert ? target : {x:route[scout.patrol][0],y:route[scout.patrol][1]};
   const d=distance(scout,goal);
   if(d<8 && !scout.alert){scout.patrol=(scout.patrol+1)%route.length;return;}
   if(d<1) return;
-  scout.dx=(goal.x-scout.x)/d;scout.dy=(goal.y-scout.y)/d;
   const rate=scout.alert?139:71;
-  move(scout,scout.dx*rate*dt,scout.dy*rate*dt);
+  const damping=1-Math.exp(-10*dt);
+  scout.vx+=((goal.x-scout.x)/d*rate-scout.vx)*damping;
+  scout.vy+=((goal.y-scout.y)/d*rate-scout.vy)*damping;
+  const speed=Math.hypot(scout.vx,scout.vy);
+  if(speed>1){scout.dx=scout.vx/speed;scout.dy=scout.vy/speed;}
+  move(scout,scout.vx*dt,scout.vy*dt);
+  scout.walk+=speed*dt/91;
 }
 function tick(dt){
   if(noticeUntil<=now) $('notice').textContent='';
@@ -430,29 +586,40 @@ function tick(dt){
     if(wake>.9){display('customization');openCharacter('new');}
   }
   if(state!=='play') return;
-  if($('rest').open||$('options').open||$('character').open) {
+  if($('rest').open||$('options').open||$('character').open||$('hero-sheet').open) {
     if(coopStarted&&remoteReady&&coop.role==='host')updateScout(dt);
     return;
   }
-  player.hurt=Math.max(0,player.hurt-dt);
+  if(hitPause>0){hitPause-=dt;return;}
+  applyRecoil(player,dt);
+  player.block=Math.max(0,player.block-dt);
   player.veil=Math.max(0,player.veil-dt);
   player.reveal=Math.max(0,player.reveal-dt);
   let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+stick.x;
   let y=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'))+stick.y;
   const n=Math.hypot(x,y);
   if(n>1){x/=n;y/=n;}
-  player.moving=n>.10 && !player.action;
+  const directed=n>.10&&!player.action&&player.hurt<=0&&player.block<=0;
+  player.guard=!player.action&&player.hurt<=0&&player.stamina>=12&&(keys.has('KeyQ')||guardPointer!==null);
+  if(directed){player.dx=x/Math.min(n,1);player.dy=y/Math.min(n,1);}
+  const speed=directed?(player.guard?74:player.crouch?95:196)*player.field.pace:0;
+  const response=1-Math.exp(-18*dt);
+  player.vx+=(x*speed-player.vx)*response;
+  player.vy+=(y*speed-player.vy)*response;
+  if(player.action||player.hurt>0||player.block>0)player.vx=player.vy=0;
+  const fromX=player.x,fromY=player.y;
+  move(player,player.vx*dt,player.vy*dt);
+  const travel=Math.hypot(player.x-fromX,player.y-fromY);
+  player.moving=travel>dt*13;
   if(player.moving){
-    player.dx=x/Math.min(n,1);player.dy=y/Math.min(n,1);
-    const speed=player.crouch?95:196;
-    move(player,x*speed*dt,y*speed*dt);
-    player.step+=dt;
-    if(player.step>(player.crouch?.41:.28)){
-      player.step=0;
-      sound.play(player.crouch||player.y>730?'snow':'step');
+    player.walk+=travel/(player.crouch?85:116);
+    player.step+=travel;
+    if(player.step>=103){
+      player.step%=103;
+      if(!player.crouch&&!player.guard)sound.play(player.y>730?'snow':'step');
     }
   }
-  if(!player.action) player.stamina=Math.min(100,player.stamina+32*dt);
+  if(!player.action&&!player.block&&player.hurt<=0) player.stamina=Math.min(player.field.stamina,player.stamina+(player.guard?8:32)*dt);
   updateAction(dt);
   if(!coopStarted||(coop.role==='host'&&remoteReady)) updateScout(dt);
   for(let i=effects.length-1;i>=0;i--){
@@ -474,7 +641,8 @@ function direction(who) {
   return who.dy>0?0:2;
 }
 function actorFrame(image,row,col,x,y,height,options={}) {
-  const cellW=image.width/4,cellH=image.height/(options.rows??4),width=height*cellW/cellH;
+  const rows=options.rows??((image===playerArt?.recoil||image===partnerArt?.recoil)?2:4);
+  const cellW=image.width/4,cellH=image.height/rows,width=height*cellW/cellH;
   ctx.save();
   ctx.translate(x,y);
   if(options.flip) ctx.scale(-1,1);
@@ -483,43 +651,99 @@ function actorFrame(image,row,col,x,y,height,options={}) {
   ctx.drawImage(image,col*cellW,row*cellH,cellW,cellH,-width/2,-height*.89,width,height);
   ctx.restore();
 }
+function drawPoses(x,y,height,first,second,fraction,options={}){
+  const blend=clamp((fraction-.58)/.42,0,1);
+  const alpha=options.alpha??1;
+  if(blend<1) actorFrame(first[0],first[1],first[2],x,y,height,{...options,alpha:alpha*(1-blend)});
+  if(blend>0) actorFrame(second[0],second[1],second[2],x,y,height,{...options,alpha:alpha*blend});
+}
+function cycle(image, frames, phase, x,y,height,options){
+  const index=Math.floor(phase);
+  drawPoses(x,y,height,[image,...frames[index%frames.length]],[image,...frames[(index+1)%frames.length]],phase-index,options);
+}
+function timedPoses(x,y,height,phases,time,options){
+  let index=0;
+  while(index+1<phases.length&&time>=phases[index+1][0])index++;
+  const [start,...first]=phases[index];
+  const next=phases[index+1];
+  if(!next){actorFrame(first[0],first[1],first[2],x,y,height,options);return;}
+  drawPoses(x,y,height,first,next.slice(1),(time-start)/(next[0]-start),options);
+}
 function hero(who=player){
   const other=who!==player;
-  const regular=other?partnerAtlas:paletteAtlas,movement=other?partnerMotion:paletteMotion;
+  const art=other?partnerArt:playerArt;
+  const x=other?who.viewX:who.x,y=other?who.viewY:who.y;
   if(!other&&['waking','intro','reveal','customization'].includes(state)){
     const key=state==='waking'?(wake<.52?0:1):state==='intro'?1:state==='reveal'&&wake<.48?2:3;
-    actorFrame(introAtlas,0,key,who.x,who.y,143,{rows:1});
+    actorFrame(introAtlas,0,key,x,y,143,{rows:1});
     return;
   }
-  const facing=direction(who);
-  let col=facing,row=who.moving&&Math.floor(now*9)%2?1:0,image=regular,twist=0,flip=false,alpha=1;
-  if(!other&&state==='death'){row=2;col=0;}
-  if(who.crouch){
-    image=movement;
-    row=who.moving?1+(Math.floor(now*9)%2):0;
+  const d=direction(who);
+  const alpha=((who.veil>0&&who.spell==='shadow')||who.hidden) ? .49 : 1;
+  const opts={alpha};
+  if(!other&&state==='death'){
+    actorFrame(art.idle,2,0,x,y,143,opts);
+  }else if(who.block>0){
+    timedPoses(x,y,143,[[0,art.recoil,1,d],[.145,art.guard,3,d]],.23-who.block,opts);
+  }else if(who.hurt>0){
+    const tilt=Math.sin(Math.min(1,who.hurt/.36)*Math.PI)*who.dx*.12;
+    actorFrame(art.recoil,0,d,x,y,143,{...opts,twist:tilt});
+  }else if(who.action?.kind==='attack'){
+    const {windup,end}=kit[who.weapon],t=who.action.t??0;
+    const heading=who.action.heading??d;
+    timedPoses(x,y,143,[
+      [0,art.idle,0,heading],[.13,art.guard,0,heading],
+      [windup-.022,art.guard,1,heading],[windup+.105,art.guard,2,heading],[end-.075,art.idle,0,heading]
+    ],t,opts);
+  }else if(who.action?.kind==='dodge'){
+    const heading=who.action.heading??d;
+    timedPoses(x,y,143,[[0,art.motion,0,heading],[.061,art.motion,3,heading],[.247,art.stride,1,heading],[.335,art.idle,0,heading]],who.action.t??.13,opts);
+  }else if(who.guard){
+    const shift=who.moving?Math.sin(who.walk*Math.PI*4):0;
+    actorFrame(art.guard,3,d,x,y+shift*1.7,143,{...opts,twist:shift*.032});
+  }else if(who.moving){
+    const frames=who.crouch?[[1,d],[0,d],[2,d],[0,d]]:[[0,d],[1,d],[2,d],[3,d]];
+    cycle(who.crouch?art.motion:art.stride,frames,who.walk*4,x,y,143,opts);
+  }else{
+    actorFrame(who.crouch?art.motion:art.idle,0,d,x,y,143,opts);
   }
-  if(who.action?.kind==='attack'){image=regular;row=2;col=3;flip=who.dx<0;}
-  if(who.action?.kind==='dodge'){image=movement;row=3;col=who.action.heading??facing;}
-  if(who.hurt>0) twist=-who.dx*.14;
-  if((who.veil>0&&who.spell==='shadow')||who.hidden) alpha=.49;
-  actorFrame(image,row,col,who.x,who.y,143,{twist,flip,alpha});
   if(other){
     ctx.save();ctx.font='600 13px system-ui';ctx.textAlign='center';ctx.lineWidth=3;
     ctx.strokeStyle='#091221';ctx.fillStyle='#c5daff';
-    ctx.strokeText(who.name,who.x,who.y-137);ctx.fillText(who.name,who.x,who.y-137);ctx.restore();
+    ctx.strokeText(who.name,x,y-137);ctx.fillText(who.name,x,y-137);ctx.restore();
   }
 }
 function enemy(){
-  const flip=scout.dx>0;
+  const remote=coopStarted&&coop.role==='guest';
+  const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
+  const opts={flip:scout.dx>0};
+  const heading=direction(scout);
+  const vertical=heading===0||heading===2;
+  const walkRows=heading===0?0:1;
+  const swingRows=heading===0?2:3;
   if(!scout.hp) {
-    actorFrame(atlas,3,3,scout.x,scout.y,136,{flip,twist:1.18,alpha:scout.drop?.80:.40});
-    if(scout.drop) paintEffect('marker',scout.x,scout.y-5,22,0,.82);
+    actorFrame(atlas,3,3,x,y,136,{...opts,twist:1.18,alpha:scout.drop?.80:.40});
+    if(scout.drop) paintEffect('marker',x,y-5,22,0,.82);
     return;
   }
-  const moving=scout.wind<=0&&scout.recover<=0;
-  const col=scout.hurt>0?3:scout.wind>0?2:moving&&Math.floor(now*7)%2?1:0;
-  actorFrame(atlas,3,col,scout.x,scout.y,136,{flip});
-  if(scout.wind>0) paintEffect('marker',scout.x,scout.y-125,22,0,.74);
+  if(scout.hurt>0){
+    timedPoses(x,y,136,[[0,scoutAtlas,2,1],[.12,scoutAtlas,2,2],[.26,scoutAtlas,2,3]],.36-scout.hurt,opts);
+  }else if(scout.swing>=0){
+    if(vertical)timedPoses(x,y,136,[
+      [0,scoutVertical,walkRows,0],[.20,scoutVertical,swingRows,0],[scoutStrike.contact-.02,scoutVertical,swingRows,1],
+      [scoutStrike.follow-.04,scoutVertical,swingRows,2],[.87,scoutVertical,swingRows,3]
+    ],scout.swing,{});
+    else timedPoses(x,y,136,[
+      [0,scoutAtlas,2,0],[.20,scoutAtlas,1,0],[scoutStrike.contact-.02,scoutAtlas,1,1],
+      [scoutStrike.follow-.04,scoutAtlas,1,2],[.87,scoutAtlas,1,3]
+    ],scout.swing,opts);
+  }else if(Math.hypot(scout.vx,scout.vy)>18){
+    const row=vertical?walkRows:scout.alert?3:0;
+    cycle(vertical?scoutVertical:scoutAtlas,[[row,0],[row,1],[row,2],[row,3]],scout.walk*4,x,y,136,vertical?{}:opts);
+  }else{
+    if(vertical)actorFrame(scoutVertical,walkRows,0,x,y,136);
+    else actorFrame(scoutAtlas,2,0,x,y,136,opts);
+  }
 }
 const effectFrames={sword:0,heavy:1,shadow:2,ward:3,orb:4,impact:5,absorb:6,marker:7};
 function paintEffect(kind,x,y,size,angle,alpha){
@@ -541,7 +765,7 @@ function vfx(){
   }
 }
 function draw(){
-  if(!drawTerrain||state==='title'||!viewport) return;
+  if(!drawTerrain||state==='start'||state==='title'||!viewport) return;
   const {width,height,scale}=viewport;
   camera.zoom=Math.max(width/1150,height/650,.58);
   camera.w=width/camera.zoom;
@@ -574,21 +798,49 @@ function resize(){
   viewport={width,height,scale};
 }
 function frame(timestamp){
-  const dt=Math.min(.05,Math.max(0,(timestamp-last)/1000));last=timestamp;
+  const elapsed=Math.max(0,timestamp-last);last=timestamp;
+  const dt=Math.min(.05,elapsed/1000);
   if(!document.hidden){
     now+=dt;
-    if(state!=='title'&&!viewport) resize();
+    if(state!=='title'&&state!=='start'&&!viewport) resize();
     if(!$('options').open||coopStarted) tick(dt);
     if(coopStarted&&state==='play'&&now>=nextPacket) transmit();
+    const blend=1-Math.exp(-19*dt);
+    if(partner){
+      const x=partner.viewX,y=partner.viewY;
+      partner.viewX+=(partner.x-partner.viewX)*blend;partner.viewY+=(partner.y-partner.viewY)*blend;
+      partner.walk+=Math.hypot(partner.viewX-x,partner.viewY-y)/(partner.crouch?85:116);
+      if(partner.action)partner.action.t+=dt;
+      partner.hurt=Math.max(0,partner.hurt-dt);partner.block=Math.max(0,partner.block-dt);
+    }
+    if(coopStarted&&coop.role==='guest'){
+      const x=scout.viewX,y=scout.viewY;
+      scout.viewX+=(scout.x-scout.viewX)*blend;scout.viewY+=(scout.y-scout.viewY)*blend;
+      scout.walk+=Math.hypot(scout.viewX-x,scout.viewY-y)/91;
+      if(scout.swing>=0)scout.swing+=dt;
+      scout.hurt=Math.max(0,scout.hurt-dt);
+    }
     draw();
+  }
+  if(settings.fps&&!document.hidden&&elapsed>0&&elapsed<1200){
+    frameTime+=elapsed;frameCount++;
+    if(frameTime>=500){
+      $('fps').textContent=Math.round(frameCount*1000/frameTime)+' FPS · '+(frameTime/frameCount).toFixed(1)+' ms';
+      frameTime=0;frameCount=0;
+    }
   }
   requestAnimationFrame(frame);
 }
 const buttons={KeyC:'crouch',KeyJ:'attack',Space:'dodge',KeyK:'cast'};
 const moves=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']);
 window.addEventListener('keydown',event=>{
-  if(state!=='play'||$('rest').open||$('options').open||$('character').open||/^(INPUT|SELECT)$/.test(event.target.tagName)) return;
+  if(state==='start'&&(event.code==='Enter'||event.code==='Space')&&assetsReady){
+    event.preventDefault();pressStart();return;
+  }
+  if(state!=='play'||$('rest').open||$('options').open||$('character').open||$('hero-sheet').open||/^(INPUT|SELECT)$/.test(event.target.tagName)) return;
+  if(event.code==='Tab'&&!event.shiftKey&&event.target===canvas){event.preventDefault();openSheet();return;}
   if(moves.has(event.code)){event.preventDefault();keys.add(event.code);}
+  if(event.code==='KeyQ'){event.preventDefault();keys.add(event.code);}
   if(event.code==='Space'&&event.target.tagName==='BUTTON') return;
   if(buttons[event.code]){event.preventDefault();if(!event.repeat) action(buttons[event.code]);}
   if(event.code==='KeyE'&&!event.repeat) interact();
@@ -596,7 +848,11 @@ window.addEventListener('keydown',event=>{
 window.addEventListener('keyup',event=>keys.delete(event.code));
 window.addEventListener('blur',clearInputs);
 window.addEventListener('resize',resize);
-window.addEventListener('pointerdown',()=>{if(state==='title')sound.start();});
+function pressStart(){
+  if(state!=='start'||!assetsReady)return;
+  sound.start();display('title');$('begin').focus({preventScroll:true});
+}
+$('press-start').addEventListener('click',pressStart);
 function updateStick(event){
   const box=$('stick').getBoundingClientRect();
   const dx=(event.clientX-box.x-box.width/2)/(box.width*.40),dy=(event.clientY-box.y-box.height/2)/(box.height*.40);
@@ -617,6 +873,20 @@ for(const type of ['pointerup','pointercancel','lostpointercapture']) $('stick')
   $('stick').firstElementChild.style.transform='';
 });
 for(const button of document.querySelectorAll('[data-action]')) button.addEventListener('click',()=>action(button.dataset.action));
+const guardControl=document.querySelector('[data-action=guard]');
+guardControl.addEventListener('pointerdown',event=>{
+  if(guardPointer!==null)return;
+  guardPointer=event.pointerId;guardControl.setPointerCapture(event.pointerId);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture']) guardControl.addEventListener(type,event=>{
+  if(event.pointerId===guardPointer)guardPointer=null;
+});
+guardControl.addEventListener('keydown',event=>{
+  if(event.code==='Space'||event.code==='Enter'){event.preventDefault();keys.add('KeyQ');}
+});
+guardControl.addEventListener('keyup',event=>{
+  if(event.code==='Space'||event.code==='Enter')keys.delete('KeyQ');
+});
 $('interact').addEventListener('click',interact);
 $('begin').addEventListener('click',()=>begin(null));
 $('resume').addEventListener('click',()=>{const saved=book.all()[0];if(saved)begin(saved);});
@@ -640,7 +910,7 @@ $('next').addEventListener('click',()=>{
 $('weapon').addEventListener('change',event=>{player.weapon=event.target.value;restLabels();});
 $('spell').addEventListener('change',event=>{player.spell=event.target.value;player.veil=0;restLabels();});
 function restAtWatchfire(){
-  player.fire=true;player.hp=maxHealth();player.stamina=100;player.focus=3;player.action=null;player.veil=0;player.reveal=0;
+  player.fire=true;player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;player.action=null;player.veil=0;player.reveal=0;
   resetScout();
   restSave();
   restLabels();
@@ -659,8 +929,8 @@ $('heal').addEventListener('click',()=>{
 $('level').addEventListener('click',()=>{
   const cost=player.rank*2;
   if(player.renown<cost || player.rank>=12)return;
-  player.renown-=cost;player.rank++;player.hp+=12;
-  restLabels();updateHud();sound.play('save');
+  player.renown-=cost;player.rank++;player.points+=gradeCost;
+  restLabels();updateHud();sound.play('save');openSheet();
 });
 $('leave').addEventListener('click',()=>$('rest').close());
 $('change-armor').addEventListener('click',()=>openCharacter('refit'));
@@ -702,10 +972,11 @@ function canRestTogether(){
 }
 function transmit(){
   nextPacket=now+.075;
-  const heroData=Object.fromEntries(['x','y','dx','dy','name','armor','crouch','moving','weapon','rank'].map(key=>[key,player[key]]));
+  const heroData=Object.fromEntries(['x','y','dx','dy','name','armor','crouch','moving','guard','hurt','block','weapon','rank','walk','stats'].map(key=>[key,player[key]]));
   heroData.hidden=player.veil>0&&player.spell==='shadow';
   heroData.action=player.action?.kind;
   heroData.heading=player.action?.heading;
+  heroData.time=player.action?.t;
   const packet={kind:'state',hero:heroData};
   if(coop.role==='host')packet.scout={...scout};
   coop.send(packet);
@@ -726,20 +997,22 @@ function receiveCoop(packet){
     const look=Object.values(armor).join('/');
     if(partnerLook!==look){
       partnerLook=look;
-      partnerAtlas=recolor(atlas,armor,{heroRows:true});
-      partnerMotion=recolor(motionAtlas,armor);
+      partnerArt=costume(armor);
     }
     partner={
       x:clamp(data.x,0,world.width),y:clamp(data.y,0,world.height),
+      viewX:partner?.viewX??data.x,viewY:partner?.viewY??data.y,
       dx:clamp(data.dx,-1,1),dy:clamp(data.dy,-1,1),name:cleanName(data.name)||'Rotian scout',
-      crouch:data.crouch===true,moving:data.moving===true,hidden:data.hidden===true,
+      crouch:data.crouch===true,moving:data.moving===true,hidden:data.hidden===true,guard:data.guard===true,
+      hurt:Number.isFinite(data.hurt)?clamp(data.hurt,0,.49):0,block:Number.isFinite(data.block)?clamp(data.block,0,.23):0,
+      walk:partner?.walk??0,field:fieldValues(readStats(data.stats)),
       weapon:data.weapon==='heavy'?'heavy':'sword',
       rank:Number.isFinite(data.rank)?clamp(Math.floor(data.rank),1,12):1,
-      action:['attack','dodge'].includes(data.action)?{kind:data.action,heading:[0,1,2,3].includes(data.heading)?data.heading:0}:null
+      action:['attack','dodge'].includes(data.action)?{kind:data.action,heading:[0,1,2,3].includes(data.heading)?data.heading:0,t:Number.isFinite(data.time)?clamp(data.time,0,1):0}:null
     };
     remoteReady=true;
     if(coop.role==='guest'&&packet.scout){
-      for(const key of ['x','y','dx','dy','hp','wind','recover','hurt']) if(Number.isFinite(packet.scout[key]))scout[key]=packet.scout[key];
+      for(const key of ['x','y','dx','dy','hp','swing','recover','hurt','vx','vy']) if(Number.isFinite(packet.scout[key]))scout[key]=packet.scout[key];
       for(const key of ['alert','drop']) scout[key]=packet.scout[key]===true;
     }
     return;
@@ -765,7 +1038,11 @@ function receiveCoop(packet){
       coop.send({kind:'rest'});
     }
   }else{
-    if(packet.kind==='hit'&&state==='play')hurtPlayer(23);
+    if(packet.kind==='scout-swing'&&Number.isFinite(packet.angle)){
+      const x=scout.viewX+Math.cos(packet.angle)*45,y=scout.viewY-38+Math.sin(packet.angle)*45;
+      burst('heavy',x,y,.24,packet.angle);sound.play('strike');
+    }
+    if(packet.kind==='hit'&&state==='play'&&[packet.x,packet.y].every(Number.isFinite))hurtPlayer(23,packet);
     if(packet.kind==='rest'&&distance(player,fire)<110)restAtWatchfire();
     if(packet.kind==='loot-granted'){player.renown+=2;sound.play('panel');notify('Recovered 2 renown');}
   }
@@ -864,9 +1141,21 @@ for(const id of ['quality','music','sound']){
     sound.volume(settings.music,settings.sound);saveOptions();resize();
   });
 }
+const fpsControl=$('fps-toggle');
+function updateFPS(){
+  $('fps').hidden=!settings.fps;
+  $('fps').textContent='Measuring FPS…';
+  frameTime=frameCount=0;
+}
+fpsControl.checked=settings.fps;
+fpsControl.addEventListener('change',()=>{
+  settings.fps=fpsControl.checked;saveOptions();updateFPS();
+});
+updateFPS();
 sound.volume(settings.music,settings.sound);
-Promise.all(['terrain-overview','actors','motion','wake-sequence','effects'].map(file=>loadImage('./assets/'+file+'.webp'))).then(([overview,sprites,motion,intro,visualEffects])=>{
+Promise.all(['terrain-overview','actors','motion','wake-sequence','effects','hero-stride','hero-guard','hero-recoil','scout-combat','scout-vertical'].map(file=>loadImage('./assets/'+file+'.webp'))).then(([overview,sprites,motion,intro,visualEffects,stride,guard,recoil,scoutArt,verticalArt])=>{
   atlas=sprites;motionAtlas=motion;introAtlas=intro;effectAtlas=visualEffects;
+  strideAtlas=stride;guardAtlas=guard;recoilAtlas=recoil;scoutAtlas=scoutArt;scoutVertical=verticalArt;
   drawTerrain=terrainRenderer(overview);
   updateAppearance();
   assetsReady=true;

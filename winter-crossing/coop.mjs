@@ -1,4 +1,4 @@
-const version = 'WC1.';
+const version = 'WC2.';
 const limit = 18000;
 const stun = {urls:'stun:stun.l.google.com:19302'};
 

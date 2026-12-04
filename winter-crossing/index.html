@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#08131c">
   <meta name="description" content="An Isekai Hell action RPG. Follow the last watchfire across the frozen sea.">
-  <link rel="stylesheet" href="./game.css?v=2">
+  <link rel="stylesheet" href="./game.css?v=3">
   <title>Winter Crossing | Isekai Hell</title>
 </head>
 <body>
@@ -15,7 +15,8 @@
     <section class="title">
       <p class="series">ISEKAI HELL</p>
       <h1>Winter<br>Crossing</h1>
-      <nav class="title-actions" aria-label="Play">
+      <button id="press-start" class="primary" disabled>Press Start</button>
+      <nav id="title-menu" class="title-actions" aria-label="Play" hidden>
         <button id="begin" class="primary" disabled>New crossing</button>
         <button id="resume" disabled>Continue</button>
         <button id="load" disabled>Load hero</button>
@@ -27,25 +28,27 @@
   </div>
   <header id="hud" hidden>
     <div class="status">
-      <strong id="hero-name"></strong>
+      <button id="hero-sheet-button" title="Open character sheet (Tab)"><strong id="hero-name"></strong><span>Character</span></button>
       <strong id="objective">Reach the watchfire</strong>
       <div class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <div class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <small id="resources"></small>
     </div>
   </header>
-  <button id="settings" class="settings" aria-label="Settings" title="Settings">⚙</button>
+  <button id="settings" class="settings" aria-label="Settings" title="Settings" hidden>⚙</button>
+  <output id="fps" aria-label="Frames per second" hidden></output>
   <div id="chapter" class="chapter" hidden><span>Chapter I</span><h2>The Winter Surge</h2></div>
   <div id="dialogue" class="dialogue" role="dialog" aria-modal="true" aria-labelledby="dialogue-label" hidden>
     <div id="dialogue-label"><p id="speaker"></p><p id="line"></p></div>
     <button id="next" class="primary">Continue</button>
   </div>
   <aside id="controls" hidden>
-    <div class="key-help">WASD Move · C Crouch · J Strike · Space Dodge · K Spell · E Interact</div>
+    <div class="key-help">WASD Move · C Crouch · J Strike · Hold Q to guard · Space Dodge · K Spell · E Interact · Tab Character</div>
     <div id="stick" aria-label="Movement"><i></i></div>
     <div class="touch-actions">
       <button data-action="crouch" aria-pressed="false">Crouch</button><button data-action="attack">Strike</button>
       <button data-action="dodge">Dodge</button><button data-action="cast">Spell</button>
+      <button class="guard-control" data-action="guard" aria-pressed="false">Hold to guard</button>
     </div>
     <button id="interact" class="primary" hidden></button>
   </aside>
@@ -64,6 +67,7 @@
     <div class="dialog-actions">
       <button id="heal" class="primary">Rest and save</button>
       <button id="level">Level up</button>
+      <button id="rest-sheet">Character</button>
       <button id="chart-button">Crossing chart</button>
       <button id="leave">Leave</button>
     </div>
@@ -83,9 +87,24 @@
           <label><input type="radio" name="portrait" value="masculine"> Masculine</label>
         </fieldset>
         <div id="armor-choices"></div>
+        <section id="starting-kit" class="starting-kit">
+          <label>Starting kit<select id="kit-select" name="kit"></select></label>
+          <p id="kit-summary"></p>
+          <label>Extra training<select id="training-select" name="training"></select></label>
+          <p id="training-summary"></p>
+        </section>
         <div class="dialog-actions"><button id="confirm-character" class="primary" type="submit">Begin crossing</button></div>
       </section>
     </form>
+  </dialog>
+  <dialog id="hero-sheet">
+    <div class="chart-heading"><h2 id="sheet-name"></h2><button id="close-sheet">Close</button></div>
+    <p id="sheet-rank"></p>
+    <div class="sheet-columns">
+      <section><h3>Attributes</h3><p id="sheet-points"></p><div id="sheet-stats"></div></section>
+      <section><h3>Equipment and powers</h3><dl id="sheet-loadout"></dl><h3>Field skills</h3><dl id="sheet-skills"></dl></section>
+    </div>
+    <small id="sheet-context"></small>
   </dialog>
   <dialog id="saves">
     <h2>Load hero</h2>
@@ -116,9 +135,10 @@
     <label>Music <input id="music" type="range" min="0" max="1" step=".05" value=".65"></label>
     <label>Effects volume <input id="sound" type="range" min="0" max="1" step=".05" value=".75"></label>
     <label>Visual quality<select id="quality"><option value="auto">Standard</option><option value="low">Low</option></select></label>
+    <label class="toggle-setting"><input id="fps-toggle" type="checkbox"> Show FPS counter</label>
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-<script type="module" src="./game.mjs?v=2"></script>
+<script type="module" src="./game.mjs?v=3"></script>
 </body>
 </html>

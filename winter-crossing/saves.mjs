@@ -33,11 +33,15 @@ function number(value,min,max) {
 }
 function validate(data) {
   if (!data || typeof data.id!=='string' || !/^[a-zA-Z0-9-]{1,64}$/.test(data.id)) return null;
+  const kit=Object.hasOwn(startingKits,data.kit)?data.kit:'scout';
+  const rank=number(data.rank,1,12);
   return {
     id:data.id,name:cleanName(data.name)||'Rotian Survivor',
     armor:readArmor(data.armor),portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
-    rank:number(data.rank,1,12),renown:number(data.renown,0,9999),
-    weapon:data.scavenged && data.weapon==='heavy'?'heavy':'sword',spell:['ward','orb'].includes(data.spell)?data.spell:'shadow',
+    rank,renown:number(data.renown,0,9999),
+    kit,stats:readStats(data.stats??startingKits[kit].stats),
+    points:Number.isFinite(data.points)?number(data.points,0,100):(rank-1)*gradeCost,
+    weapon:(data.scavenged||kit==='watch')&&data.weapon==='heavy'?'heavy':'sword',spell:['ward','orb'].includes(data.spell)?data.spell:'shadow',
     scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
   };
 }
@@ -76,3 +80,4 @@ export function createSaveBook(storage) {
   };
   return {all,save};
 }
+import {gradeCost,readStats,startingKits} from './progression.mjs';

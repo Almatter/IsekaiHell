@@ -18,7 +18,7 @@ const beat = .66;
 const loop = 16 * beat;
 
 export function createSoundscape() {
-  let audio, music, effects, noise, body, nextBar, mode = 'title';
+  let audio, music, effects, wind, noise, body, nextBar, mode = 'title';
   let musicVolume = .65, effectsVolume = .75;
   const cue = (hz, length, type, strength, bus, at, finish = hz, attack = .02) => {
     const osc = audio.createOscillator(), gain = audio.createGain();
@@ -85,7 +85,6 @@ export function createSoundscape() {
       note(pitch, intense ? .68 : 1.75, intense ? .09 : .056, body, time);
       if (!intense) note(pitch - 12, 1.6, .018, body, time + .25);
     }
-    if (mode === 'crossing') grit(4.1,'lowpass',480,185,.046,body,at+.05);
     nextBar = at + loop;
   };
   const schedule = () => {
@@ -109,6 +108,17 @@ export function createSoundscape() {
       noise = audio.createBuffer(1,length,audio.sampleRate);
       const samples = noise.getChannelData(0);
       for(let i=0;i<length;i++) samples[i] = Math.random()*2-1;
+      wind=audio.createGain();
+      wind.gain.value=mode==='title'?0:mode==='rest'?.20:.72;
+      wind.connect(effects);
+      const air=audio.createBufferSource(), tone=audio.createBiquadFilter();
+      const swell=audio.createGain(), gust=audio.createOscillator(), depth=audio.createGain();
+      air.buffer=noise;air.loop=true;
+      tone.type='bandpass';tone.frequency.value=410;tone.Q.value=.47;
+      swell.gain.value=.40;gust.frequency.value=.16;depth.gain.value=.21;
+      gust.connect(depth).connect(swell.gain);
+      air.connect(tone).connect(swell).connect(wind);
+      air.start();gust.start();
       nextBar = 0;
       setInterval(schedule,120);
       document.addEventListener('visibilitychange', () => {
@@ -123,7 +133,10 @@ export function createSoundscape() {
   const state = next => {
     if (next === mode) return;
     mode = next;
-    if (audio) nextBar = audio.currentTime + .03;
+    if (audio) {
+      nextBar = audio.currentTime + .03;
+      wind.gain.setTargetAtTime(mode==='title'?0:mode==='rest'?.20:.72,audio.currentTime,.7);
+    }
   };
   const volume = (song, sound) => {
     musicVolume = song;
@@ -138,7 +151,13 @@ export function createSoundscape() {
     const t = audio.currentTime;
     if (id === 'step' || id === 'snow') {
       const snow = id === 'snow';
-      grit(.14,snow ? 'lowpass' : 'bandpass',snow ? 570 : 2300,snow ? 170 : 620,.14,effects,t);
+      grit(.12,'lowpass',snow ? 430 : 730,snow ? 130 : 260,.025,effects,t);
+      return;
+    }
+    if(id==='block'){
+      grit(.16,'bandpass',3100,570,.27,effects,t);
+      cue(930,.21,'triangle',.12,effects,t,490,.011);
+      cue(1473,.14,'sine',.055,effects,t,980,.008);
       return;
     }
     if (id === 'strike' || id === 'dodge' || id === 'hurt') {

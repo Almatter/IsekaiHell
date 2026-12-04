@@ -1,4 +1,4 @@
-import {armorChoices,readArmor} from './saves.mjs';
+import {armorChoices,readArmor} from './saves.mjs?v=3';
 
 function color(hue,spread,value) {
   const lane=hue/60;

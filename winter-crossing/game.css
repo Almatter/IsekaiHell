@@ -112,7 +112,7 @@ dialog input{accent-color:#dfbd8b}
  .touch-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;position:absolute;bottom:max(18px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right))}
  .touch-actions button{padding:.52rem .62rem;font-size:.83rem}
  .touch-actions button[aria-pressed="true"]{border-color:var(--gold);color:var(--pale)}
- #interact{bottom:172px}
+ #interact{bottom:219px}
 }
 @media(max-width:680px){
  .cover{align-items:end;background-position:81% center}
@@ -136,3 +136,12 @@ dialog input{accent-color:#dfbd8b}
  .character-layout{min-height:0}
 }
 @media(prefers-reduced-motion:reduce){.dialogue{animation:none}}
+#load-progress{max-width:340px;display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;color:var(--ice);font-size:.85rem}
+#load-progress progress{width:100%;height:.45rem;accent-color:#cfad73}
+#relic-hud{display:block;margin-top:.22rem;color:#f1d797}
+.item-art[data-icon="staff"],.item-art[data-icon="valcoriCloth"],.item-art[data-icon="banditLeather"],.item-art[data-icon="dirk"]{background-image:url('./assets/field-equipment.webp')}
+.item-art[data-icon="staff"]{background-position:0 0}
+.item-art[data-icon="valcoriCloth"]{background-position:100% 0}
+.item-art[data-icon="banditLeather"]{background-position:0 100%}
+.item-art[data-icon="dirk"]{background-position:100% 100%}
+.item-art[data-icon="none"],.item-art[data-icon="lance"],.item-art[data-icon="scoutLeather"],.item-art[data-icon="watchPlate"]{display:none}

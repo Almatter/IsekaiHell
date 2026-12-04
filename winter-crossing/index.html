@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#08131c">
   <meta name="description" content="An Isekai Hell action RPG. Follow the last watchfire across the frozen sea.">
-  <link rel="stylesheet" href="./game.css?v=5">
+  <link rel="stylesheet" href="./game.css?v=6">
   <title>Winter Crossing | Isekai Hell</title>
 </head>
 <body>
@@ -24,6 +24,11 @@
         <button id="join" disabled>Join co-op</button>
       </nav>
       <p id="loading" role="status">Loading the crossing…</p>
+      <div id="load-progress">
+        <progress id="asset-progress" value="0" max="1" aria-label="Field art loaded"></progress>
+        <label><input id="startup-low" type="checkbox"> Low graphics</label>
+        <button id="retry-load" hidden>Retry loading</button>
+      </div>
     </section>
   </div>
   <header id="hud" hidden>
@@ -33,6 +38,7 @@
       <div class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <div class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <small id="resources"></small>
+      <small id="relic-hud" hidden></small>
     </div>
   </header>
   <button id="settings" class="settings" aria-label="Settings" title="Settings" hidden>⚙</button>
@@ -43,13 +49,14 @@
     <button id="next" class="primary">Continue</button>
   </div>
   <aside id="controls" hidden>
-    <div class="key-help">WASD Move · Hold Shift to sprint · C Crouch · J Strike · Hold Q to guard · Space Dodge · K Spell · E Interact · Tab Character</div>
+    <div class="key-help">WASD Move · Shift Sprint · C Crouch · J Strike · Q Guard · Space Dodge · K Spell · H Heal · E Interact · Tab Character</div>
     <div id="stick" aria-label="Movement"><i></i></div>
     <div class="touch-actions">
       <button data-action="crouch" aria-pressed="false">Crouch</button><button data-action="attack">Strike</button>
       <button data-action="dodge">Dodge</button><button data-action="cast">Spell</button>
       <button class="guard-control" data-action="guard" aria-pressed="false">Hold guard</button>
       <button data-action="sprint" aria-pressed="false">Hold sprint</button>
+      <button data-action="heal" disabled>Heal</button>
     </div>
     <button id="interact" class="primary" hidden></button>
   </aside>
@@ -58,16 +65,17 @@
     <h2>Last Watchfire</h2>
     <p>Rotian watch post · Western line</p>
     <div class="rest-grid">
-      <label>Weapon<select id="weapon"><option value="sword">Rotian service blade</option><option value="heavy">Steibach watch blade</option></select></label>
-      <label>Magic<select id="spell"><option value="shadow">Shadow-woven Veil</option><option value="ward">Ranthor’s Ward</option><option value="orb">Black Orb</option></select></label>
+      <label>Weapon<select id="weapon"></select></label>
+      <label>Magic<select id="spell"></select></label>
       <div class="item-detail"><span id="weapon-art" class="item-art" aria-hidden="true"></span><span id="weapon-note"></span></div>
       <div class="item-detail"><span id="spell-art" class="item-art" aria-hidden="true"></span><span id="spell-note"></span></div>
     </div>
+    <label>Armor<select id="gear"></select></label>
+    <div class="item-detail"><span id="gear-art" class="item-art" aria-hidden="true"></span><span id="gear-note"></span></div>
     <button id="change-armor">Refit armor</button>
     <p id="rest-info"></p>
     <div class="dialog-actions">
       <button id="heal" class="primary">Rest and save</button>
-      <button id="level">Level up</button>
       <button id="rest-sheet">Character</button>
       <button id="chart-button">Crossing chart</button>
       <button id="leave">Leave</button>
@@ -103,7 +111,7 @@
     <p id="sheet-rank"></p>
     <div class="sheet-columns">
       <section><h3>Attributes</h3><p id="sheet-points"></p><div id="sheet-stats"></div></section>
-      <section><h3>Equipment and powers</h3><dl id="sheet-loadout"></dl><h3>Field skills</h3><dl id="sheet-skills"></dl></section>
+      <section><h3>Equipment and powers</h3><dl id="sheet-loadout"></dl><h3>Personal inventory</h3><dl id="sheet-inventory"></dl><h3>Field skills</h3><dl id="sheet-skills"></dl></section>
     </div>
     <small id="sheet-context"></small>
   </dialog>
@@ -141,6 +149,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-<script type="module" src="./game.mjs?v=5"></script>
+<script type="module" src="./game.mjs?v=6"></script>
 </body>
 </html>

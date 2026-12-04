@@ -1,11 +1,36 @@
+import {killRenown} from './progression.mjs?v=6';
+
 const groups=[
-  {id:'western',type:'horde',route:[[822,414],[954,533],[743,572],[680,439]],health:71},
-  {id:'southern',type:'bandit',route:[[1100,850],[1215,918],[1270,820],[1070,776]],health:59}
+  {id:'western',type:'horde',route:[[822,414],[954,533],[743,572],[680,439]],health:84,grade:'F'},
+  {id:'southern',type:'bandit',route:[[1100,850],[1215,918],[1270,820],[1070,776]],health:72,grade:'F'}
 ];
+export const restArea={x:1266,y:368,radius:122};
+export function inRestArea(x,y){return Math.hypot(x-restArea.x,y-restArea.y)<restArea.radius;}
+export function partyDefense(baseHP,size){
+  const log=Math.log2(Math.max(1,size));
+  return {maxHP:Math.round(baseHP*(1+.16*log+.05*(size-1))),defense:Math.min(.24,.038*log)};
+}
+export function rollLoot(enemy,random=Math.random){
+  const item=enemy.type==='bandit'&&random()<.12?(random()<.5?'dirk':'banditLeather'):null;
+  return {renown:killRenown(enemy.grade),item};
+}
+export function claimDrop(enemy){
+  if(!enemy?.drop||!enemy.loot)return null;
+  const loot=enemy.loot;
+  enemy.drop=false;enemy.loot=null;
+  return loot;
+}
+export function claimLoot(enemy){
+  if(!enemy?.drop||!enemy.loot)return null;
+  const loot=enemy.loot;
+  enemy.drop=false;enemy.loot=null;
+  return loot;
+}
 
 export function prepareEncounters(existing,partySize,reset=false){
   const encounters=reset?new Map():existing;
   for(const group of groups){
+    const {maxHP,defense}=partyDefense(group.health,partySize);
     for(let index=0;index<partySize;index++){
       const id=group.id+'-'+index;
       if(!encounters.has(id)){
@@ -17,11 +42,14 @@ export function prepareEncounters(existing,partySize,reset=false){
         ]);
         const [x,y]=route[0];
         encounters.set(id,{
-          id,type:group.type,index,route,x,y,viewX:x,viewY:y,dx:-1,dy:0,hp:group.health,
+          id,type:group.type,index,route,x,y,viewX:x,viewY:y,dx:-1,dy:0,hp:maxHP,maxHP,defense,grade:group.grade,
           alert:false,swing:-1,recover:0,hurt:0,dead:0,patrol:0,drop:false,vx:0,vy:0,walk:0,
           recoilX:0,recoilY:0,active:true
         });
       }
+      const enemy=encounters.get(id);
+      if(enemy.hp>0&&enemy.maxHP!==maxHP)enemy.hp=Math.max(1,maxHP-(enemy.maxHP-enemy.hp));
+      enemy.maxHP=maxHP;enemy.defense=defense;
     }
   }
   for(const enemy of encounters.values()) enemy.active=enemy.index<partySize;

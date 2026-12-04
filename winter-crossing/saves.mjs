@@ -1,3 +1,5 @@
+import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=6';
+
 const key = 'ih-winter-crossing.campaigns.v2';
 const oldKey = 'ih-winter-crossing.v1';
 export const armorDefaults = Object.freeze({cloak:'glacier',plate:'steel',trim:'brass'});
@@ -34,16 +36,24 @@ function number(value,min,max) {
 function validate(data) {
   if (!data || typeof data.id!=='string' || !/^[a-zA-Z0-9-]{1,64}$/.test(data.id)) return null;
   const kit=Object.hasOwn(startingKits,data.kit)?data.kit:'scout';
-  const rank=number(data.rank,1,12);
+  const rank=number(data.rank,1,50);
+  const previous=data.economy!==1;
+  const owned=readInventory(data.inventory,kit);
+  if(previous){
+    if(data.heavyUnlocked===true||data.scavenged===true||kit==='watch')owned.weapons.push('heavy');
+    if(Object.hasOwn(powerNames,data.spell))owned.powers.push(data.spell);
+  }
+  const inventory=readInventory(owned,kit);
+  const oldPoints=previous?(Number.isFinite(data.points)?number(data.points,0,100):(rank-1)*gradeCost):0;
   return {
     id:data.id,name:cleanName(data.name)||'Rotian Survivor',
     armor:readArmor(data.armor),portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
-    rank,renown:number(data.renown,0,9999),
-    kit,stats:readStats(data.stats??startingKits[kit].stats),
-    points:Number.isFinite(data.points)?number(data.points,0,100):(rank-1)*gradeCost,
-    heavyUnlocked:data.heavyUnlocked===true||data.scavenged===true||kit==='watch',
-    weapon:(data.heavyUnlocked||data.scavenged||kit==='watch')&&data.weapon==='heavy'?'heavy':'sword',spell:['ward','orb'].includes(data.spell)?data.spell:'shadow',
-    scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
+    economy:1,rank,renown:Math.min(9999,number(data.renown,0,9999)+oldPoints),
+    kit,stats:readStats(data.stats??startingKits[kit].stats),inventory,
+    weapon:inventory.weapons.includes(data.weapon)?data.weapon:startingKits[kit].weapon,
+    gear:inventory.armor.includes(data.gear)?data.gear:startingKits[kit].gear,
+    spell:data.spell===''||inventory.powers.includes(data.spell)?data.spell:startingKits[kit].spell,
+    relic:data.relic===true,scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
   };
 }
 function read(storage,entry) {
@@ -81,4 +91,3 @@ export function createSaveBook(storage) {
   };
   return {all,save};
 }
-import {gradeCost,readStats,startingKits} from './progression.mjs';

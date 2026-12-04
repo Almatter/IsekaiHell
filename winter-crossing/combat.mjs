@@ -6,7 +6,7 @@ export function inArc(origin, target, reach, cosine) {
 
 export function resolveGuard(hero, source, damage) {
   if(!hero.guard||!inArc(hero,source,Infinity,.42)) return {damage,cost:0,blocked:false,broken:false};
-  const cost=damage+6;
+  const cost=Math.max(8,damage+6-(hero.field?.guardDiscount??0));
   if(hero.stamina<cost) return {damage,cost:hero.stamina,blocked:false,broken:true};
   return {damage:0,cost,blocked:true,broken:false};
 }

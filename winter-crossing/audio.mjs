@@ -1,0 +1,137 @@
+const chords = [[45,52,57,60,64],[41,48,53,57,60],[48,55,60,64,67],[43,50,55,59,62]];
+const motifs = {
+  title: [[0,69],[2,72],[4,76],[7,74],[9,72],[12,67],[14,69]],
+  crossing: [[0,69],[5,72],[9,67],[13,64]],
+  rest: [[0,69],[3,72],[6,76],[10,74],[12,72]],
+  battle: [[0,57],[1.5,57],[3,60],[4,53],[5.5,57],[6.5,65],[8,60],[9.5,67],[11,64],[12,55],[13.5,59],[15,62]]
+};
+const beat = .66;
+const loop = 16 * beat;
+
+export function createSoundscape() {
+  let audio, music, effects, noise, body, nextBar, mode = 'title';
+  let musicVolume = .65, effectsVolume = .75, scheduler;
+  const cue = (hz, length, type, strength, bus, at, finish = hz, attack = .02) => {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(hz, at);
+    osc.frequency.exponentialRampToValueAtTime(finish, at + length);
+    gain.gain.setValueAtTime(.0001, at);
+    gain.gain.exponentialRampToValueAtTime(Math.max(.0002,strength), at + attack);
+    gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+    osc.connect(gain).connect(bus);
+    osc.start(at);
+    osc.stop(at + length + .01);
+  };
+  const note = (pitch, length, strength, bus, at, soft = false) => {
+    const hz = 440 * 2 ** ((pitch - 69) / 12);
+    cue(hz, length, soft ? 'sine' : 'triangle', strength, bus, at, hz, soft ? .30 : .018);
+    if (!soft) cue(hz * 2.01, length * .62, strength > .04 ? 'triangle' : 'sine', strength * .22, bus, at, hz * 2, .018);
+  };
+  const grit = (length, filter, start, end, strength, bus, at) => {
+    const source = audio.createBufferSource(), tone = audio.createBiquadFilter(), envelope = audio.createGain();
+    source.buffer = noise;
+    tone.type = filter;
+    tone.frequency.setValueAtTime(start, at);
+    tone.frequency.exponentialRampToValueAtTime(end, at + length);
+    envelope.gain.setValueAtTime(.0001, at);
+    envelope.gain.exponentialRampToValueAtTime(strength, at + .014);
+    envelope.gain.exponentialRampToValueAtTime(.0001, at + length);
+    source.connect(tone).connect(envelope).connect(bus);
+    source.start(at, Math.random() * .28);
+    source.stop(at + length + .01);
+  };
+  const writeBar = at => {
+    if (body) {
+      const fading = body;
+      fading.gain.setTargetAtTime(.0001, at, .17);
+      setTimeout(() => fading.disconnect(), 1500);
+    }
+    body = audio.createGain();
+    body.gain.setValueAtTime(.0001, at);
+    body.gain.setTargetAtTime(1, at, .20);
+    body.connect(music);
+    const intense = mode === 'battle';
+    const notes = motifs[mode];
+    chords.forEach((chord, i) => {
+      const time = at + i * beat * 4;
+      for (const pitch of chord) note(pitch, 3.1, intense ? .016 : .022, body, time, true);
+      if (mode !== 'rest') note(chord[0] - 12, 2.8, .034, body, time, true);
+      if (intense) for (const offset of [0,1.5,3]) cue(94,.31,'sine',.09,body,time+beat*offset,35);
+    });
+    for (const [offset,pitch] of notes) {
+      const time = at + offset * beat;
+      note(pitch, intense ? .68 : 1.75, intense ? .09 : .056, body, time);
+      if (!intense) note(pitch - 12, 1.6, .018, body, time + .25);
+    }
+    if (mode === 'crossing') grit(4.1,'lowpass',480,185,.046,body,at+.05);
+    nextBar = at + loop;
+  };
+  const schedule = () => {
+    if (audio.state !== 'running' || document.hidden) return;
+    if (nextBar < audio.currentTime + .18) writeBar(Math.max(nextBar,audio.currentTime + .03));
+  };
+  const start = () => {
+    if (!audio) {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return;
+      audio = new Context();
+      music = audio.createGain();
+      effects = audio.createGain();
+      const master = audio.createDynamicsCompressor();
+      master.connect(audio.destination);
+      music.connect(master);
+      effects.connect(master);
+      music.gain.value = musicVolume;
+      effects.gain.value = effectsVolume;
+      const length = Math.ceil(audio.sampleRate * 5);
+      noise = audio.createBuffer(1,length,audio.sampleRate);
+      const samples = noise.getChannelData(0);
+      for(let i=0;i<length;i++) samples[i] = Math.random()*2-1;
+      nextBar = 0;
+      scheduler = setInterval(schedule,120);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) void audio.suspend().catch(() => {});
+        else void audio.resume().catch(() => {});
+      });
+      window.addEventListener('pagehide', () => audio.suspend().catch(() => {}));
+      window.addEventListener('pageshow', () => audio.resume().catch(() => {}));
+    }
+    void audio.resume().then(schedule).catch(() => {});
+  };
+  const state = next => {
+    if (next === mode) return;
+    mode = next;
+    if (audio) nextBar = audio.currentTime + .03;
+  };
+  const volume = (song, sound) => {
+    musicVolume = song;
+    effectsVolume = sound;
+    if (audio) {
+      music.gain.setTargetAtTime(song,audio.currentTime,.03);
+      effects.gain.setTargetAtTime(sound,audio.currentTime,.03);
+    }
+  };
+  const play = id => {
+    if (audio?.state !== 'running') return;
+    const t = audio.currentTime;
+    if (id === 'step' || id === 'snow') {
+      const snow = id === 'snow';
+      grit(.14,snow ? 'lowpass' : 'bandpass',snow ? 570 : 2300,snow ? 170 : 620,.14,effects,t);
+      return;
+    }
+    if (id === 'strike' || id === 'dodge' || id === 'hurt') {
+      grit(.24,'bandpass',id === 'hurt' ? 1350 : 2400,190,.38,effects,t);
+      if (id === 'hurt') cue(132,.19,'triangle',.15,effects,t,53);
+      return;
+    }
+    if (id === 'hit' || id === 'alert') {
+      grit(.20,'lowpass',id === 'hit' ? 3500 : 900,210,.28,effects,t);
+      cue(id === 'hit' ? 167 : 280,.31,'triangle',.18,effects,t,63);
+      return;
+    }
+    const notes = id === 'spell' ? [57,64,69,74] : id === 'save' ? [57,64,69] : [64,69];
+    notes.forEach((pitch,i) => note(pitch,.65,.07,effects,t + i*.065));
+  };
+  return {start,state,volume,play};
+}

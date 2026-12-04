@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#08131c">
+  <meta name="description" content="An Isekai Hell action RPG. Follow the last watchfire across the frozen sea.">
+  <link rel="stylesheet" href="./game.css">
+  <title>Winter Crossing | Isekai Hell</title>
+</head>
+<body>
+<main id="game" aria-label="Winter Crossing">
+  <canvas id="world" aria-label="The frozen crossing" tabindex="-1" hidden></canvas>
+  <div id="cover" class="cover">
+    <section class="title">
+      <p class="series">ISEKAI HELL</p>
+      <h1>Winter<br>Crossing</h1>
+      <div class="title-actions">
+        <button id="begin" class="primary" disabled>Begin crossing</button>
+        <button id="resume" hidden>Continue</button>
+      </div>
+      <p id="loading" role="status">Loading the crossing…</p>
+    </section>
+    <section class="palette title-palette" aria-label="Armor colors">
+      <h2>Armor colors</h2>
+      <div data-palette></div>
+    </section>
+  </div>
+  <header id="hud" hidden>
+    <div class="status">
+      <strong id="objective">Reach the watchfire</strong>
+      <div class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <div class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <small id="resources"></small>
+    </div>
+  </header>
+  <button id="settings" class="settings" aria-label="Settings" title="Settings">⚙</button>
+  <div id="dialogue" class="dialogue" role="dialog" aria-modal="true" aria-labelledby="speaker" hidden>
+    <div><p id="speaker"></p><p id="line"></p></div>
+    <button id="next" class="primary">Continue</button>
+  </div>
+  <aside id="controls" hidden>
+    <div class="key-help">WASD Move · C Crouch · J Strike · Space Dodge · K Spell · E Interact</div>
+    <div id="stick" aria-label="Movement"><i></i></div>
+    <div class="touch-actions">
+      <button data-action="crouch" aria-pressed="false">Crouch</button><button data-action="attack">Strike</button>
+      <button data-action="dodge">Dodge</button><button data-action="cast">Spell</button>
+    </div>
+    <button id="interact" class="primary" hidden></button>
+  </aside>
+  <div id="notice" role="status"></div>
+  <dialog id="rest">
+    <h2>Last Watchfire</h2>
+    <p>Rotian watch post · Western line</p>
+    <div class="rest-grid">
+      <label>Weapon<select id="weapon"><option value="sword">Rotian service blade</option><option value="heavy">Steibach watch blade</option></select></label>
+      <label>Magic<select id="spell"><option value="shadow">Shadow-woven Veil</option><option value="ward">Ranthor’s Ward</option><option value="orb">Black Orb</option></select></label>
+      <div class="item-detail"><span id="weapon-art" class="item-art" aria-hidden="true"></span><span id="weapon-note"></span></div>
+      <div class="item-detail"><span id="spell-art" class="item-art" aria-hidden="true"></span><span id="spell-note"></span></div>
+    </div>
+    <section class="palette" aria-label="Armor colors"><h3>Armor colors</h3><div data-palette></div></section>
+    <p id="rest-info"></p>
+    <div class="dialog-actions">
+      <button id="heal" class="primary">Rest and save</button>
+      <button id="level">Level up</button>
+      <button id="chart-button">Crossing chart</button>
+      <button id="leave">Leave</button>
+    </div>
+  </dialog>
+  <dialog id="chart">
+    <div class="chart-heading"><h2>The Frozen Crossing</h2><button id="close-chart" aria-label="Close crossing chart">Close</button></div>
+    <figure class="chart-art">
+      <img id="chart-image" alt="Painted survey of the ice bridge showing the Kingdom watch line, fortress, signal beacon and sunken ruins.">
+      <figcaption>Rotia’s western watch line begins at the Last Watchfire. The relay towers lead east toward the beacon that guides Hornbach’s Fuller columns across the ice.</figcaption>
+    </figure>
+  </dialog>
+  <dialog id="options">
+    <h2>Settings</h2>
+    <label>Music <input id="music" type="range" min="0" max="1" step=".05" value=".65"></label>
+    <label>Effects volume <input id="sound" type="range" min="0" max="1" step=".05" value=".75"></label>
+    <label>Visual quality<select id="quality"><option value="auto">Standard</option><option value="low">Low</option></select></label>
+    <div class="dialog-actions"><button id="close-settings" class="primary">Done</button></div>
+  </dialog>
+</main>
+<script type="module" src="./game.mjs"></script>
+</body>
+</html>

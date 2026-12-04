@@ -6,10 +6,11 @@ const rewards=[1,3,6,12,24,48];
 export const upgradeCost=grade=>costs[grade]??Infinity;
 export const killRenown=grade=>rewards[grades.indexOf(grade)]??1;
 export const startingKits={
-  scout:{name:'Draegath scout',weapon:'sword',spell:'shadow',gear:'scoutLeather',stats:{Strength:1,Precision:2,Intelligence:0,Vitality:1,Speed:2}},
-  watch:{name:'Steibach watchguard',weapon:'heavy',spell:'ward',gear:'watchPlate',stats:{Strength:2,Precision:1,Intelligence:0,Vitality:2,Speed:0}},
-  orb:{name:'Hornbach orb keeper',weapon:'sword',spell:'orb',gear:'scoutLeather',stats:{Strength:1,Precision:2,Intelligence:2,Vitality:0,Speed:1}},
-  mage:{name:'Valcori war acolyte',weapon:'staff',spell:'lance',gear:'valcoriCloth',stats:{Strength:0,Precision:1,Intelligence:3,Vitality:0,Speed:1}}
+  scout:{name:'Draegath scout',weapon:'sword',spell:'shadow',gear:'scoutLeather',stats:{Strength:1,Precision:1,Intelligence:0,Vitality:0,Speed:2},training:'Vitality'},
+  watch:{name:'Steibach watchguard',weapon:'heavy',spell:'ward',gear:'watchPlate',stats:{Strength:2,Precision:0,Intelligence:0,Vitality:2,Speed:0},training:'Speed'},
+  orb:{name:'Hornbach orb keeper',weapon:'sword',spell:'orb',gear:'scoutLeather',stats:{Strength:0,Precision:2,Intelligence:1,Vitality:0,Speed:1},training:'Intelligence'},
+  mage:{name:'Valcori war acolyte',weapon:'staff',spell:'lance',gear:'valcoriCloth',stats:{Strength:0,Precision:1,Intelligence:2,Vitality:0,Speed:1},training:'Vitality'},
+  soldier:{name:'Rotian line soldier',weapon:'sword',spell:'',gear:'scoutLeather',stats:{Strength:1,Precision:1,Intelligence:0,Vitality:1,Speed:1},training:'Intelligence'}
 };
 export const weapons={
   sword:{name:'Rotian service blade',damage:22,reach:92,cost:22,windup:.27,end:.66},

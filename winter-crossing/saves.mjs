@@ -1,4 +1,4 @@
-import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=6';
+import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=7';
 
 const key = 'ih-winter-crossing.campaigns.v2';
 const oldKey = 'ih-winter-crossing.v1';

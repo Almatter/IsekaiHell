@@ -2,7 +2,7 @@ import {createCoop} from './coop.mjs?v=5';
 
 const signalEndpoint='wss://planet-ih-multiplayer.handy-staircase.workers.dev';
 const secretPattern=/^[a-f0-9]{32}$/;
-const fragmentPattern=/^WC6 ([a-f0-9]{8}) (\d{1,3}) (\d{1,3}) ([A-Za-z0-9_-]{1,77})$/;
+const fragmentPattern=/^WC7 ([a-f0-9]{8}) (\d{1,3}) (\d{1,3}) ([A-Za-z0-9_-]{1,77})$/;
 const maximumFragments=75;
 const pause=msec=>new Promise(resolve=>setTimeout(resolve,msec));
 const encode=new TextEncoder();
@@ -91,7 +91,7 @@ export function createLinkedCoop(role,secret,{available,opened,receive,disconnec
     for(const [index,data] of fragments.entries()){
       await pause(Math.max(0,lastSent+550-Date.now()));
       if(finished||!peers.has(peer.id)||peer.paired)return;
-      if(!wire({type:'say',text:'WC6 '+peer.id.slice(0,8)+' '+index+' '+fragments.length+' '+data})){
+      if(!wire({type:'say',text:'WC7 '+peer.id.slice(0,8)+' '+index+' '+fragments.length+' '+data})){
         throw new Error('The room connection was interrupted.');
       }
       lastSent=Date.now();

@@ -149,6 +149,11 @@ export function createSoundscape() {
   const play = id => {
     if (audio?.state !== 'running') return;
     const t = audio.currentTime;
+    if(id==='chat'){
+      note(76,.24,.043,effects,t);
+      note(81,.27,.038,effects,t+.075);
+      return;
+    }
     if (id === 'step' || id === 'snow') {
       const snow = id === 'snow';
       grit(.12,'lowpass',snow ? 430 : 730,snow ? 130 : 260,.025,effects,t);

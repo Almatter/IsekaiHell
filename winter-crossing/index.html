@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#08131c">
   <meta name="description" content="An Isekai Hell action RPG. Follow the last watchfire across the frozen sea.">
-  <link rel="stylesheet" href="./game.css?v=6">
+  <link rel="stylesheet" href="./game.css?v=7">
   <title>Winter Crossing | Isekai Hell</title>
 </head>
 <body>
@@ -43,6 +43,14 @@
   </header>
   <button id="settings" class="settings" aria-label="Settings" title="Settings" hidden>⚙</button>
   <output id="fps" aria-label="Frames per second" hidden></output>
+  <aside id="party-chat" aria-label="Party chat" hidden>
+    <button id="chat-toggle" aria-expanded="false" aria-controls="chat-panel">Party chat <span id="chat-unread" aria-label="Unread messages" hidden>◆</span></button>
+    <section id="chat-panel" hidden>
+      <ol id="chat-history" role="log" aria-label="Recent party messages"></ol>
+      <form id="chat-form"><input id="chat-text" type="text" maxlength="280" placeholder="Message your party" aria-label="Party message" autocomplete="off"><button type="submit">Send</button></form>
+      <small id="chat-length">0 / 140</small>
+    </section>
+  </aside>
   <div id="chapter" class="chapter" hidden><span>Chapter I</span><h2>The Winter Surge</h2></div>
   <div id="dialogue" class="dialogue" role="dialog" aria-modal="true" aria-labelledby="dialogue-label" hidden>
     <div id="dialogue-label"><p id="speaker"></p><p id="line"></p></div>
@@ -56,7 +64,7 @@
       <button data-action="dodge">Dodge</button><button data-action="cast">Spell</button>
       <button class="guard-control" data-action="guard" aria-pressed="false">Hold guard</button>
       <button data-action="sprint" aria-pressed="false">Hold sprint</button>
-      <button data-action="heal" disabled>Heal</button>
+      <button data-action="heal">Heal</button>
     </div>
     <button id="interact" class="primary" hidden></button>
   </aside>
@@ -149,6 +157,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-<script type="module" src="./game.mjs?v=6.1"></script>
+<script type="module" src="./game.mjs?v=7"></script>
 </body>
 </html>

@@ -1,11 +1,11 @@
-import {createSoundscape} from './audio.mjs?v=4';
+import {createSoundscape} from './audio.mjs?v=7';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs';
-import {armorChoices,cleanName,createSaveBook,portraits,readArmor} from './saves.mjs?v=6';
+import {armorChoices,cleanName,createSaveBook,portraits,readArmor} from './saves.mjs?v=7';
 import {recolor} from './appearance.mjs?v=3';
-import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=6';
+import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {crossesContact,inArc,resolveGuard} from './combat.mjs?v=6';
-import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=6';
-import {claimDrop,encodeEnemies,inRestArea,liveEnemy,prepareEncounters,presentEnemy,readEnemy,restArea,rollLoot} from './encounters.mjs?v=6';
+import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=7';
+import {claimDrop,encodeEnemies,inRestArea,liveEnemy,prepareEncounters,presentEnemy,readEnemy,restArea,rollLoot} from './encounters.mjs?v=7';
 
 const $ = id => document.getElementById(id);
 const sound = createSoundscape();
@@ -16,7 +16,7 @@ const poseCtx=poseLayer.getContext('2d');
 const settingsKey = 'ih-winter-crossing.settings.v1';
 const book = createSaveBook(getStorage());
 const startPoint={x:448,y:378},fire=restArea,relicSupply={x:493,y:418};
-const relicCharges=2,relicHealing=22;
+const relicCharges=1,relicHealing=22;
 const scoutStrike = {prepare:.40,contact:.53,follow:.70,end:1.10,reach:88};
 const headings=[[0,1],[1,0],[0,-1],[-1,0]];
 const walls = [[144,184,210,135],[957,216,139,100],[1098,126,322,179],[1402,240,95,133],[22,772,211,237],[1340,724,185,285]];
@@ -31,7 +31,8 @@ const story = [
 ];
 const effects = [];
 const shots=new Map();
-let shotSequence=0,staffAtlas,lanceArt,relicArt;
+let shotSequence=0,staffAtlas,staffSneak,staffRun,staffReaction,lanceArt,relicArt;
+let bufferedAction=null;
 let state = 'start', wake = 0, line = 0, last = performance.now(), now = 0, nextHud = 0;
 let noticeUntil=0,drawTerrain,atlas,motionAtlas,introAtlas,effectAtlas,strideAtlas,guardAtlas,recoilAtlas,viewport,glintArt;
 let playerArt;
@@ -40,6 +41,9 @@ let assetsReady=false, storageOk=true, runCheckpoint=null, characterOrigin='new'
 let coop=null,coopStarted=false,nextPacket=0,nextWorldPacket=0,frameNumber=0,worldFrame=null;
 let guestId=null,guestSolo=null,hostHead=null,hostInvite=null;
 const party=new Map(),pendingWelcome=new Set();
+const chatBubbles=new Map();
+const chatLimit=140,chatHistoryLimit=60;
+let chatSentAt=-Infinity;
 let frameTime=0,frameCount=0,guardPointer=null,sprintPointer=null,hitPause=0;
 let guardWalkAtlas,sprintAtlas;
 const portraitImages = new Map();
@@ -104,6 +108,7 @@ function restore(saved,resetWorld=true) {
   },saved ?? {});
   player.field=fieldValues(player.stats,player.gear);
   player.charges=player.relic?relicCharges:0;
+  player.relicHits=0;player.focusHits=0;
   player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;
   if(resetWorld)resetEncounters();
   effects.length = 0;shots.clear();hitPause=0;
@@ -115,8 +120,9 @@ function readyTeammates(){return [...party.values()].filter(member=>member.hero)
 function resetEncounters(){encounters=prepareEncounters(encounters,1+readyTeammates().length,true);}
 function scaleEncounters(){prepareEncounters(encounters,1+readyTeammates().length);}
 function threatened(){return [...encounters.values()].some(enemy=>liveEnemy(enemy)&&enemy.alert);}
+function watchfireOccupied(){return [...encounters.values()].some(enemy=>liveEnemy(enemy)&&inRestArea(enemy.x,enemy.y));}
 function nearestDrop(point){
-  return [...encounters.values()].find(enemy=>enemy.drop&&distance(point,enemy)<66);
+  return [...encounters.values()].find(enemy=>enemy.drop&&enemy.dead<.08&&distance(point,enemy)<72);
 }
 function maxHealth() { return player.field.health; }
 function distance(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
@@ -126,11 +132,12 @@ function insideWall(x,y) {
 function move(who,dx,dy) {
   const x = clamp(who.x+dx,49,world.width-49);
   const y = clamp(who.y+dy,70,world.height-62);
-  if(!insideWall(x,who.y)&&(!who.type||!inRestArea(x,who.y))) who.x=x;
-  if(!insideWall(who.x,y)&&(!who.type||!inRestArea(who.x,y))) who.y=y;
+  if(!insideWall(x,who.y)) who.x=x;
+  if(!insideWall(who.x,y)) who.y=y;
 }
 function clearInputs() {
   keys.clear();
+  bufferedAction=null;
   guardPointer=null;
   sprintPointer=null;
   player.guard=false;
@@ -149,6 +156,7 @@ function display(next) {
   $('settings').hidden=next==='start';
   $('hud').hidden = next !== 'play';
   $('controls').hidden = next !== 'play';
+  syncChatVisibility();
   $('dialogue').hidden = !['intro','death','dispatch'].includes(next);
   $('chapter').hidden = !['waking','intro','reveal'].includes(next);
   if (next !== 'play') clearInputs();
@@ -185,15 +193,97 @@ function updateHud() {
   }
   $('objective').textContent = player.fire ? 'Last Watchfire secured' : player.scavenged ? 'Reach the watchfire' : 'Recover the company dispatch';
   $('hero-name').textContent=player.name;
-  $('resources').textContent = 'Rank ' + player.rank + ' · ' + player.focus + ' focus · ' + player.renown + ' renown'
+  $('resources').textContent = 'Rank ' + player.rank + ' · ' + player.focus + ' focus'
+    +(player.focus<player.field.focus&&player.focusHits?' ('+player.focusHits+'/3)':'')+' · '+player.renown+' renown'
     +(coopStarted?' · Party '+(1+readyTeammates().length):'');
   $('relic-hud').hidden=!player.relic;
-  $('relic-hud').textContent=player.charges+'/'+relicCharges+' heals · H';
-  document.querySelector('[data-action=heal]').disabled=!player.relic||!player.charges;
+  $('relic-hud').textContent=player.charges?'Heal ready · H':player.relicHits+'/4 hits to heal · H';
+  const heal=document.querySelector('[data-action=heal]'),spell=document.querySelector('[data-action=cast]');
+  heal.dataset.unavailable=String(!player.relic||!player.charges);
+  heal.textContent=!player.relic?'Heal · find relic':player.charges?'Heal · ready':'Heal · '+player.relicHits+'/4';
+  spell.dataset.unavailable=String(!player.spell||player.focus<1);
+  spell.textContent=!player.spell?'Spell · none':'Spell · '+player.focus;
   document.querySelector('[data-action=crouch]').setAttribute('aria-pressed',String(player.crouch));
   document.querySelector('[data-action=guard]').setAttribute('aria-pressed',String(player.guard));
   document.querySelector('[data-action=sprint]').setAttribute('aria-pressed',String(player.sprint));
+  syncChatVisibility();
 }
+function syncChatVisibility(){
+  const shown=state==='play'&&coopStarted&&party.size>0;
+  $('party-chat').hidden=!shown;
+  if(!shown)setChatOpen(false);
+}
+function setChatOpen(open){
+  $('chat-panel').hidden=!open;
+  $('chat-toggle').setAttribute('aria-expanded',String(open));
+  if(open){
+    $('chat-unread').hidden=true;
+    $('chat-history').scrollTop=$('chat-history').scrollHeight;
+    clearInputs();
+  }
+}
+function cleanChat(value){
+  if(typeof value!=='string')return '';
+  const trimmed=value.replace(/\p{Cc}/gu,' ').trim();
+  return Array.from(trimmed).slice(0,chatLimit).join('');
+}
+function chatWords(text){
+  const lines=[];
+  let remaining=Array.from(text);
+  while(remaining.length&&lines.length<5){
+    let offset=Math.min(30,remaining.length);
+    const end=remaining.slice(0,offset).lastIndexOf(' ');
+    if(remaining.length>offset&&end>=27)offset=end;
+    lines.push(remaining.slice(0,offset).join(''));
+    remaining=remaining.slice(offset);
+    if(remaining[0]===' ')remaining.shift();
+  }
+  return lines;
+}
+function appendChat(id,name,text,own=false){
+  text=cleanChat(text);
+  if(!text)return;
+  const history=$('chat-history');
+  const atEnd=history.scrollHeight-history.clientHeight-history.scrollTop<32;
+  const line=document.createElement('li'),author=document.createElement('strong');
+  author.textContent=(cleanName(name)||'Party member')+': ';
+  line.append(author,document.createTextNode(text));history.append(line);
+  while(history.children.length>chatHistoryLimit)history.firstChild.remove();
+  if(atEnd||own)history.scrollTop=history.scrollHeight;
+  chatBubbles.set(id,{lines:chatWords(text),until:performance.now()+5000});
+  if(!own){
+    if($('chat-panel').hidden)$('chat-unread').hidden=false;
+    sound.play('chat');
+  }
+}
+function clearChat(){
+  chatBubbles.clear();
+  $('chat-history').replaceChildren();
+  $('chat-unread').hidden=true;
+  $('chat-text').value='';
+  $('chat-length').textContent='0 / '+chatLimit;
+  chatSentAt=-Infinity;
+  setChatOpen(false);
+}
+$('chat-toggle').addEventListener('click',()=>setChatOpen($('chat-panel').hidden));
+$('chat-text').addEventListener('input',event=>{
+  const input=event.target;
+  const chars=Array.from(input.value);
+  if(chars.length>chatLimit)input.value=chars.slice(0,chatLimit).join('');
+  $('chat-length').textContent=Math.min(chars.length,chatLimit)+' / '+chatLimit;
+});
+$('chat-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const input=$('chat-text'),text=cleanChat(input.value);
+  if(!text||!coopStarted||now-chatSentAt<.65)return;
+  if(isGuest()){
+    if(!coop.send({kind:'chat-request',text}))return;
+  }else{
+    if(!coop.send({kind:'chat',id:'host',name:player.name,text}))return;
+    appendChat('host',player.name,text,true);
+  }
+  chatSentAt=now;input.value='';$('chat-length').textContent='0 / '+chatLimit;
+});
 function costume(armor){
   const recoil=recolor(recoilAtlas,armor);
   twoRowArt.add(recoil);
@@ -266,7 +356,7 @@ function openCharacter(origin){
   for(const [part,value] of Object.entries(appearanceDraft.armor)) form.elements.namedItem(part).value=value;
   if(origin==='new'){
     $('kit-select').value='scout';
-    $('training-select').value='Vitality';
+    $('training-select').value=startingKits.scout.training;
     updateKitSummary();
   }
   $('character').showModal();
@@ -277,11 +367,17 @@ for(const [id,entry] of Object.entries(startingKits)) $('kit-select').add(new Op
 for(const name of statNames)$('training-select').add(new Option(name+' +1 grade',name));
 function updateKitSummary(){
   const selected=startingKits[$('kit-select').value];
-  const attributes=Object.keys(selected.stats).map(name=>name+' E').join(' · ');
+  const training=$('training-select');
+  for(const option of training.options)option.disabled=selected.stats[option.value]>=2;
+  if(training.selectedOptions[0]?.disabled)training.value=selected.training;
+  const attributes=statNames.map(name=>name+' '+grades[selected.stats[name]??0]).join(' · ');
   $('kit-summary').textContent=itemName(selected.weapon)+' · '+itemName(selected.gear)+' ('+protection[selected.gear].type+') · '+(powerNames[selected.spell]??'No magic')+' · '+attributes;
   $('training-summary').textContent=statDescriptions[$('training-select').value];
 }
-$('kit-select').addEventListener('change',updateKitSummary);
+$('kit-select').addEventListener('change',()=>{
+  $('training-select').value=startingKits[$('kit-select').value].training;
+  updateKitSummary();
+});
 $('training-select').addEventListener('change',updateKitSummary);
 $('character-form').addEventListener('change',event=>{
   const {name,value}=event.target;
@@ -359,7 +455,7 @@ function drawSheet(){
   const numbers={
     Strength:(kit[player.weapon].damage+values.melee)+' melee damage',
     Precision:Math.round(183*values.sight)+' standing / '+Math.round(94*values.sight)+' crouched detection range',
-    Intelligence:values.focus+' max focus · '+values.magicDamage+' radiant lance damage',
+    Intelligence:values.focus+' max focus · '+values.spellDamage+' radiant lance damage',
     Vitality:values.stamina+' max stamina · −'+values.guardDiscount+' guard stamina cost',
     Speed:Math.round(values.pace*100)+'% travel speed · '+values.dodgeCost+' stamina per dodge'
   };
@@ -384,7 +480,7 @@ function drawSheet(){
     });
     row.append(title,desc,button);list.append(row);
   }
-  const powerInfo=player.spell==='lance'?values.magicDamage+' damage at range · 1 focus':player.spell
+  const powerInfo=player.spell==='lance'?values.spellDamage+' damage at range · 1 focus':player.spell
     ?powerDesc[player.spell]+' '+({shadow:4.5,ward:8,orb:11}[player.spell]*values.duration).toFixed(1)+' s · 1 focus':'Choose a learned power at the watchfire.';
   sheetDefinition('sheet-loadout',[
     [itemName(player.weapon),numbers.Strength+' · '+kit[player.weapon].cost+' stamina per strike'],
@@ -394,7 +490,7 @@ function drawSheet(){
   const listItems=items=>items.map(itemName).join(' · ')||'None';
   sheetDefinition('sheet-inventory',[
     ['Weapons',listItems(player.inventory.weapons)],['Armor',listItems(player.inventory.armor)],
-    ['Powers',listItems(player.inventory.powers)],['Sylithia’s field reliquary',player.relic?player.charges+'/'+relicCharges+' charges · '+relicHealing+' HP each · Refills at the watchfire':'Look for Church supplies near the fallen company or the watchfire.']
+    ['Powers',listItems(player.inventory.powers)],['Sylithia’s field reliquary',player.relic?player.charges+'/'+relicCharges+' charge · '+relicHealing+' HP · Refill with four landed strikes or rest':'Look for Church supplies near the fallen company or the watchfire.']
   ]);
   sheetDefinition('sheet-skills',[
     ['Weapon training · '+grades[player.stats.Strength],'Time the windup and face your target.'],
@@ -424,6 +520,7 @@ function interact() {
   if (state!=='play'||$('rest').open||$('options').open) return;
   const kind=interaction();
   if(kind==='watchfire'){
+    if(watchfireOccupied()){notify('Defeat or draw away enemies before resting.');return;}
     clearInputs();
     restLabels();
     $('rest').showModal();
@@ -435,7 +532,7 @@ function interact() {
   }
   if(kind==='relic'){
     player.relic=true;player.charges=relicCharges;
-    notify('Sylithia’s field reliquary · Press H to heal',4);
+    notify('Sylithia’s field reliquary · 1 heal · Press H',4);
     updateHud();sound.play('save');
   }
   if(kind==='drop'){
@@ -470,16 +567,25 @@ function recoverDispatch(announce=true,claimant){
 }
 function action(kind) {
   if(state!=='play'||$('rest').open||$('options').open||$('character').open||$('hero-sheet').open) return;
+  if(kind==='cast'&&!player.spell){notify('This hero has no power equipped.');return;}
+  if(kind==='cast'&&player.focus<1){notify('Out of focus · Land three basic strikes to refill one.');return;}
+  if(kind==='heal'&&(!player.relic||!player.charges||player.hp>=maxHealth())){
+    notify(!player.relic?'Recover Sylithia’s reliquary to heal.':!player.charges?'Heal is empty · Land four basic strikes to refill it.':'Health is full.');
+    return;
+  }
+  if(player.action||player.hurt>.11||player.block>0){
+    if(['attack','cast','dodge','heal'].includes(kind))bufferedAction={kind,expires:now+.30};
+    return;
+  }
   if(kind==='heal'){
-    if(!player.relic||!player.charges||player.hp>=maxHealth()||player.action||player.hurt>0)return;
-    player.charges--;player.hp=Math.min(maxHealth(),player.hp+relicHealing);
+    player.charges--;player.relicHits=0;player.hp=Math.min(maxHealth(),player.hp+relicHealing);
     burst('ward',player.x,player.y-44,.55);sound.play('save');updateHud();return;
   }
   if(kind==='crouch' && !player.action) { player.crouch=!player.crouch;updateHud();return; }
-  if(player.action || player.hurt>.11 || player.block>0 || (player.guard&&kind!=='dodge')) return;
+  if(player.guard&&kind!=='dodge'){notify('Release Guard to attack or cast.');return;}
   const blade=kit[player.weapon];
-  if((kind==='attack'||(kind==='cast'&&player.spell==='lance'))&&inRestArea(player.x,player.y)){
-    notify('Weapons rest inside the watchfire sanctuary.');return;
+  if((kind==='attack'&&player.stamina<blade.cost)||(kind==='dodge'&&player.stamina<player.field.dodgeCost)){
+    notify('Not enough stamina.');return;
   }
   if(kind==='attack' && player.stamina>=blade.cost){
     player.stamina-=blade.cost;
@@ -522,14 +628,14 @@ function strikeEnemy(scout,amount,source){
   recoil(scout,source,.36,235);
   scout.vx=scout.vy=0;scout.swing=-1;scout.recover=.14;
   scout.alert=scout.hp>0;
-  if(!scout.hp){scout.drop=true;scout.loot=rollLoot(scout);scout.dead=.25;scout.recover=0;}
+  if(!scout.hp){scout.drop=true;scout.loot=rollLoot(scout);scout.dead=.31;scout.recover=0;}
   const direction=Math.atan2(scout.y-source.y,scout.x-source.x);
   burst('impact',scout.x-Math.cos(direction)*17,scout.y-50-Math.sin(direction)*17,.25,direction);
   if(!coopStarted)hitPause=.041;
   sound.play('hit');
 }
 function hurtPlayer(amount,source){
-  if(inRestArea(player.x,player.y)||(player.action?.kind==='dodge'&&player.action.t<player.field.dodgeSafety)) return;
+  if(player.action?.kind==='dodge'&&player.action.t<player.field.dodgeWindow) return;
   const result=resolveGuard(player,source,amount);
   player.stamina-=result.cost;
   if(result.blocked){
@@ -577,7 +683,7 @@ function updateAction(dt){
         coop.send({kind:'effect',effect:player.weapon,angle});
         if(coop.role==='guest') coop.send({kind:'strike'});
       }
-      if(!coopStarted||coop.role==='host') hitFrom(player);
+      if((!coopStarted||coop.role==='host')&&hitFrom(player))recoverOnStrike();
     }
     if(current.t>=blade.end) player.action=null;
   } else {
@@ -604,9 +710,9 @@ function updateAction(dt){
   }
 }
 function fireLance(source){
-  if(inRestArea(source.x,source.y)||shots.size>=32)return;
+  if(shots.size>=32)return;
   const angle=Math.atan2(source.dy,source.dx);
-  const shot={id:++shotSequence,x:source.x+Math.cos(angle)*32,y:source.y+Math.sin(angle)*32,angle,left:432,damage:source.field.magicDamage};
+  const shot={id:++shotSequence,x:source.x+Math.cos(angle)*32,y:source.y+Math.sin(angle)*32,angle,left:432,damage:source.field.spellDamage};
   shots.set(shot.id,shot);
   if(coopStarted)coop.send({kind:'lance',shot});
 }
@@ -641,15 +747,27 @@ function burst(kind,x,y,length,angle=0){
 }
 function hitFrom(who){
   const blade=kit[who.weapon];
+  let landed=false;
   for(const enemy of encounters.values()){
-    if(liveEnemy(enemy)&&inArc(who,enemy,blade.reach,who.field.arc))strikeEnemy(enemy,blade.damage+who.field.melee,who);
+    if(liveEnemy(enemy)&&inArc(who,enemy,blade.reach,who.field.arc)){strikeEnemy(enemy,blade.damage+who.field.melee,who);landed=true;}
   }
+  return landed;
+}
+function recoverOnStrike(){
+  if(player.focus<player.field.focus&&++player.focusHits>=3){
+    player.focus++;player.focusHits=0;
+  }
+  if(player.relic&&!player.charges&&++player.relicHits>=4){
+    player.charges=1;player.relicHits=0;
+  }
+  updateHud();
 }
 function updateEnemy(scout,dt,targets) {
   applyRecoil(scout,dt);
   if (scout.hp<=0) {scout.dead=Math.max(0,scout.dead-dt);return;}
   let target=null,gap=Infinity;
   for(const candidate of targets){
+    if(!scout.alert&&inRestArea(candidate.x,candidate.y))continue;
     const range=distance(candidate,scout);
     if(range<gap){target=candidate;gap=range;}
   }
@@ -661,7 +779,7 @@ function updateEnemy(scout,dt,targets) {
       if(distance(player,scout)<285){sound.play('alert');notify(scout.type==='horde'?'The Horde stalker noticed movement':'The bandit spotted movement');}
     }
   }
-  if(scout.alert&&(gap>360||(target&&distance(target,fire)<80&&gap>145)))scout.alert=false;
+  if(scout.alert&&gap>360)scout.alert=false;
   scout.recover=Math.max(0,scout.recover-dt);
   if(scout.swing>=0) {
     const before=scout.swing;
@@ -705,9 +823,12 @@ function updateEnemy(scout,dt,targets) {
 }
 function updateEnemies(dt){
   if(isGuest())return;
-  const targets=readyTeammates().filter(hero=>!hero.hidden&&hero.alive&&!inRestArea(hero.x,hero.y));
-  if(state==='play'&&player.hp>0&&!inRestArea(player.x,player.y)&&(player.veil<=0||player.spell!=='shadow'))targets.push(player);
-  for(const enemy of encounters.values())if(liveEnemy(enemy))updateEnemy(enemy,dt,targets);
+  const targets=readyTeammates().filter(hero=>!hero.hidden&&hero.alive);
+  if(state==='play'&&player.hp>0&&(player.veil<=0||player.spell!=='shadow'))targets.push(player);
+  for(const enemy of encounters.values()){
+    if(liveEnemy(enemy))updateEnemy(enemy,dt,targets);
+    else if(presentEnemy(enemy)&&enemy.dead>0){applyRecoil(enemy,dt);enemy.dead=Math.max(0,enemy.dead-dt);}
+  }
 }
 function tick(dt){
   if(noticeUntil<=now) $('notice').textContent='';
@@ -721,7 +842,12 @@ function tick(dt){
   }
   if(state!=='play') return;
   if($('rest').open||$('options').open||$('character').open||$('hero-sheet').open||$('coop').open) {
-    if(coopStarted&&!isGuest()&&readyTeammates().length)updateEnemies(dt);
+    if($('rest').open||(coopStarted&&!isGuest()&&readyTeammates().length))updateEnemies(dt);
+    if($('rest').open&&watchfireOccupied()){
+      if($('character').open)$('character').close();
+      if($('hero-sheet').open)$('hero-sheet').close();
+      $('rest').close();notify('The watchfire is occupied.');
+    }
     return;
   }
   if(hitPause>0){hitPause-=dt;return;}
@@ -765,6 +891,10 @@ function tick(dt){
   }
   if(!player.sprint&&!player.action&&!player.block&&player.hurt<=0&&!player.staminaDelay) player.stamina=Math.min(player.field.stamina,player.stamina+(player.guard?8:32)*dt);
   updateAction(dt);
+  if(bufferedAction&&!player.action&&player.hurt<=.11&&!player.block){
+    const {kind,expires}=bufferedAction;bufferedAction=null;
+    if(now<=expires)action(kind);
+  }
   updateLances(dt);
   updateEnemies(dt);
   for(let i=effects.length-1;i>=0;i--){
@@ -776,7 +906,7 @@ function tick(dt){
     updateHud();
     const kind=interaction();
     $('interact').hidden=!kind;
-    if(kind) $('interact').textContent={watchfire:'Last Watchfire',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
+    if(kind) $('interact').textContent={watchfire:watchfireOccupied()?'Watchfire occupied':'Last Watchfire',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
     sound.state(threatened()?'battle':'crossing');
   }
 }
@@ -845,15 +975,25 @@ function hero(who=player){
   const alpha=((who.veil>0&&who.spell==='shadow')||who.hidden) ? .49 : 1;
   const opts={alpha};
   if(!other&&state==='death'){
-    actorFrame(art.idle,2,0,x,y,143,opts);
+    if(who.weapon==='staff')actorFrame(staffReaction,3,d,x,y,143,opts);
+    else actorFrame(art.idle,2,0,x,y,143,opts);
   }else if(who.weapon==='staff'){
     const action=who.action?.kind,time=who.action?.t??0;
-    if(who.hurt>0&&who.block<=0)actorFrame(staffAtlas,0,d,x,y,143,{...opts,twist:who.dx*.14});
-    else if(who.guard||who.block>0)actorFrame(staffAtlas,3,d,x,y,143,opts);
-    else if(action==='attack'||action==='cast'){
-      const contact=action==='cast'?.24:kit.staff.windup;
-      timedPoses(x,y,143,[[0,staffAtlas,3,d],[contact-.035,staffAtlas,2,d],[contact+.14,staffAtlas,0,d]],time,opts);
-    }else if(who.moving)cycle(staffAtlas,[[1,d],[0,d]],who.walk*3,x,y,143,opts);
+    if(who.hurt>0||who.block>0)timedPoses(x,y,143,[[0,staffReaction,2,d],[.24,staffAtlas,who.guard?3:0,d]],.36-who.hurt,opts);
+    else if(action==='dodge'){
+      const heading=who.action.heading??d;
+      timedPoses(x,y,143,[[0,staffSneak,0,heading],[.045,staffSneak,3,heading],[.25,staffRun,1,heading],[.33,staffAtlas,0,heading]],time,opts);
+    }else if(action==='cast'){
+      timedPoses(x,y,143,[[0,staffReaction,0,d],[.205,staffReaction,1,d],[.39,staffAtlas,0,d]],time,opts);
+    }else if(action==='attack'){
+      const heading=who.action.heading??d,contact=kit.staff.windup;
+      timedPoses(x,y,143,[[0,staffAtlas,3,heading],[contact-.035,staffAtlas,2,heading],[contact+.14,staffAtlas,0,heading]],time,opts);
+    }else if(who.guard&&who.moving)cycle(staffAtlas,[[3,d],[1,d],[3,d],[0,d]],who.walk*3,x,y,143,opts);
+    else if(who.guard)actorFrame(staffAtlas,3,d,x,y,143,opts);
+    else if(who.crouch&&who.moving)cycle(staffSneak,[[1,d],[0,d],[2,d],[0,d]],who.walk*4,x,y,143,opts);
+    else if(who.crouch)actorFrame(staffSneak,0,d,x,y,143,opts);
+    else if(who.sprint&&who.moving)cycle(staffRun,[[0,d],[1,d],[2,d],[3,d]],who.walk*4,x,y,143,opts);
+    else if(who.moving)cycle(staffAtlas,[[1,d],[0,d]],who.walk*3,x,y,143,opts);
     else actorFrame(staffAtlas,0,d,x,y,143,opts);
   }else if(who.block>0){
     timedPoses(x,y,143,[[0,art.recoil,1,d],[.145,art.guard,3,d]],.23-who.block,opts);
@@ -895,7 +1035,9 @@ function enemy(scout){
   const walkRows=heading===0?0:1;
   const swingRows=heading===0?2:3;
   if(!scout.hp) {
-    actorFrame(scoutAtlas,2,3,x,y,136,{...opts,alpha:scout.drop?.90:.60});
+    const fallen={...opts,alpha:scout.drop?1:.67};
+    if(scout.dead>0)timedPoses(x,y,136,[[0,scoutAtlas,2,1],[.10,scoutAtlas,2,2],[.23,scoutAtlas,2,3]],.31-scout.dead,fallen);
+    else actorFrame(scoutAtlas,2,3,x,y,136,fallen);
     return;
   }
   if(scout.hurt>0){
@@ -917,12 +1059,43 @@ function enemy(scout){
     else actorFrame(scoutAtlas,2,0,x,y,136,opts);
   }
 }
+function drawChatBubble(id,x,y){
+  const bubble=chatBubbles.get(id);
+  if(!bubble)return;
+  if(bubble.until<=performance.now()){chatBubbles.delete(id);return;}
+  ctx.save();
+  ctx.font='600 14px system-ui';ctx.textAlign='center';
+  const height=14+bubble.lines.length*17;
+  const width=20+Math.max(...bubble.lines.map(line=>ctx.measureText(line).width));
+  const base=Math.max(camera.y+8,y-156-height);
+  const center=clamp(x,camera.x+width/2+8,camera.x+camera.w-width/2-8);
+  const left=center-width/2;
+  ctx.fillStyle='#0a1c2bee';ctx.strokeStyle='#82a6af';ctx.lineWidth=1.2;
+  ctx.fillRect(left,base,width,height);ctx.strokeRect(left,base,width,height);
+  ctx.fillStyle='#fff2cb';
+  for(const [i,line] of bubble.lines.entries())ctx.fillText(line,center,base+17+i*17);
+  ctx.restore();
+}
 function drawGlint(x,y,offset=0){
   const pulse=.5+.5*Math.sin(now*3.3+offset);
   const size=19+pulse*9;
   ctx.save();
   ctx.globalAlpha=.65+pulse*.34;
   ctx.drawImage(glintArt,x-size/2,y-size/2-pulse*5,size,size);
+  ctx.restore();
+}
+function drawLoot(enemy){
+  const x=isGuest()?enemy.viewX:enemy.x,y=isGuest()?enemy.viewY:enemy.y;
+  const pulse=.5+.5*Math.sin(now*5+enemy.index*.7);
+  const size=clamp(32/camera.zoom,30,51)+pulse*8;
+  const markerY=y-26-pulse*6;
+  ctx.save();
+  ctx.shadowColor='#ffe396';ctx.shadowBlur=11;
+  ctx.drawImage(glintArt,x-size/2,markerY-size/2,size,size);
+  ctx.shadowBlur=0;
+  ctx.font='700 '+clamp(14/camera.zoom,12,22)+'px system-ui';
+  ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#081523';ctx.fillStyle='#fff0bd';
+  ctx.strokeText('Loot',x,markerY-size*.54);ctx.fillText('Loot',x,markerY-size*.54);
   ctx.restore();
 }
 const effectFrames={sword:0,heavy:1,staff:0,dirk:0,shadow:2,ward:3,orb:4,impact:5,absorb:6,marker:7};
@@ -978,12 +1151,16 @@ function draw(){
     }
     drawGlint(fire.x,fire.y-30,1.4);
     for(const scout of encounters.values()){
-      if(scout.drop)drawGlint(scout.x,scout.y-22,scout.index*.7);
+      if(scout.drop&&visible(scout.x,scout.y))drawLoot(scout);
       if(player.reveal>0&&liveEnemy(scout)){
         const x=clamp(scout.x,camera.x+42,camera.x+camera.w-42);
         const y=clamp(scout.y-138,camera.y+94,camera.y+camera.h-100);
         paintEffect('marker',x,y,38,0,.85);
       }
+    }
+    if(coopStarted){
+      drawChatBubble(isGuest()?guestId:'host',player.x,player.y);
+      for(const hero of readyTeammates())if(visible(hero.viewX,hero.viewY))drawChatBubble(hero.id,hero.viewX,hero.viewY);
     }
   }
 }
@@ -1019,6 +1196,7 @@ function frame(timestamp){
         scout.walk+=Math.hypot(scout.viewX-x,scout.viewY-y)/91;
         if(scout.swing>=0)scout.swing+=dt;
         scout.hurt=Math.max(0,scout.hurt-dt);
+        scout.dead=Math.max(0,scout.dead-dt);
       }
     }
     draw();
@@ -1074,7 +1252,10 @@ for(const type of ['pointerup','pointercancel','lostpointercapture']) $('stick')
   stick.id=null;stick.x=stick.y=0;
   $('stick').firstElementChild.style.transform='';
 });
-for(const button of document.querySelectorAll('[data-action]')) button.addEventListener('click',()=>action(button.dataset.action));
+for(const button of document.querySelectorAll('[data-action]:not([data-action=guard]):not([data-action=sprint])')){
+  button.addEventListener('pointerdown',event=>{if(event.button===0){event.preventDefault();action(button.dataset.action);}});
+  button.addEventListener('click',event=>{if(event.detail===0)action(button.dataset.action);});
+}
 const guardControl=document.querySelector('[data-action=guard]');
 const sprintControl=document.querySelector('[data-action=sprint]');
 sprintControl.addEventListener('pointerdown',event=>{
@@ -1110,6 +1291,7 @@ $('next').addEventListener('click',()=>{
       player.x=point.x;player.y=point.y+(player.fire?52:0);
       player.hp=player.field.health;player.stamina=player.field.stamina;player.focus=player.field.focus;
       player.charges=player.relic?relicCharges:0;
+      player.relicHits=0;player.focusHits=0;
       player.action=null;player.hurt=0;player.block=0;
       updateHud();
       display('play');
@@ -1133,6 +1315,7 @@ function restAtWatchfire(){
   player.fire=true;player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;player.action=null;player.veil=0;player.reveal=0;
   if(!isGuest())resetEncounters();
   player.charges=player.relic?relicCharges:0;
+  player.relicHits=0;player.focusHits=0;
   restSave();
   restLabels();
   updateHud();
@@ -1140,6 +1323,7 @@ function restAtWatchfire(){
   notify(storageOk?'Rested · Progress saved':'Rested · This browser could not save');
 }
 $('heal').addEventListener('click',()=>{
+  if(watchfireOccupied()){notify('Defeat or draw away enemies before resting.');return;}
   if(coopStarted){
     if(!canRestTogether()){notify('The party must be at the watchfire.');return;}
     coop.send({kind:coop.role==='guest'?'rest-request':'rest'});
@@ -1182,6 +1366,7 @@ function detachCoop(){
   coop=null;coopStarted=false;hostInvite=null;hostHead=null;
   party.clear();pendingWelcome.clear();
   worldFrame=null;guestId=null;
+  clearChat();syncChatVisibility();
 }
 function endCoop(){
   const active=coop;
@@ -1191,7 +1376,7 @@ function endCoop(){
 }
 function canRestTogether(){
   const members=readyTeammates().filter(hero=>hero.alive);
-  return inRestArea(player.x,player.y)&&members.every(hero=>inRestArea(hero.x,hero.y));
+  return !watchfireOccupied()&&inRestArea(player.x,player.y)&&members.every(hero=>inRestArea(hero.x,hero.y));
 }
 function playerSnapshot(){
   const data=Object.fromEntries(['x','y','dx','dy','name','armor','crouch','moving','guard','sprint','hurt','block','weapon','rank','stats'].map(key=>[key,player[key]]));
@@ -1306,10 +1491,23 @@ function arriveInHostWorld(packet){
 function receiveCoop(packet,peerId){
   if(packet.kind==='start'&&coop.role==='guest'&&!coopStarted){arriveInHostWorld(packet);return;}
   if(!coopStarted)return;
+  if(isGuest()&&packet.kind==='chat'&&typeof packet.id==='string'){
+    appendChat(packet.id,packet.name,packet.text,packet.id===guestId);return;
+  }
+  if(!isGuest()&&packet.kind==='chat-request'){
+    const member=party.get(peerId),text=cleanChat(packet.text);
+    if(text&&member?.hero&&now>=(member.nextChat??0)){
+      member.nextChat=now+.65;
+      const name=member.hero.name;
+      appendChat(peerId,name,text);
+      coop.send({kind:'chat',id:peerId,name,text});
+    }
+    return;
+  }
   if(isGuest()){
     if(packet.kind==='state'){setPartyHero('host',packet.hero);return;}
     if(packet.kind==='party-state'&&typeof packet.id==='string'&&packet.id!==guestId){setPartyHero(packet.id,packet.hero);return;}
-    if(packet.kind==='party-left'){party.delete(packet.id);return;}
+    if(packet.kind==='party-left'){party.delete(packet.id);chatBubbles.delete(packet.id);return;}
     if(packet.kind==='world'){receiveWorld(packet);return;}
   }else if(packet.kind==='state'){
     const member=setPartyHero(peerId,packet.hero);
@@ -1335,7 +1533,7 @@ function receiveCoop(packet,peerId){
     if(!hero?.alive)return;
     if(packet.kind==='strike'&&now>=(member.nextStrike??0)){
       member.nextStrike=now+kit[hero.weapon].end*.85;
-      hitFrom(hero);
+      if(hitFrom(hero))coop.send({kind:'basic-landed'},peerId);
     }
     if(packet.kind==='loot'){
       const loot=encounters.get(packet.id);
@@ -1366,6 +1564,7 @@ function receiveCoop(packet,peerId){
       player.scavenged=true;notify('Company dispatch recovered');updateHud();
     }
     if(packet.kind==='loot-granted')giveLoot(packet.loot);
+    if(packet.kind==='basic-landed')recoverOnStrike();
     if(packet.kind==='lance'&&shots.size<32){
       const shot=packet.shot;
       if([shot?.id,shot?.x,shot?.y,shot?.angle,shot?.left].every(Number.isFinite))shots.set(shot.id,{...shot});
@@ -1408,7 +1607,7 @@ function connectLobby(role,secret){
       receive(packet,id){if(coop===active)receiveCoop(packet,id);},
       disconnected(id){
         if(coop!==active)return;
-        pendingWelcome.delete(id);party.delete(id);scaleEncounters();
+        pendingWelcome.delete(id);party.delete(id);chatBubbles.delete(id);scaleEncounters();
         coop.send({kind:'party-left',id});
       },
       closed(message){
@@ -1501,7 +1700,7 @@ fpsControl.addEventListener('change',()=>{
 });
 updateFPS();
 sound.volume(settings.music,settings.sound);
-const loadNames=['terrain-overview','actors','motion','wake-sequence','effects','hero-stride','hero-guard','hero-recoil','hero-guard-walk','hero-sprint','horde-stalker','horde-stalker-vertical','winter-bandit','winter-bandit-vertical','interaction-glint','valcori-staff','radiant-lance','sylithia-reliquary'];
+const loadNames=['terrain-overview','actors','motion','wake-sequence','effects','hero-stride','hero-guard','hero-recoil','hero-guard-walk','hero-sprint','horde-stalker','horde-stalker-vertical','winter-bandit','winter-bandit-vertical','interaction-glint','valcori-staff','radiant-lance','sylithia-reliquary','valcori-sneak','valcori-run','valcori-reaction'];
 const loadedArt=new Map();
 const startupLow=$('startup-low');
 startupLow.checked=settings.quality==='low';
@@ -1526,17 +1725,28 @@ async function loadCrossing(){
     $('retry-load').hidden=false;
     return;
   }
-  const [overview,sprites,motion,intro,visualEffects,stride,guard,recoil,guardWalk,sprintArt,horde,hordeVertical,bandit,banditVertical,glint,staff,lance,reliquary]=loadNames.map(name=>loadedArt.get(name));
+  const [overview,sprites,motion,intro,visualEffects,stride,guard,recoil,guardWalk,sprintArt,horde,hordeVertical,bandit,banditVertical,glint,staff,lance,reliquary,sneakArt,runArt,reactionArt]=loadNames.map(name=>loadedArt.get(name));
   atlas=sprites;motionAtlas=motion;introAtlas=intro;effectAtlas=visualEffects;
   strideAtlas=stride;guardAtlas=guard;recoilAtlas=recoil;guardWalkAtlas=guardWalk;sprintAtlas=sprintArt;
   enemyArt.horde=[horde,hordeVertical];enemyArt.bandit=[bandit,banditVertical];
   glintArt=glint;staffAtlas=staff;lanceArt=lance;relicArt=reliquary;
+  staffSneak=sneakArt;staffRun=runArt;staffReaction=reactionArt;
   drawTerrain=terrainRenderer(overview);
   updateAppearance();
   assetsReady=true;updateTitle();
   $('loading').textContent='';$('load-progress').hidden=true;
   const invite=roomFromLink(location.href);
-  if(invite)openLobby('guest',invite);
+  if(invite){
+    function unlockInviteAudio(event){
+      if(!event.isTrusted)return;
+      sound.start();
+      window.removeEventListener('pointerup',unlockInviteAudio);
+      window.removeEventListener('keydown',unlockInviteAudio);
+    }
+    window.addEventListener('pointerup',unlockInviteAudio);
+    window.addEventListener('keydown',unlockInviteAudio);
+    openLobby('guest',invite);
+  }
 }
 $('retry-load').addEventListener('click',()=>void loadCrossing());
 void loadCrossing();

@@ -1,4 +1,4 @@
-import {killRenown} from './progression.mjs?v=6';
+import {killRenown} from './progression.mjs?v=7';
 
 const groups=[
   {id:'western',type:'horde',route:[[822,414],[954,533],[743,572],[680,439]],health:84,grade:'F'},
@@ -59,7 +59,7 @@ export function prepareEncounters(existing,partySize,reset=false){
 export function liveEnemy(enemy){return enemy.active&&enemy.hp>0;}
 export function presentEnemy(enemy){return enemy.active||enemy.drop;}
 
-export const enemyFields=['x','y','dx','dy','hp','swing','hurt','vx','vy','alert','drop','active'];
+export const enemyFields=['x','y','dx','dy','hp','swing','hurt','vx','vy','dead','alert','drop','active'];
 
 export function encodeEnemies(encounters){
   return [...encounters.values()].filter(presentEnemy)
@@ -69,9 +69,9 @@ export function encodeEnemies(encounters){
 export function readEnemy(encounters,row){
   const [id,...values]=Array.isArray(row)?row:[];
   if(typeof id!=='string'||!/^(western|southern)-\d{1,3}$/.test(id)||values.length!==enemyFields.length)return;
-  if(!values.slice(0,9).every(Number.isFinite)||!values.slice(9).every(value=>typeof value==='boolean'))return;
+  if(!values.slice(0,10).every(Number.isFinite)||!values.slice(10).every(value=>typeof value==='boolean'))return;
   const [x,y]=values;
-  const enemy=encounters.get(id)??{id,type:id.startsWith('western')?'horde':'bandit',viewX:x,viewY:y,walk:0};
+  const enemy=encounters.get(id)??{id,index:Number(id.split('-').at(-1)),type:id.startsWith('western')?'horde':'bandit',viewX:x,viewY:y,walk:0};
   for(const [i,field] of enemyFields.entries())enemy[field]=values[i];
   encounters.set(id,enemy);
 }

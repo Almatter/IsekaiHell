@@ -1,16 +1,25 @@
 const chords = [[45,52,57,60,64],[41,48,53,57,60],[48,55,60,64,67],[43,50,55,59,62]];
 const motifs = {
-  title: [[0,69],[2,72],[4,76],[7,74],[9,72],[12,67],[14,69]],
   crossing: [[0,69],[5,72],[9,67],[13,64]],
   rest: [[0,69],[3,72],[6,76],[10,74],[12,72]],
   battle: [[0,57],[1.5,57],[3,60],[4,53],[5.5,57],[6.5,65],[8,60],[9.5,67],[11,64],[12,55],[13.5,59],[15,62]]
 };
+const titleScore = [
+  {chord:[45,52,57,60,64],melody:[[0,69,2],[2,72,1],[3,76,1]]},
+  {chord:[41,48,53,57,60],melody:[[0,77,2],[2,76,1],[3,72,1]]},
+  {chord:[48,55,60,64,67],melody:[[0,67,2],[2,72,2]]},
+  {chord:[43,50,55,59,62],melody:[[0,71,3]]},
+  {chord:[45,52,57,60,64],melody:[[0,69,2],[2,72,1],[3,76,1]]},
+  {chord:[41,48,53,57,60],melody:[[0,77,2],[2,79,1],[3,76,1]]},
+  {chord:[38,45,50,53,57],melody:[[0,74,2],[2,72,1],[3,69,1]]},
+  {chord:[40,47,52,56,62],melody:[[0,68,2],[2,64,1]]}
+];
 const beat = .66;
 const loop = 16 * beat;
 
 export function createSoundscape() {
   let audio, music, effects, noise, body, nextBar, mode = 'title';
-  let musicVolume = .65, effectsVolume = .75, scheduler;
+  let musicVolume = .65, effectsVolume = .75;
   const cue = (hz, length, type, strength, bus, at, finish = hz, attack = .02) => {
     const osc = audio.createOscillator(), gain = audio.createGain();
     osc.type = type;
@@ -51,6 +60,18 @@ export function createSoundscape() {
     body.gain.setValueAtTime(.0001, at);
     body.gain.setTargetAtTime(1, at, .20);
     body.connect(music);
+    if(mode==='title'){
+      const quarter=60/84;
+      titleScore.forEach(({chord,melody},i)=>{
+        const time=at+i*quarter*4;
+        note(chord[0]-12,quarter*3.87,.044,body,time,true);
+        for(const pitch of chord.slice(1))note(pitch,quarter*3.78,.017,body,time,true);
+        for(const offset of [0,1,2,3])note(chord[[1,2,3,2][offset]],quarter*.82,.026,body,time+offset*quarter);
+        for(const [offset,pitch,duration] of melody)note(pitch,quarter*duration*.89,.065,body,time+offset*quarter);
+      });
+      nextBar=at+titleScore.length*4*quarter;
+      return;
+    }
     const intense = mode === 'battle';
     const notes = motifs[mode];
     chords.forEach((chord, i) => {
@@ -89,7 +110,7 @@ export function createSoundscape() {
       const samples = noise.getChannelData(0);
       for(let i=0;i<length;i++) samples[i] = Math.random()*2-1;
       nextBar = 0;
-      scheduler = setInterval(schedule,120);
+      setInterval(schedule,120);
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) void audio.suspend().catch(() => {});
         else void audio.resume().catch(() => {});

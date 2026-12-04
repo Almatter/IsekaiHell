@@ -1,0 +1,78 @@
+const key = 'ih-winter-crossing.campaigns.v2';
+const oldKey = 'ih-winter-crossing.v1';
+export const armorDefaults = Object.freeze({cloak:'glacier',plate:'steel',trim:'brass'});
+export const portraits=['neutral','feminine','masculine'];
+export const armorChoices = Object.freeze({
+  cloak:[
+    {id:'glacier',label:'Glacier teal',color:'#329a9d',hue:178},
+    {id:'oxblood',label:'Oxblood',color:'#ac4955',hue:350},
+    {id:'standard',label:'Rotian blue',color:'#555f9a',hue:231},
+    {id:'gold',label:'Burnished gold',color:'#c99754',hue:36},
+    {id:'ash',label:'Ash wool',color:'#979596',hue:225,saturation:.12}
+  ],
+  plate:[
+    {id:'steel',label:'Polished steel',color:'#bac4ce'},
+    {id:'black',label:'Blackened steel',color:'#4e5c69',hue:212,saturation:.45,shade:.27},
+    {id:'blue',label:'Blue tempered',color:'#648cac',hue:206,saturation:.73,shade:.16}
+  ],
+  trim:[
+    {id:'brass',label:'Aged brass',color:'#c59f62'},
+    {id:'silver',label:'Silver edges',color:'#c6d5d9',hue:190,saturation:.20},
+    {id:'red',label:'Copper edges',color:'#a96955',hue:16,saturation:.89}
+  ]
+});
+export function cleanName(value) {
+  return Array.from(typeof value==='string' ? value.normalize('NFC').trim().replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g,'') : '').slice(0,28).join('').trim();
+}
+export function readArmor(value) {
+  return Object.fromEntries(Object.entries(armorChoices).map(([part,choices])=>
+    [part,choices.some(choice=>choice.id===value?.[part]) ? value[part] : armorDefaults[part]]));
+}
+function number(value,min,max) {
+  return Math.min(max,Math.max(min,Number.isFinite(value)?Math.floor(value):min));
+}
+function validate(data) {
+  if (!data || typeof data.id!=='string' || !/^[a-zA-Z0-9-]{1,64}$/.test(data.id)) return null;
+  return {
+    id:data.id,name:cleanName(data.name)||'Rotian Survivor',
+    armor:readArmor(data.armor),portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
+    rank:number(data.rank,1,12),renown:number(data.renown,0,9999),
+    weapon:data.scavenged && data.weapon==='heavy'?'heavy':'sword',spell:['ward','orb'].includes(data.spell)?data.spell:'shadow',
+    scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
+  };
+}
+function read(storage,entry) {
+  try { return JSON.parse(storage.getItem(entry)); }
+  catch { return null; }
+}
+export function createSaveBook(storage) {
+  const older=read(storage,oldKey);
+  const legacy=older?.version===1&&older.fire?validate({
+    ...older,id:'last-watchfire-v1',
+    armor:{cloak:['glacier','oxblood','gold','standard'][older.paint]}
+  }):null;
+  const entries=new Map();
+  if(legacy) entries.set(legacy.id,legacy);
+  function refresh(){
+    const disk=read(storage,key);
+    if(disk?.version!==2||!Array.isArray(disk.entries))return;
+    for(const data of disk.entries){
+      const slot=validate(data);
+      if(slot&&slot.updatedAt>=(entries.get(slot.id)?.updatedAt??0)) entries.set(slot.id,slot);
+    }
+  }
+  const ordered=()=>[...entries.values()].reverse().sort((a,b)=>b.updatedAt-a.updatedAt);
+  const all=()=>{refresh();return ordered();};
+  const save=data=>{
+    const next=validate({...data,updatedAt:Date.now()});
+    if(!next) return false;
+    refresh();
+    entries.delete(next.id);
+    entries.set(next.id,next);
+    try{
+      storage.setItem(key,JSON.stringify({version:2,entries:ordered()}));
+      return true;
+    }catch{return false;}
+  };
+  return {all,save};
+}

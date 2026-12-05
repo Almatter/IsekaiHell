@@ -1,3 +1,4 @@
+import {spriteKey,createLightPlayer,publishedProfile,localProfile,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
 import {createSoundscape} from './audio.mjs?v=7';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=10';
@@ -1166,24 +1167,38 @@ function heroAura(who,x,y){
   }
   ctx.restore();
 }
+const lightScratch=makeLightScratch();
+let lightRig=createLightPlayer(null);
+let lightRevision=0;
+async function reloadLightProfile(){
+  const revision=++lightRevision;
+  const saved=localProfile(getStorage())??await publishedProfile();
+  if(revision===lightRevision)lightRig=createLightPlayer(saved);
+}
+window.addEventListener('storage',event=>{if(event.key===spriteKey||event.key===null)void reloadLightProfile();});
+void reloadLightProfile();
 function lightHero(who,d,x,y,opts){
   const art=who===player?playerArt:who.art;
-  const sheet=who.weapon==='crossbow'?art.bow:art.blade,attack=who.action,motion=art.action;
-  const height=138;
-  if(!who.hp&&who===player)actorFrame(sheet,0,d,x,y,height,{...opts,twist:1.45});
-  else if(who.hurt>0)actorFrame(sheet,0,d,x,y,height,{...opts,twist:-.18});
+  const weapon=who.weapon==='crossbow'?'bow':'blade',attack=who.action;
+  let mode='idle',progress=0,loop=false,modifiers=opts;
+  const fallen=who===player&&!who.hp;
+  if(fallen||who.hurt>0)modifiers={...opts,twist:fallen?1.45:-.18};
   else if(attack?.kind==='attack'){
     const blade=kit[who.weapon],heading=attack.heading??d;
-    timedPoses(x,y,height,[[0,sheet,0,heading],[blade.windup*.46,motion,3,heading],[blade.windup,sheet,3,heading],[blade.end-.10,sheet,0,heading]],attack.t,opts);
-  }else if(attack?.kind==='dodge')cycle(motion,[[0,d],[2,d],[1,d]],attack.t*10,x,y,height,opts);
-  else if(attack?.kind==='cast')actorFrame(motion,3,d,x,y,height,opts);
-  else if(who.guard&&who.moving)cycle(motion,[[3,d],[1,d]],who.walk*3,x,y,height,opts);
-  else if(who.guard)actorFrame(motion,3,d,x,y,height,opts);
-  else if(who.crouch&&who.moving)cycle(motion,[[0,d],[1,d]],who.walk*3,x,y,height,opts);
-  else if(who.crouch)actorFrame(motion,0,d,x,y,height,opts);
-  else if(who.sprint&&who.moving)cycle(motion,[[2,d],[1,d],[2,d],[0,d]],who.walk*4,x,y,height,opts);
-  else if(who.moving)cycle(sheet,[[1,d],[0,d],[2,d],[0,d]],who.walk*4,x,y,height,opts);
-  else actorFrame(sheet,0,d,x,y,height,opts);
+    const clip=lightRig.clip(weapon,'attack',heading);
+    const progress=attackProgress(clip,attack.t,blade.windup,blade.end+(attack.charged?.16:0));
+    paintLight(ctx,lightScratch,lightRig,art,sampleClip(clip,progress,false),x,y,138,opts);
+    return;
+  }else if(attack?.kind==='dodge') {mode='dodge';progress=attack.t/.36;}
+  else if(attack?.kind==='cast') {mode='cast';progress=attack.t/.51;}
+  else if(who.guard)mode=who.moving?'guardWalk':'guard';
+  else if(who.crouch)mode=who.moving?'sneak':'crouch';
+  else if(who.moving)mode=who.sprint?'sprint':'walk';
+  const clip=lightRig.clip(weapon,mode,d);
+  if(['walk','sprint','sneak','guardWalk'].includes(mode)){
+    progress=who.walk*.65/clip.duration;loop=true;
+  }
+  paintLight(ctx,lightScratch,lightRig,art,sampleClip(clip,progress,loop),x,y,138,modifiers);
 }
 function hero(who=player){
   const other=who!==player;

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sprite Workshop · Winter Crossing</title>
+  <link rel="stylesheet" href="sprite-editor.css?v=11">
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div><a class="back" href="./">Winter Crossing</a><h1>Sprite Workshop</h1></div>
+      <div class="actions">
+        <button id="import-profile">Import JSON</button><button id="export-profile">Export JSON</button>
+        <button id="preview-game" class="primary">Apply browser preview</button>
+      </div>
+    </header>
+    <p id="notice" role="status">Loading the light armor artwork…</p>
+    <div class="workbench" id="workbench" inert>
+      <section class="studio" aria-labelledby="preview-title">
+        <div class="section-heading">
+          <h2 id="preview-title">Animation</h2>
+          <div class="choices">
+            <label>Weapon<select id="weapon"><option value="bow">Crossbow</option><option value="blade">Sword</option></select></label>
+            <label>Motion<select id="motion"></select></label>
+            <label>Facing<select id="facing"></select></label>
+          </div>
+        </div>
+        <div class="viewport">
+          <canvas id="stage" width="680" height="416" aria-label="Aligned sprite preview. Use the inspector fields to position the selected pose."></canvas>
+          <span id="stage-label" class="stage-label"></span>
+        </div>
+        <div class="transport">
+          <button id="play" aria-pressed="false">Play</button>
+          <label class="scrub">Playhead <input id="scrub" type="range" min="0" max="1000" value="0"></label>
+          <label>Zoom<select id="zoom"><option value="138">Game size</option><option value="252" selected>2× inspection</option><option value="340">Close-up</option></select></label>
+          <label><input type="checkbox" id="ghost" checked> Reference overlay</label>
+          <label><input type="checkbox" id="split"> Side-by-side</label>
+          <label><input type="checkbox" id="ice"> Ice background</label>
+        </div>
+        <div class="reference">
+          <label>Reference pose<select id="reference"></select></label>
+          <button id="pin">Pin selected pose</button>
+          <small>Drag a paused sprite to align it. The crosshair marks ground contact.</small>
+        </div>
+        <section class="sequence" aria-labelledby="sequence-title">
+          <div class="section-heading"><h2 id="sequence-title">Frame order</h2>
+            <div class="actions"><button id="earlier">Earlier</button><button id="later">Later</button><button id="add">Duplicate</button><button id="remove">Remove</button></div>
+          </div>
+          <div id="frames" class="frames" aria-label="Frames in playback order"></div>
+          <div class="timing">
+            <label>Frame hold<input id="hold" type="number" min=".2" max="4" step=".1"></label>
+            <label>Cycle (seconds)<input id="duration" type="number" min=".15" max="3" step=".05"></label>
+            <label>Blend (%)<input id="blend" type="number" min="0" max="100" step="5"></label>
+            <button id="reset-clip">Reset motion</button>
+          </div>
+          <small id="timing-help"></small>
+        </section>
+      </section>
+      <aside class="inspector" aria-labelledby="pose-title">
+        <div class="section-heading"><h2 id="pose-title">Pose</h2>
+          <div class="actions"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+        </div>
+        <label>Frame source<select id="source"></select></label>
+        <small>Reassign this frame to skip a pose. Alignment edits follow the source pose wherever it is used.</small>
+        <fieldset><legend>Alignment</legend><div id="alignment" class="fields"></div></fieldset>
+        <fieldset><legend>Crop from cell edges</legend><div id="crop" class="fields"></div></fieldset>
+        <p class="fine-print">For face, hair, ears, or weapon redraws, use a corrected transparent PNG or WebP. Replacement art travels with the export.</p>
+        <div class="actions"><button id="replace">Replace pose image</button><button id="reset-pose">Reset pose</button></div>
+        <p id="replacement"></p>
+        <button id="clear-preview">Clear browser preview</button>
+      </aside>
+    </div>
+    <input id="profile-file" type="file" accept=".json,application/json" hidden>
+    <input id="image-file" type="file" accept="image/png,image/webp" hidden>
+  </main>
+  <script type="module" src="sprite-editor.mjs?v=11"></script>
+</body>
+</html>

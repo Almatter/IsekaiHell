@@ -1,6 +1,7 @@
 const SITE_ORIGIN = 'https://almatter.github.io';
 const MAX_PACKED_BYTES = 512 * 1024;
 const EDIT_KEY = /^Bearer ([A-Za-z0-9_-]{43})$/;
+const SECONDS_PER_HOUR = 3600;
 
 function respond(body, status, headers = {}) {
   return new Response(body, {
@@ -44,8 +45,17 @@ async function readSnapshot(request) {
   return snapshot.buffer.slice(0, length);
 }
 
+async function trackAccess(db, id, lastAccessed, now) {
+  const hourStart = now - now % SECONDS_PER_HOUR;
+  if (lastAccessed !== null && lastAccessed >= hourStart) return;
+  await db.prepare(`
+    UPDATE character_shares SET last_accessed_at = ?
+    WHERE id = ? AND (last_accessed_at IS NULL OR last_accessed_at < ?)
+  `).bind(now, id, hourStart).run();
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin');
     const route = /^\/characters\/([A-Za-z0-9_-]{22})$/.exec(new URL(request.url).pathname);
     if (!route) return respond('Character not found.', 404);
@@ -62,10 +72,14 @@ export default {
         const hash = authorized ? await editKeyHash(request) : null;
         if (authorized && !hash) return respond('Invalid edit link.', 403);
         const query = authorized
-          ? env.SHARES.prepare('SELECT snapshot FROM character_shares WHERE id = ? AND edit_key_hash = ?').bind(id, hash)
-          : env.SHARES.prepare('SELECT snapshot FROM character_shares WHERE id = ?').bind(id);
+          ? env.SHARES.prepare('SELECT snapshot, last_accessed_at FROM character_shares WHERE id = ? AND edit_key_hash = ?').bind(id, hash)
+          : env.SHARES.prepare('SELECT snapshot, last_accessed_at FROM character_shares WHERE id = ?').bind(id);
         const row = await query.first();
         if (!row) return respond(authorized ? 'Invalid edit link.' : 'Character not found.', authorized ? 403 : 404);
+        const now = Math.floor(Date.now() / 1000);
+        ctx.waitUntil(trackAccess(env.SHARES, id, row.last_accessed_at, now).catch(error => {
+          console.error('Could not record character-sheet access.', error);
+        }));
         return respond(new Uint8Array(row.snapshot), 200, {'Content-Type': 'application/octet-stream'});
       }
       if (request.method !== 'PUT') return respond('Method not allowed.', 405);

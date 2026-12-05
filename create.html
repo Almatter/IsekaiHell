@@ -279,10 +279,11 @@
         <label>Saved characters<select id="savedCharacters" class="no-enhance"></select></label>
         <div class="character-data-actions">
           <button type="button" class="ui-btn ghost" id="btnOpenCharacter">Open selected</button>
+          <button type="button" class="ui-btn danger" id="btnRemoveCharacter" disabled>Remove selected</button>
           <button type="button" class="ui-btn ghost" id="btnNewCharacter">New character</button>
           <button type="button" class="ui-btn" id="btnSaveLocal">Save character</button>
         </div>
-        <small>Saved characters stay in this browser. Save before switching to keep your changes.</small>
+        <small>Saved characters stay in this browser. Removing one from this list keeps any published sheet and its links available.</small>
         <div class="character-data-actions">
           <button type="button" class="ui-btn" id="btnPublishCharacter">Publish character</button>
           <button type="button" class="ui-btn ghost" id="btnShareCharacter" disabled>Copy view link</button>
@@ -321,7 +322,7 @@
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
   <script src="js/character-data.js?v=hosted-shares"></script>
-  <script src="js/app.js?v=hosted-shares"></script>
+  <script src="js/app.js?v=library-removal"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

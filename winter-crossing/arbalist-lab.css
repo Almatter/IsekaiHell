@@ -1,0 +1,39 @@
+:root { color-scheme: dark; font: 16px system-ui,sans-serif; background: #0b141e; color: #edf5f9; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1320px; margin: auto; padding: 20px clamp(10px,3vw,28px); }
+header { display: flex; justify-content: space-between; align-items: end; gap: 18px; padding-bottom: 14px; }
+h1 { font: 700 clamp(24px,4vw,42px)/1.1 Georgia,serif; margin: 4px 0 0; color: #fff1d2; }
+.region { letter-spacing: .14em; color: #9bd8e0; font-size: .67rem; margin: 0; }
+a { color: #ffdda6; }
+header a { font-size: .85rem; text-align: right; }
+.field { position: relative; border: 1px solid #789ca8; border-radius: 8px; overflow: hidden; background: #122637; }
+canvas { display: block; width: 100%; height: min(61vh,660px); min-height: 320px; touch-action: none; }
+.readout { position: absolute; inset: 10px 10px auto; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; }
+.readout output { background: #101d2bdc; color: #edf7f9; border: 1px solid #476f7b; border-radius: 4px; padding: 5px 8px; font-size: .76rem; }
+#fps { font-variant-numeric: tabular-nums; }
+.instructions { color: #b4cdd4; margin: 10px 0; font-size: .83rem; }
+.toolbar,.tuning { display: flex; gap: 10px 20px; align-items: center; flex-wrap: wrap; }
+.toolbar label,.tuning label { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; }
+select,button,.import { background: #172b3b; border: 1px solid #658999; border-radius: 4px; color: #f1f6f9; padding: 6px 9px; font: inherit; font-size: .82rem; }
+button,.import,summary { cursor: pointer; }
+button:active { background: #476b81; }
+:focus-visible { outline: 2px solid #f7c981; outline-offset: 2px; }
+details { border-top: 1px solid #345668; margin-top: 14px; padding-top: 10px; color: #d8e8ed; }
+.tuning { margin: 10px 0; }
+.tuning input { width: 90px; }
+.tuning output { min-width: 2em; color: #ffdda6; }
+.import input { width: 1px; height: 1px; opacity: 0; }
+.touch { display: none; }
+@media (pointer: coarse), (max-width: 700px) {
+  main { padding-top: 11px; }
+  canvas { height: min(65svh,640px); }
+  .touch { position: absolute; bottom: 8px; left: 8px; right: 9px; display: flex; justify-content: space-between; align-items: end; pointer-events: none; }
+  #pad { display: grid; grid-template-columns: repeat(3,42px); grid-template-rows: repeat(2,42px); gap: 3px; }
+  #pad button:first-child { grid-column: 2; }
+  #pad button:nth-child(2) { grid-column: 1; }
+  .touch button { pointer-events: auto; touch-action: none; background: #182e42df; }
+  .touch button:active { background: #476b81; }
+  .touch .fire { min-width: 64px; min-height: 52px; color: #ffe1a6; }
+  .toolbar { gap: 8px 12px; }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Draegath Arbalist · Winter Crossing</title>
+  <link rel="stylesheet" href="./arbalist-lab.css?v=1">
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="region">WINTER CROSSING · LAST WATCHFIRE</p><h1>Draegath Arbalist</h1></div>
+      <a href="./?rig=1">Try in Winter Crossing</a>
+    </header>
+    <section class="field" aria-label="Arbalist practice field">
+      <canvas id="field" aria-label="Watchfire ice practice field"></canvas>
+      <div class="readout"><output id="status" aria-live="polite">Loading the watch line…</output><output id="fps">— FPS</output></div>
+      <div class="touch" aria-label="Touch controls">
+        <div id="pad" aria-label="Move">
+          <button data-move="up" aria-label="Up">▲</button><button data-move="left" aria-label="Left">◀</button>
+          <button data-move="down" aria-label="Down">▼</button><button data-move="right" aria-label="Right">▶</button>
+        </div>
+        <button id="shoot" class="fire" type="button" disabled>Fire</button>
+      </div>
+    </section>
+    <p class="instructions">Move with WASD or arrows. Fire east with Space, left click on the ice, or Fire.</p>
+    <div class="toolbar">
+      <label>Hero art <select id="renderer"><option value="rig">Articulated</option><option value="legacy">Shipped sprites</option></select></label>
+      <label>Scale <select id="scale"><option value="1">Field</option><option value="2">Close-up</option></select></label>
+      <label>Actors <select id="actors"><option>1</option><option>4</option><option>8</option></select></label>
+      <label><input type="checkbox" id="markers"> Sockets</label>
+      <label><input type="checkbox" id="low"> Low graphics</label>
+      <label><input type="checkbox" id="audio"> Sound</label>
+    </div>
+    <details>
+      <summary>Motion tuning</summary>
+      <div class="tuning">
+        <label>Stride <input name="stride" type="range" min="118" max="158" step="1"><output></output></label>
+        <label>Foot lift <input name="lift" type="range" min="7" max="21" step="1"><output></output></label>
+        <label>Hip movement <input name="bob" type="range" min="0" max="6" step=".25"><output></output></label>
+        <label>Walk transition <input name="settle" type="range" min="65" max="160" step="5"><output></output></label>
+        <label>Recoil <input name="recoil" type="range" min=".45" max="1.2" step=".05"><output></output></label>
+      </div>
+      <div class="toolbar">
+        <button id="export" type="button">Export settings</button>
+        <label class="import">Import settings <input id="import" type="file" accept=".json,application/json"></label>
+        <button id="reset" type="button">Reset motion</button>
+        <output id="tune-note" aria-live="polite"></output>
+      </div>
+    </details>
+  </main>
+  <script type="module" src="./arbalist-lab.mjs?v=1"></script>
+</body>
+</html>

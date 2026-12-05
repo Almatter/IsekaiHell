@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "facing": "east",
+  "cell": [
+    256,
+    256
+  ],
+  "ground": [
+    128,
+    228
+  ],
+  "atlas": "arbalist-east.webp",
+  "atlasSize": [
+    512,
+    384
+  ],
+  "parts": {
+    "head": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        79,
+        41,
+        293,
+        334
+      ],
+      "rect": [
+        3,
+        3,
+        107,
+        122
+      ]
+    },
+    "chest": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        510,
+        30,
+        226,
+        343
+      ],
+      "rect": [
+        131,
+        3,
+        80,
+        122
+      ]
+    },
+    "coat": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        892,
+        33,
+        290,
+        350
+      ],
+      "rect": [
+        259,
+        3,
+        101,
+        122
+      ]
+    },
+    "sleeve": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        128,
+        448,
+        148,
+        353
+      ],
+      "rect": [
+        387,
+        3,
+        51,
+        122
+      ]
+    },
+    "triggerArm": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        446,
+        538,
+        362,
+        148
+      ],
+      "rect": [
+        3,
+        131,
+        122,
+        50
+      ]
+    },
+    "thigh": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        958,
+        450,
+        169,
+        353
+      ],
+      "rect": [
+        131,
+        131,
+        58,
+        122
+      ]
+    },
+    "boot": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        130,
+        858,
+        211,
+        358
+      ],
+      "rect": [
+        259,
+        131,
+        72,
+        122
+      ]
+    },
+    "scarf": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        487,
+        865,
+        246,
+        352
+      ],
+      "rect": [
+        387,
+        131,
+        85,
+        122
+      ]
+    },
+    "crossbow": {
+      "source": "parts-master.png",
+      "sourceRect": [
+        847,
+        942,
+        388,
+        149
+      ],
+      "rect": [
+        3,
+        259,
+        122,
+        47
+      ]
+    },
+    "supportArm": {
+      "source": "support-arm-master.png",
+      "sourceRect": [
+        238,
+        70,
+        1700,
+        587
+      ],
+      "rect": [
+        131,
+        259,
+        122,
+        42
+      ]
+    }
+  },
+  "bones": [
+    {
+      "id": "pelvis",
+      "part": "coat",
+      "parent": null,
+      "anchor": [
+        125,
+        121
+      ],
+      "degrees": 0,
+      "height": 50,
+      "pivotUV": [
+        0.48,
+        0.12
+      ]
+    },
+    {
+      "id": "chest",
+      "part": "chest",
+      "parent": "pelvis",
+      "anchor": [
+        125,
+        119
+      ],
+      "degrees": 0,
+      "height": 48,
+      "pivotUV": [
+        0.55,
+        0.96
+      ]
+    },
+    {
+      "id": "head",
+      "part": "head",
+      "parent": "chest",
+      "anchor": [
+        125,
+        78
+      ],
+      "degrees": 2,
+      "height": 36,
+      "pivotUV": [
+        0.5,
+        0.92
+      ]
+    },
+    {
+      "id": "tail",
+      "part": "scarf",
+      "parent": "chest",
+      "anchor": [
+        118,
+        80
+      ],
+      "degrees": 2,
+      "height": 48,
+      "pivotUV": [
+        0.91,
+        0.06
+      ]
+    },
+    {
+      "id": "farThigh",
+      "part": "thigh",
+      "parent": "pelvis",
+      "anchor": [
+        131,
+        132
+      ],
+      "degrees": -6,
+      "height": 56,
+      "pivotUV": [
+        0.45,
+        0.08
+      ]
+    },
+    {
+      "id": "farBoot",
+      "part": "boot",
+      "parent": "farThigh",
+      "anchor": [
+        135,
+        179
+      ],
+      "degrees": -2,
+      "height": 49,
+      "pivotUV": [
+        0.28,
+        0.06
+      ]
+    },
+    {
+      "id": "nearThigh",
+      "part": "thigh",
+      "parent": "pelvis",
+      "anchor": [
+        121,
+        133
+      ],
+      "degrees": 6,
+      "height": 56,
+      "pivotUV": [
+        0.45,
+        0.08
+      ]
+    },
+    {
+      "id": "nearBoot",
+      "part": "boot",
+      "parent": "nearThigh",
+      "anchor": [
+        116,
+        182
+      ],
+      "degrees": 2,
+      "height": 49,
+      "pivotUV": [
+        0.28,
+        0.06
+      ]
+    },
+    {
+      "id": "farSleeve",
+      "part": "sleeve",
+      "parent": "chest",
+      "anchor": [
+        133,
+        87
+      ],
+      "degrees": -6,
+      "height": 29,
+      "pivotUV": [
+        0.5,
+        0.12
+      ]
+    },
+    {
+      "id": "farArm",
+      "part": "supportArm",
+      "parent": "farSleeve",
+      "anchor": [
+        135.2,
+        107.27
+      ],
+      "degrees": -10,
+      "height": 13,
+      "pivotUV": [
+        0.08,
+        0.58
+      ]
+    },
+    {
+      "id": "nearSleeve",
+      "part": "sleeve",
+      "parent": "chest",
+      "anchor": [
+        119,
+        87
+      ],
+      "degrees": 13,
+      "height": 33,
+      "pivotUV": [
+        0.5,
+        0.12
+      ]
+    },
+    {
+      "id": "nearArm",
+      "part": "triggerArm",
+      "parent": "nearSleeve",
+      "anchor": [
+        113,
+        112
+      ],
+      "degrees": -11,
+      "height": 13,
+      "pivotUV": [
+        0.1,
+        0.58
+      ]
+    },
+    {
+      "id": "weapon",
+      "part": "crossbow",
+      "parent": "nearArm",
+      "anchor": [
+        138,
+        108
+      ],
+      "degrees": 0,
+      "height": 25,
+      "pivotUV": [
+        0.33,
+        0.81
+      ]
+    }
+  ],
+  "drawOrder": [
+    "tail",
+    "farThigh",
+    "farBoot",
+    "nearThigh",
+    "nearBoot",
+    "head",
+    "chest",
+    "pelvis",
+    "farSleeve",
+    "farArm",
+    "weapon",
+    "nearSleeve",
+    "nearArm"
+  ],
+  "sockets": {
+    "trigger": {
+      "bone": "weapon",
+      "uv": [
+        0.33,
+        0.81
+      ]
+    },
+    "triggerHand": {
+      "bone": "nearArm",
+      "uv": [
+        0.85,
+        0.54
+      ]
+    },
+    "foreEnd": {
+      "bone": "weapon",
+      "uv": [
+        0.73,
+        0.52
+      ]
+    },
+    "muzzle": {
+      "bone": "weapon",
+      "uv": [
+        0.98,
+        0.5
+      ]
+    },
+    "palm": {
+      "bone": "farArm",
+      "uv": [
+        0.86,
+        0.47
+      ]
+    }
+  },
+  "transforms": "anchor and degrees are absolute in bind cell; pivotUV is measured inside cropped part, clockwise positive; rest width = height * rectWidth / rectHeight."
+}

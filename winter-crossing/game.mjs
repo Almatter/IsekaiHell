@@ -1170,6 +1170,17 @@ function heroAura(who,x,y){
 const lightScratch=makeLightScratch();
 let lightRig=createLightPlayer(null);
 let lightRevision=0;
+let arbalistModule,arbalistRig,arbalistMotion;
+const arbalistVisuals=new WeakMap();
+if(new URLSearchParams(location.search).get('rig')==='1'){
+  void import('./arbalist-rig.mjs?v=1').then(async module=>{
+    arbalistRig=await module.loadArbalist();
+    arbalistModule=module;arbalistMotion=module.savedMotion();
+    window.addEventListener('storage',event=>{
+      if(event.key===module.motionKey||event.key===null)arbalistMotion=module.savedMotion();
+    });
+  }).catch(error=>console.warn('The arbalist experiment fell back to sprite art.',error));
+}
 async function reloadLightProfile(){
   const revision=++lightRevision;
   const saved=localProfile(getStorage())??await publishedProfile();
@@ -1177,7 +1188,27 @@ async function reloadLightProfile(){
 }
 window.addEventListener('storage',event=>{if(event.key===spriteKey||event.key===null)void reloadLightProfile();});
 void reloadLightProfile();
+function defaultArbalist(who){
+  return who?.weapon==='crossbow'&&protection[who.gear]?.type==='Light'&&
+    who.armor?.cloak==='glacier'&&who.armor?.plate==='steel'&&who.armor?.trim==='brass';
+}
+function drawArbalist(who,d,x,y,opts){
+  if(!arbalistRig)return false;
+  const attack=who.action,aiming=attack?.kind==='attack';
+  if(state!=='play'||!defaultArbalist(who)||(aiming?(attack.heading??d):d)!==1||
+    who.alive===false||(who===player&&!who.hp)||who.hurt>0||who.block>0||
+    (!aiming&&(attack||who.guard||who.crouch||who.sprint))){
+    arbalistVisuals.delete(who);return false;
+  }
+  let visual=arbalistVisuals.get(who);
+  if(!visual){visual=arbalistModule.createRigVisual(arbalistRig);arbalistVisuals.set(who,visual);}
+  const {windup,end}=kit.crossbow;
+  arbalistModule.sampleArbalist(arbalistRig,visual,{x,y,now,aiming,attack:attack?.t,windup,end},arbalistMotion);
+  arbalistModule.paintArbalist(ctx,arbalistRig,visual,x,y,opts);
+  return true;
+}
 function lightHero(who,d,x,y,opts){
+  if(drawArbalist(who,d,x,y,opts))return;
   const art=who===player?playerArt:who.art;
   const weapon=who.weapon==='crossbow'?'bow':'blade',attack=who.action;
   let mode='idle',progress=0,loop=false,modifiers=opts;
@@ -1373,7 +1404,17 @@ function vfx(){
   }
   for(const shot of shots.values()){
     if(!onCamera(shot.x,shot.y-42,56,56,56,56))continue;
-    ctx.save();ctx.translate(shot.x,shot.y-42);ctx.rotate(shot.angle);
+    let x=shot.x,y=shot.y-42;
+    if(arbalistRig&&shot.kind==='bolt'&&Math.abs(shot.angle)<.001&&shot.left>298){
+      let source=shot.owner===player.id?player:null;
+      if(!source)for(const {hero} of party.values())if(hero?.heroId===shot.owner||hero?.id===shot.owner){source=hero;break;}
+      if(defaultArbalist(source)){
+        const [mx,my]=arbalistRig.releaseMuzzle,decay=(shot.left-298)/47;
+        x+=((mx-128)*138/256-6)*decay;
+        y+=((my-228)*138/256+42)*decay;
+      }
+    }
+    ctx.save();ctx.translate(x,y);ctx.rotate(shot.angle);
     if(shot.kind==='bolt')ctx.drawImage(boltArt,-26,-4,52,8);
     else if(shot.kind==='hex')ctx.drawImage(hexArt,-28,-13,56,26);
     else ctx.drawImage(lanceArt,-51,-16,102,32);
@@ -1724,12 +1765,13 @@ function setPartyHero(id,data){
     veil:Number.isFinite(data.veil)?clamp(data.veil,0,45):0,veilKind:data.veilKind==='shadow'?'shadow':'ward',
     reveal:Number.isFinite(data.reveal)?clamp(data.reveal,0,45):0,venom:Number.isFinite(data.venom)?clamp(data.venom,0,8):0,
     rally:Number.isFinite(data.rally)?clamp(data.rally,0,45):0,
-    gear,
+    gear,armor,
     hurt:Number.isFinite(data.hurt)?clamp(data.hurt,0,.49):0,block:Number.isFinite(data.block)?clamp(data.block,0,.23):0,
     walk:prior?.walk??0,field:fieldValues(readStats(data.stats),gear),
     weapon:Object.hasOwn(kit,data.weapon)?data.weapon:'sword',spell:Object.hasOwn(powerNames,data.spell)?data.spell:'',
     action:['attack','dodge','cast'].includes(data.action)?{kind:data.action,heading:[0,1,2,3].includes(data.heading)?data.heading:0,t:Number.isFinite(data.time)?clamp(data.time,0,1):0,holding:data.charging===true,charged:data.charged===true}:null
   };
+  if(prior&&arbalistVisuals.has(prior))arbalistVisuals.set(member.hero,arbalistVisuals.get(prior));
   party.set(id,member);
   if(!prior&&!isGuest())scaleEncounters();
   return member;

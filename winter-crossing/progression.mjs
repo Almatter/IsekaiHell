@@ -10,9 +10,11 @@ export const startingKits={
   watch:{name:'Steibach watchguard',weapon:'heavy',spell:'ward',gear:'watchPlate',stats:{Strength:2,Precision:0,Intelligence:0,Vitality:2,Speed:0},training:'Speed'},
   orb:{name:'Hornbach orb keeper',weapon:'sword',spell:'orb',gear:'scoutLeather',stats:{Strength:0,Precision:2,Intelligence:1,Vitality:0,Speed:1},training:'Intelligence'},
   mage:{name:'Valcori war acolyte',weapon:'staff',spell:'lance',gear:'valcoriCloth',stats:{Strength:0,Precision:1,Intelligence:2,Vitality:0,Speed:1},training:'Vitality'},
-  soldier:{name:'Rotian line soldier',weapon:'sword',spell:'',gear:'scoutLeather',stats:{Strength:1,Precision:1,Intelligence:0,Vitality:1,Speed:1},training:'Intelligence'}
+  arbalist:{name:'Draegath arbalist',weapon:'crossbow',spell:'shadow',gear:'scoutLeather',stats:{Strength:0,Precision:2,Intelligence:1,Vitality:0,Speed:1},training:'Precision'},
+  soldier:{name:'Rotian line soldier',weapon:'sword',spell:'rally',gear:'scoutLeather',stats:{Strength:1,Precision:1,Intelligence:0,Vitality:1,Speed:1},training:'Intelligence'}
 };
 export const weapons={
+  crossbow:{name:'Draegath field crossbow',damage:12,reach:345,cost:14,windup:.30,end:.72,ranged:true},
   sword:{name:'Rotian service blade',damage:22,reach:92,cost:22,windup:.27,end:.66},
   heavy:{name:'Steibach watch blade',damage:32,reach:109,cost:34,windup:.43,end:.92},
   staff:{name:'Valcori ash staff',damage:17,reach:106,cost:18,windup:.31,end:.71},
@@ -24,10 +26,10 @@ export const protection={
   valcoriCloth:{name:'Valcori field vestments',type:'Cloth',stat:'Character grade',base:83},
   banditLeather:{name:'Rimecut bandit leathers',type:'Light',stat:'Speed',base:100}
 };
-export const powerNames={shadow:'Shadow-woven Veil',ward:'Ranthor’s Ward',orb:'Black Orb',lance:'Elara’s Radiant Lance'};
+export const powerNames={shadow:'Shadow-woven Veil',ward:'Ranthor’s Ward',orb:'Black Orb',lance:'Elara’s Radiant Lance',rally:'Rotian Rally'};
 export const statDescriptions={
   Strength:'Adds 5 melee damage per grade.',
-  Precision:'Reduces detection range and widens your strike angle.',
+  Precision:'Adds 3 crossbow damage per grade, reduces detection, and widens melee strikes.',
   Intelligence:'Extends powers and increases magical damage. Every two grades adds 1 focus.',
   Vitality:'Adds 8 stamina and lowers guard cost. Heavy armor gains 15 health per grade.',
   Speed:'Makes travel and dodging faster, lowers dodge cost, and extends dodge protection. Light armor gains 15 health per grade.'
@@ -43,7 +45,7 @@ export function fieldValues(stats,gear='scoutLeather'){
   const armor=protection[gear]??protection.scoutLeather;
   const healthGrade=armor.type==='Cloth'?characterGradeIndex(stats):stats[armor.stat];
   return {
-    melee:stats.Strength*5,sight:1-stats.Precision*.075,arc:.54-stats.Precision*.045,
+    melee:stats.Strength*5,ranged:stats.Precision*3,sight:1-stats.Precision*.075,arc:.54-stats.Precision*.045,
     focus:3+Math.floor(stats.Intelligence/2),duration:1+stats.Intelligence*.15,spellDamage:18+stats.Intelligence*6,
     health:armor.base+healthGrade*15,stamina:100+stats.Vitality*8,pace:1+stats.Speed*.06,
     dodgeCost:25-stats.Speed*3,dodgeWindow:.22+stats.Speed*.017,guardDiscount:stats.Vitality*3

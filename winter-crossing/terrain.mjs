@@ -8,7 +8,8 @@ export function loadImage(path) {
   return image.decode().then(() => image);
 }
 
-export function terrainRenderer(overview) {
+export function terrainRenderer(overview,{width=worldWidth,height=worldHeight,tiles='terrain'}={}) {
+  const columns=Math.ceil(width/size), rows=Math.ceil(height/size);
   const entries = new Map();
   const spareTiles = 4;
   const decodeLimit = 3;
@@ -27,7 +28,7 @@ export function terrainRenderer(overview) {
     const entry = {image:null};
     entries.set(key,entry);
     decoding++;
-    loadImage('./assets/terrain/' + key + '.webp').then(image => {
+    loadImage('./assets/' + tiles + '/' + key + '.webp').then(image => {
       entry.image = image;
     }).catch(error => {
       entry.retryAt = performance.now()+5000;
@@ -36,32 +37,32 @@ export function terrainRenderer(overview) {
     return null;
   }
 
-  return (ctx,camera,low) => {
+  function draw(ctx,camera,low) {
     if (low) {
       entries.clear();
-      ctx.drawImage(overview,0,0,worldWidth,worldHeight);
+      ctx.drawImage(overview,0,0,width,height);
       return;
     }
-    const left = clamp(Math.floor(camera.x/size),0,5);
-    const right = clamp(Math.floor((camera.x+camera.w)/size),0,5);
-    const top = clamp(Math.floor(camera.y/size),0,3);
-    const bottom = clamp(Math.floor((camera.y+camera.h)/size),0,3);
+    const left = clamp(Math.floor(camera.x/size),0,columns-1);
+    const right = clamp(Math.floor((camera.x+camera.w)/size),0,columns-1);
+    const top = clamp(Math.floor(camera.y/size),0,rows-1);
+    const bottom = clamp(Math.floor((camera.y+camera.h)/size),0,rows-1);
     // Warm nearby tiles only once visible tiles have loaded.
     let covered = true;
     for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
       if(!request(x,y)) covered=false;
     }
-    if(!covered)ctx.drawImage(overview,0,0,worldWidth,worldHeight);
+    if(!covered)ctx.drawImage(overview,0,0,width,height);
     for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
       const image=entries.get(x+'-'+y)?.image;
       // Tiles include an edge pixel on each side for filtered sampling.
       if(image)ctx.drawImage(image,2,2,512,512,x*size,y*size,size,size);
     }
     if(covered){
-      const nearLeft=clamp(Math.floor((camera.x-prefetchMargin)/size),0,5);
-      const nearRight=clamp(Math.floor((camera.x+camera.w+prefetchMargin)/size),0,5);
-      const nearTop=clamp(Math.floor((camera.y-prefetchMargin)/size),0,3);
-      const nearBottom=clamp(Math.floor((camera.y+camera.h+prefetchMargin)/size),0,3);
+      const nearLeft=clamp(Math.floor((camera.x-prefetchMargin)/size),0,columns-1);
+      const nearRight=clamp(Math.floor((camera.x+camera.w+prefetchMargin)/size),0,columns-1);
+      const nearTop=clamp(Math.floor((camera.y-prefetchMargin)/size),0,rows-1);
+      const nearBottom=clamp(Math.floor((camera.y+camera.h+prefetchMargin)/size),0,rows-1);
       let spare=spareTiles;
       for(let y=nearTop;y<=nearBottom&&spare;y++) for(let x=nearLeft;x<=nearRight&&spare;x++){
         if(x>=left&&x<=right&&y>=top&&y<=bottom)continue;
@@ -78,5 +79,7 @@ export function terrainRenderer(overview) {
         if(entries.size<=limit)break;
       }
     }
-  };
+  }
+  draw.release=()=>entries.clear();
+  return draw;
 }

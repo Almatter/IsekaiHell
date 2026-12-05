@@ -1,4 +1,5 @@
-import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=7';
+import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=9';
+import {learnRanks} from './field-magic.mjs?v=9';
 
 const key = 'ih-winter-crossing.campaigns.v2';
 const oldKey = 'ih-winter-crossing.v1';
@@ -53,6 +54,9 @@ function validate(data) {
     weapon:inventory.weapons.includes(data.weapon)?data.weapon:startingKits[kit].weapon,
     gear:inventory.armor.includes(data.gear)?data.gear:startingKits[kit].gear,
     spell:data.spell===''||inventory.powers.includes(data.spell)?data.spell:startingKits[kit].spell,
+    powerRanks:learnRanks(data.powerRanks,inventory.powers),
+    powerTier:Math.min(number(data.powerTier,0,4),number(data.powerRanks?.[data.spell],0,4)),
+    zone:data.zone==='beacon'?'beacon':'watchfire',cacheClaims:Array.isArray(data.cacheClaims)?data.cacheClaims.filter(id=>['beacon-tail','beacon-tent'].includes(id)):[],
     relic:data.relic===true,scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
   };
 }

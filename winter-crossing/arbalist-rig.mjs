@@ -1,41 +1,47 @@
 import {loadImage} from './terrain.mjs?v=9';
 
-const RAD=Math.PI/180, SIZE=138/256;
+const RAD=Math.PI/180;
+export const arbalistHeight=200, arbalistScale=arbalistHeight/256;
+const SIZE=arbalistScale;
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
 const wrap=x=>((x%1)+1)%1;
 const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const origin='./assets/arbalist-rig/';
-export const defaultMotion=Object.freeze({stride:144,lift:15,bob:3,settle:95,recoil:1});
+export const headings=[[0,1],[1,0],[0,-1],[-1,0]];
+export const defaultMotion=Object.freeze({stride:132,lift:10,bob:.75,settle:110,recoil:1});
 export const motionKey='winter-crossing.arbalist-motion.v1';
-const bounds={stride:[118,158],lift:[7,21],bob:[0,6],settle:[65,160],recoil:[.45,1.2]};
+const bounds={stride:[108,158],lift:[4,18],bob:[0,4],settle:[65,180],recoil:[.45,1.2]};
 export function motionSettings(raw){
   return Object.fromEntries(Object.keys(defaultMotion).map(key=>[key,Number.isFinite(raw?.[key])?clamp(raw[key],...bounds[key]):defaultMotion[key]]));
 }
-export const fieldRigEnabled=()=>new URLSearchParams(location.search).get('rig')==='1';
 export function savedMotion(){
   try{return motionSettings(JSON.parse(localStorage.getItem(motionKey))?.settings);}
   catch{return motionSettings();}
 }
 
 let loading;
+let nextCrowdOffset=0;
 export function loadArbalist(){
   const json=async path=>{
-    const response=await fetch(new URL(origin+path,import.meta.url));
+    const response=await fetch(new URL(origin+path+'?v=2',import.meta.url));
     if(!response.ok)throw Error('Could not load '+path);
     return response.json();
   };
-  loading??=Promise.all([json('bind.json'),json('pose-keys.json'),loadImage(origin+'arbalist-east.webp')])
-    .then(([bind,poses,atlas])=>compileRig(bind,poses,atlas))
+  loading??=Promise.all([json('bind.json'),json('pose-keys.json'),loadImage(origin+'arbalist-east.webp'),
+    json('axial.json'),loadImage(origin+'arbalist-axial.webp')])
+    .then(([bind,poses,atlas,axial,axialAtlas])=>compileRig(bind,poses,atlas,{views:axial,atlas:axialAtlas}))
     .catch(error=>{loading=null;throw error;});
   return loading;
 }
 
-export function compileRig(bind,authored,atlas){
+export function compileRig(bind,authored,atlas,axial){
   if(bind.version!==1||atlas.width!==512||atlas.height!==384)throw Error('Invalid arbalist atlas');
   const ids=new Map(bind.bones.map((b,i)=>[b.id,i]));
   const bones=bind.bones.map(b=>{
-    const rect=bind.parts[b.part].rect,w=b.height*rect[2]/rect[3];
+    const rect=bind.parts[b.part].rect;
+    const width=b.part==='thigh'?1.22:b.part==='boot'?1.16:1;
+    const w=b.height*rect[2]/rect[3]*width;
     return {parent:ids.get(b.parent)??-1,rect,w,h:b.height,x:-w*b.pivotUV[0],y:-b.height*b.pivotUV[1]};
   });
   const keys={ready:Object.fromEntries(bind.bones.map(b=>[b.id,[...b.anchor,b.degrees]])),...authored.keys};
@@ -53,7 +59,10 @@ export function compileRig(bind,authored,atlas){
     const index=ids.get(s.bone),b=bones[index];
     return [key,[index*3,b.x+s.uv[0]*b.w,b.y+s.uv[1]*b.h]];
   }));
-  const rig={atlas,bones,ids,local,sockets,order:bind.drawOrder.map(id=>ids.get(id))};
+  local.carry=local.ready.slice();
+  local.carry[ids.get('nearArm')*3+2]+=.41;
+  local.carry[ids.get('nearSleeve')*3+2]+=.07;
+  const rig={atlas,bones,ids,local,sockets,order:bind.drawOrder.map(id=>ids.get(id)),axial};
   const releaseVisual=createRigVisual(rig);
   releaseVisual.pose.set(local.release);
   compose(rig,releaseVisual);
@@ -62,9 +71,10 @@ export function compileRig(bind,authored,atlas){
 }
 
 export function createRigVisual(rig){
-  const pose=rig.local.ready.slice();
+  const pose=rig.local.carry.slice();
   return {pose,world:pose.slice(),origin:pose.slice(),target:pose.slice(),stridePhase:0,walkWeight:0,
-    strideWidth:1,lastX:NaN,lastY:NaN,lastTime:NaN,aiming:false,mode:'ready'};
+    strideWidth:1,lastX:NaN,lastY:NaN,lastTime:NaN,aiming:false,mode:'ready',heading:1,axis:[],
+    crowdOffset:(nextCrowdOffset++%4)/4};
 }
 function compose(rig,{pose,world}){
   for(let i=0;i<rig.bones.length;i++){
@@ -123,29 +133,40 @@ function legs(rig,visual,config,aim){
   const lift=p=>p<.5?0:config.lift*Math.sin((p-.5)*2*Math.PI);
   const weight=walkWeight;
   const stride=config.stride*visual.strideWidth;
-  const nx=120+footX(near,stride)*weight,fx=137+footX(far,stride)*weight;
+  const nx=118+footX(near,stride)*weight,fx=132+footX(far,stride)*weight;
   attachLeg(rig,world,'nearThigh','nearBoot',nx+(113-nx)*aim,224-lift(near)*weight);
   attachLeg(rig,world,'farThigh','farBoot',fx+(145-fx)*aim,221-lift(far)*weight);
 }
 
-export function sampleArbalist(rig,v,{x,y,now,attack=0,aiming=false,windup=.30,end=.72},config=defaultMotion){
+export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,windup=.30,end=.72},config=defaultMotion){
   const dt=Number.isFinite(v.lastTime)?clamp(now-v.lastTime,0,.05):0;
   const dx=x-v.lastX,dy=y-v.lastY;
   const travel=Math.hypot(dx,dy);
   const distance=Number.isFinite(travel)&&travel<45?travel:0;
   const speed=dt>0?distance/dt:0;
   const moving=speed>6&&!aiming;
+  const axial=heading%2===0&&rig.axial;
+  const turned=heading!==v.heading;
+  v.heading=heading;
   const weight=clamp(dt*1000/config.settle);
   v.walkWeight+=((moving?1:0)-v.walkWeight)*weight;
   if(v.walkWeight<.01)v.walkWeight=0;
   if(moving){
-    v.strideWidth+=(Math.max(.22,Math.abs(dx)/distance)-v.strideWidth)*weight;
-    v.stridePhase=wrap(v.stridePhase+distance*(dx<-.1?-1:1)/(config.stride*SIZE));
+    const [ux,uy]=headings[heading],forward=dx*ux+dy*uy;
+    v.strideWidth+=(Math.max(.45,Math.abs(forward)/distance)-v.strideWidth)*weight;
+    v.stridePhase=wrap(v.stridePhase+distance*(forward<-.1?-1:1)/(config.stride*SIZE*(axial?.70:1)));
   }
   v.lastX=x;v.lastY=y;v.lastTime=now;
+  v.mode=aiming?(attack<windup?'aim':'recover'):v.walkWeight>.14?'walk':'ready';
+  if(axial){
+    sampleAxial(rig,v,config,attack,aiming,windup,end);
+    v.aiming=aiming;
+    return v;
+  }
+  const {carry,brace,release,recoil}=rig.local;
+  if(turned)v.pose.set(carry);
   if(aiming&&!v.aiming)v.origin.set(v.pose);
   v.aiming=aiming;
-  const {ready,brace,release,recoil}=rig.local;
   let aim=0;
   if(aiming){
     if(attack<windup*.72){
@@ -158,41 +179,136 @@ export function sampleArbalist(rig,v,{x,y,now,attack=0,aiming=false,windup=.30,e
       else{
         const progress=ease((t-.065)/(tail-.065));
         aim=1-progress;
-        blend(v.target,release,recoil,config.recoil);blend(v.pose,v.target,ready,progress);
+        blend(v.target,release,recoil,config.recoil);blend(v.pose,v.target,carry,progress);
       }
     }
   }else{
-    v.pose.set(ready);
-    const bob=(5+(1-Math.cos(v.stridePhase*Math.PI*4))*.5*config.bob)*v.walkWeight;
-    v.pose[1]+=bob+Math.sin(now*2.8)*.5*(1-v.walkWeight);
-    v.pose[rig.ids.get('tail')*3+2]+=Math.sin(v.stridePhase*Math.PI*4-.7)*.09*v.walkWeight;
+    v.pose.set(carry);
+    const bob=(4+(1-Math.cos(v.stridePhase*Math.PI*4))*.5*config.bob)*v.walkWeight;
+    v.pose[1]+=bob+Math.sin(now*2.8)*.32*(1-v.walkWeight);
+    v.pose[rig.ids.get('tail')*3+2]+=Math.sin(v.stridePhase*Math.PI*4-.7)*.055*v.walkWeight;
   }
   compose(rig,v);
   legs(rig,v,config,aim);
   supportHand(rig,v);
-  v.mode=aiming?(attack<windup?'aim':'recover'):v.walkWeight>.14?'walk':'ready';
   return v;
 }
 
-export function paintArbalist(ctx,rig,v,x,y,{alpha=1,markers=false}={}){
-  const m=ctx.getTransform(),opacity=ctx.globalAlpha;
-  ctx.globalAlpha*=alpha;
-  for(const index of rig.order){
-    const b=rig.bones[index],i=index*3,w=v.world;
-    const tx=x+(w[i]-128)*SIZE,ty=y+(w[i+1]-228)*SIZE;
-    const c=Math.cos(w[i+2])*SIZE,s=Math.sin(w[i+2])*SIZE;
-    ctx.setTransform(m.a*c+m.c*s,m.b*c+m.d*s,m.c*c-m.a*s,m.d*c-m.b*s,
-      m.a*tx+m.c*ty+m.e,m.b*tx+m.d*ty+m.f);
-    ctx.drawImage(rig.atlas,...b.rect,b.x,b.y,b.w,b.h);
+const axialParts=['thigh','boot','thigh','boot','coat','chest','head','arms'];
+const axisOrder={south:[0,2,1,3,4,5,6,7],north:[0,2,1,3,7,4,5,6]};
+function axialRecoil(t,windup,end,strength){
+  if(t<=windup)return 0;
+  const dt=t-windup;
+  return strength*(dt<.065?ease(dt/.065):1-ease((dt-.065)/(.76*(end-windup)-.065)));
+}
+function axialAim(t,windup,end){
+  if(t<windup)return ease(t/(windup*.76));
+  return 1-ease((t-windup-.065)/(end-windup-.065));
+}
+function sampleAxial(rig,v,config,attack,aiming,windup,end){
+  const north=v.heading===2, view=rig.axial.views[north?'north':'south'];
+  const aim=aiming?axialAim(attack,windup,end):0;
+  const kick=aiming?axialRecoil(attack,windup,end,config.recoil):0;
+  const {axis}=v,weight=v.walkWeight,phase=v.stridePhase;
+  const drift=Math.sin(phase*2*Math.PI)*.9*weight;
+  const bodyY=(2+config.bob*(.5-.5*Math.cos(phase*4*Math.PI)))*weight+(north?2:-2)*kick;
+  for(let leg=0;leg<2;leg++){
+    const p=wrap(phase+leg*.5);
+    const swing=p>=.5?Math.sin((p-.5)*2*Math.PI)*config.lift*.62:0;
+    const footY=226+((north?-1:1)*footX(p,config.stride*.70)*v.strideWidth-swing)*weight;
+    const hipY=136+bodyY,kneeY=hipY+(footY-hipY)*.52;
+    const center=128+(leg?13:-13),bend=Math.sin(p*2*Math.PI)*1.3*weight;
+    const i=leg*8;
+    axis[i]=center-11+drift;axis[i+1]=hipY;axis[i+2]=23;axis[i+3]=kneeY-hipY+7;
+    axis[i+4]=center-12+bend;axis[i+5]=kneeY;axis[i+6]=25;axis[i+7]=footY-kneeY;
   }
-  ctx.setTransform(m);ctx.globalAlpha=opacity;
+  for(let i=4;i<8;i++){
+    const [x,y,w,h]=view.layout[i-4],j=4*i;
+    axis[j]=x+drift;axis[j+1]=y+bodyY;axis[j+2]=w;axis[j+3]=h;
+  }
+  axis[28]+= (north?4:-3)*(1-aim);
+  axis[29]-=(north?19:17)*aim+kick*(north?-5:4);
+  axis[30]*=.95+.05*aim;
+}
+function axialMuzzle(rig,v){
+  const view=rig.axial.views[v.heading===2?'north':'south'];
+  return [v.axis[28]+v.axis[30]*view.muzzle[0],v.axis[29]+v.axis[31]*view.muzzle[1]];
+}
+export function muzzleOffset(rig,v){
+  const axial=rig.axial&&v.heading%2===0;
+  const [x,y]=axial?axialMuzzle(rig,v):rigPoint(rig,v,'muzzle');
+  return [(x-128)*SIZE*(v.heading===3?-1:1),(y-228)*SIZE];
+}
+export function releaseOffset(rig,heading){
+  if(heading%2){
+    const [x,y]=rig.releaseMuzzle;
+    return [(x-128)*SIZE*(heading===3?-1:1),(y-228)*SIZE];
+  }
+  const view=rig.axial.views[heading===2?'north':'south'];
+  const [x,y,w,h]=view.layout[3];
+  return [(x+w*view.muzzle[0]-128)*SIZE,(y-(heading===2?19:17)+h*view.muzzle[1]-228)*SIZE];
+}
+
+export function paintArbalist(ctx,rig,v,x,y,{alpha=1,markers=false}={}){
+  const opacity=ctx.globalAlpha;
+  const oldFill=ctx.fillStyle;
+  ctx.fillStyle='#0a1929';ctx.globalAlpha*=.24*alpha;
+  ctx.beginPath();ctx.ellipse(x,y-1,19,5,0,0,2*Math.PI);ctx.fill();
+  ctx.fillStyle=oldFill;ctx.globalAlpha=opacity;
+  ctx.globalAlpha*=alpha;
+  const axial=rig.axial&&v.heading%2===0,mirror=v.heading===3?-1:1;
+  if(axial){
+    const name=v.heading===2?'north':'south',view=rig.axial.views[name];
+    for(const i of axisOrder[name]){
+      const j=i*4,a=v.axis;
+      ctx.drawImage(rig.axial.atlas,...view.parts[axialParts[i]],x+(a[j]-128)*SIZE,y+(a[j+1]-228)*SIZE,a[j+2]*SIZE,a[j+3]*SIZE);
+    }
+  }else{
+    const m=ctx.getTransform();
+    for(const index of rig.order){
+      const b=rig.bones[index],i=index*3,w=v.world;
+      const tx=x+(w[i]-128)*SIZE*mirror,ty=y+(w[i+1]-228)*SIZE;
+      const c=Math.cos(w[i+2])*SIZE,s=Math.sin(w[i+2])*SIZE;
+      ctx.setTransform(m.a*c*mirror+m.c*s,m.b*c*mirror+m.d*s,m.c*c-m.a*s*mirror,m.d*c-m.b*s*mirror,
+        m.a*tx+m.c*ty+m.e,m.b*tx+m.d*ty+m.f);
+      ctx.drawImage(rig.atlas,...b.rect,b.x,b.y,b.w,b.h);
+    }
+    ctx.setTransform(m);
+  }
+  ctx.globalAlpha=opacity;
   if(markers){
     ctx.save();ctx.fillStyle='#ffe4a8';ctx.strokeStyle='#8de9f4';ctx.lineWidth=1;
     ctx.beginPath();ctx.moveTo(x-38,y);ctx.lineTo(x+48,y);ctx.stroke();
-    for(const name of ['trigger','foreEnd','muzzle','palm']){
+    if(axial){
+      const [sx,sy]=muzzleOffset(rig,v);
+      ctx.fillRect(x+sx-1,y+sy-1,3,3);
+    }else for(const name of ['trigger','foreEnd','muzzle','palm']){
       const [sx,sy]=rigPoint(rig,v,name);
-      ctx.fillRect(x+(sx-128)*SIZE-1,y+(sy-228)*SIZE-1,3,3);
+      ctx.fillRect(x+(sx-128)*SIZE*mirror-1,y+(sy-228)*SIZE-1,3,3);
     }
     ctx.restore();
   }
+}
+
+export function paintArbalistCrowd(ctx,rig,v,x,y,now,{alpha=1}={}){
+  // Low mode keeps one small reusable canvas per visible companion and
+  // staggers pose updates. The companion's world position still moves every frame.
+  const width=170,height=202,left=85,above=158,scale=.72;
+  const frame=Math.floor(now*16+v.crowdOffset);
+  if(!v.crowd){
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);
+    v.crowd={canvas,ctx:canvas.getContext('2d'),frame:-1};
+  }
+  const layer=v.crowd;
+  if(frame!==layer.frame||v.heading!==layer.heading||v.mode!==layer.mode){
+    const painter=layer.ctx;
+    painter.resetTransform();painter.clearRect(0,0,layer.canvas.width,layer.canvas.height);
+    painter.setTransform(scale,0,0,scale,0,0);
+    paintArbalist(painter,rig,v,left,above);
+    layer.frame=frame;layer.heading=v.heading;layer.mode=v.mode;
+  }
+  const opacity=ctx.globalAlpha;
+  ctx.globalAlpha*=alpha;ctx.drawImage(layer.canvas,x-left,y-above,width,height);
+  ctx.globalAlpha=opacity;
 }

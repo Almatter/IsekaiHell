@@ -23,7 +23,7 @@
         <button id="shoot" class="fire" type="button" disabled>Fire</button>
       </div>
     </section>
-    <p class="instructions">Move with WASD or arrows. Fire east with Space, left click on the ice, or Fire.</p>
+    <p class="instructions">Move and turn with WASD, the arrow keys, or the touch pad. Fire in your facing direction with Space, left click, or Fire.</p>
     <div class="toolbar">
       <label>Hero art <select id="renderer"><option value="rig">Articulated</option><option value="legacy">Shipped sprites</option></select></label>
       <label>Scale <select id="scale"><option value="1">Field</option><option value="2">Close-up</option></select></label>
@@ -35,10 +35,10 @@
     <details>
       <summary>Motion tuning</summary>
       <div class="tuning">
-        <label>Stride <input name="stride" type="range" min="118" max="158" step="1"><output></output></label>
-        <label>Foot lift <input name="lift" type="range" min="7" max="21" step="1"><output></output></label>
-        <label>Hip movement <input name="bob" type="range" min="0" max="6" step=".25"><output></output></label>
-        <label>Walk transition <input name="settle" type="range" min="65" max="160" step="5"><output></output></label>
+        <label>Stride <input name="stride" type="range" min="108" max="158" step="1"><output></output></label>
+        <label>Foot lift <input name="lift" type="range" min="4" max="18" step="1"><output></output></label>
+        <label>Hip movement <input name="bob" type="range" min="0" max="4" step=".25"><output></output></label>
+        <label>Walk transition <input name="settle" type="range" min="65" max="180" step="5"><output></output></label>
         <label>Recoil <input name="recoil" type="range" min=".45" max="1.2" step=".05"><output></output></label>
       </div>
       <div class="toolbar">
@@ -49,6 +49,6 @@
       </div>
     </details>
   </main>
-  <script type="module" src="./arbalist-lab.mjs?v=1"></script>
+  <script type="module" src="./arbalist-lab.mjs?v=2"></script>
 </body>
 </html>

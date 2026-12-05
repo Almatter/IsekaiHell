@@ -1,4 +1,4 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,rigPoint,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=1';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=2';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
 import {crossesContact} from './combat.mjs?v=6';
@@ -7,8 +7,9 @@ import {createSoundscape} from './audio.mjs?v=7';
 
 const $=id=>document.getElementById(id),canvas=$('field'),ctx=canvas.getContext('2d',{alpha:false});
 const keys=new Set(),pointers=new Map(),weapon=weapons.crossbow;
-const player={x:465,y:529,vx:0,vy:0,walk:0,attack:0,aiming:false};
-const targets=Array.from({length:6},(_,i)=>({x:678+i%3*265,y:i<3?529:701,hit:0}));
+const player={x:465,y:529,vx:0,vy:0,walk:0,attack:0,aiming:false,heading:1};
+const targetPositions=[[678,529],[945,529],[1210,529],[465,701],[465,435],[310,529],[945,701]];
+const targets=targetPositions.map(([x,y])=>({x,y,hit:0}));
 const camera={x:0,y:0,w:0,h:0};
 const tuning=[...document.querySelectorAll('.tuning input')];
 const scratch=makeLightScratch(),legacy=createLightPlayer(null),sound=createSoundscape();
@@ -87,38 +88,48 @@ function update(dt){
   const response=1-Math.exp(-21*dt);
   player.vx+=(dx*188-player.vx)*response;player.vy+=(dy*164-player.vy)*response;
   if(player.aiming){player.vx=0;player.vy=0;}
+  else if(mag)player.heading=Math.abs(dx)>Math.abs(dy)?dx>0?1:3:dy>0?0:2;
   const oldX=player.x,oldY=player.y;
   player.x=clamp(player.x+player.vx*dt,310,1404);
-  player.y=clamp(player.y+player.vy*dt,416,746);
+  player.y=clamp(player.y+player.vy*dt,386,746);
   player.walk+=Math.hypot(player.x-oldX,player.y-oldY)/116;
   player.moving=Math.hypot(player.x-oldX,player.y-oldY)>dt*6;
   const visual=actors[0];
   if(rig)sampleArbalist(rig,visual,{...player,now:clock,windup:weapon.windup,end:weapon.end},config);
   if(shot){
-    const before=shot.x;shot.x+=600*dt;
+    const step=Math.min(shot.left,600*dt);
+    let nearest=null,best=Infinity;
     for(const target of targets){
-      if(before<=target.x&&shot.x+52>=target.x&&Math.abs(target.y-shot.lane)<26){
-        target.hit=.36;hits++;shot=null;play('hit');break;
+      const dx=target.x-shot.x,dy=target.y-shot.y;
+      const along=dx*shot.dx+dy*shot.dy,across=dx*shot.dy-dy*shot.dx;
+      if(along>=-10&&along<=step+22&&Math.abs(across)<26&&along<best){
+        nearest=target;best=along;
       }
     }
-    if(shot&&shot.x>shot.limit)shot=null;
+    if(nearest){nearest.hit=.36;hits++;shot=null;play('hit');}
+    else{
+      shot.x+=shot.dx*step;shot.y+=shot.dy*step;shot.left-=step;
+      if(shot.left<=0)shot=null;
+    }
   }
   if(fired){
-    const [x,y]=rig&&$('renderer').value==='rig'?rigPoint(rig,visual,'muzzle'):[195,139];
-    const origin=player.x+(x-128)*138/256;
-    shot={x:origin,y:player.y+(y-228)*138/256,lane:player.y,limit:origin+weapon.reach};
+    const [dx,dy]=headings[player.heading];
+    const [muzzleX,muzzleY]=rig&&$('renderer').value==='rig'?muzzleOffset(rig,visual):[dx*36,dy*30-62];
+    shot={x:player.x+dx*32,y:player.y+dy*32,dx,dy,left:weapon.reach,
+      offsetX:muzzleX-dx*32,offsetY:muzzleY-dy*32};
   }
   for(const target of targets)target.hit=Math.max(0,target.hit-dt);
 }
-function actorFrame(image,row,col,x,y,height){
+function actorFrame(image,row,col,x,y,height,flip){
   const w=image.width/4,h=image.height/4;
-  ctx.drawImage(image,col*w,row*h,w,h,x-height/2,y-height*.89,height,height);
+  ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,1);
+  ctx.drawImage(image,col*w,row*h,w,h,-height/2,-height*.89,height,height);ctx.restore();
 }
 function legacyHero(a,x,y){
   const kind=a.aiming?'attack':a.moving?'walk':'idle';
-  const clip=legacy.clip('bow',kind,1);
+  const clip=legacy.clip('bow',kind,a.heading);
   const progress=a.aiming?attackProgress(clip,a.attack,weapon.windup,weapon.end):a.walk*.65/clip.duration;
-  paintLight(ctx,scratch,legacy,legacyArt,sampleClip(clip,progress,kind==='walk'),x,y,138);
+  paintLight(ctx,scratch,legacy,legacyArt,sampleClip(clip,progress,kind==='walk'),x,y,arbalistHeight);
 }
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -137,10 +148,13 @@ function draw(){
   camera.y=clamp(player.y-camera.h*.55,0,Math.max(0,world.height-camera.h));
   const z=zoom*renderScale;
   ctx.setTransform(z,0,0,z,-camera.x*z,-camera.y*z);
-  terrain(ctx,camera,$('low').checked);
+  const low=$('low').checked;
+  terrain(ctx,camera,low);
   for(const target of targets){
-    if(target.x<camera.x-100||target.x>camera.x+camera.w+100)continue;
-    actorFrame(enemyArt,target.hit>0?3:0,3,target.x+10*target.hit/.36,target.y,131);
+    if(target.x<camera.x-100||target.x>camera.x+camera.w+100||target.y<camera.y-25||target.y>camera.y+camera.h+145)continue;
+    const flip=player.x>target.x;
+    const row=target.hit>0?2:0,col=target.hit>0?target.hit>.19?1:2:0;
+    actorFrame(enemyArt,row,col,target.x+(flip?-1:1)*10*target.hit/.36,target.y,151,flip);
     if(target.hit>0){
       ctx.globalAlpha=Math.min(1,target.hit*5);
       const w=fxArt.width/4,h=fxArt.height/2;
@@ -153,13 +167,21 @@ function draw(){
     const separation=Math.min(108,camera.w*.24);
     const x=player.x+((i-1)%3-1)*separation;
     const y=player.y-46-Math.floor((i-1)/3)*66;
-    const demo={x:x+Math.sin(clock*2)*14,y,now:clock,walk:clock+i*.38,
+    const [dx,dy]=headings[i%4],pace=Math.sin(clock*2+i)*19;
+    const demo={x:x+dx*pace,y:y+dy*pace,heading:i%4,now:clock,walk:clock+i*.38,
       moving:true,aiming:player.aiming,attack:player.attack,windup:weapon.windup,end:weapon.end};
     if(articulated)sampleArbalist(rig,actors[i],demo,config);
-    paint(demo,actors[i],demo.x,y);
+    if(articulated&&low&&!markers)paintArbalistCrowd(ctx,rig,actors[i],demo.x,demo.y,clock);
+    else paint(demo,actors[i],demo.x,demo.y);
   }
   paint(player,actors[0],player.x,player.y);
-  if(shot)ctx.drawImage(boltArt,shot.x,shot.y-4,52,8);
+  if(shot){
+    const decay=Math.max(0,1-(weapon.reach-shot.left)/62);
+    ctx.save();
+    ctx.translate(shot.x+shot.offsetX*decay,shot.y-58+(shot.offsetY+58)*decay);
+    ctx.rotate(Math.atan2(shot.dy,shot.dx));ctx.drawImage(boltArt,0,-4,48,8);
+    ctx.restore();
+  }
 }
 function loop(ts){
   const ms=last?ts-last:0;last=ts;

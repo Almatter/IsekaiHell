@@ -1173,7 +1173,7 @@ let lightRevision=0;
 let arbalistModule,arbalistRig,arbalistMotion;
 const arbalistVisuals=new WeakMap();
 if(new URLSearchParams(location.search).get('rig')==='1'){
-  void import('./arbalist-rig.mjs?v=1').then(async module=>{
+  void import('./arbalist-rig.mjs?v=2').then(async module=>{
     arbalistRig=await module.loadArbalist();
     arbalistModule=module;arbalistMotion=module.savedMotion();
     window.addEventListener('storage',event=>{
@@ -1195,7 +1195,7 @@ function defaultArbalist(who){
 function drawArbalist(who,d,x,y,opts){
   if(!arbalistRig)return false;
   const attack=who.action,aiming=attack?.kind==='attack';
-  if(state!=='play'||!defaultArbalist(who)||(aiming?(attack.heading??d):d)!==1||
+  if(state!=='play'||!defaultArbalist(who)||
     who.alive===false||(who===player&&!who.hp)||who.hurt>0||who.block>0||
     (!aiming&&(attack||who.guard||who.crouch||who.sprint))){
     arbalistVisuals.delete(who);return false;
@@ -1203,13 +1203,16 @@ function drawArbalist(who,d,x,y,opts){
   let visual=arbalistVisuals.get(who);
   if(!visual){visual=arbalistModule.createRigVisual(arbalistRig);arbalistVisuals.set(who,visual);}
   const {windup,end}=kit.crossbow;
-  arbalistModule.sampleArbalist(arbalistRig,visual,{x,y,now,aiming,attack:attack?.t,windup,end},arbalistMotion);
-  arbalistModule.paintArbalist(ctx,arbalistRig,visual,x,y,opts);
+  const heading=aiming?(attack.heading??d):d;
+  arbalistModule.sampleArbalist(arbalistRig,visual,{x,y,now,heading,aiming,attack:attack?.t,windup,end},arbalistMotion);
+  if(who!==player&&settings.quality==='low')arbalistModule.paintArbalistCrowd(ctx,arbalistRig,visual,x,y,now,opts);
+  else arbalistModule.paintArbalist(ctx,arbalistRig,visual,x,y,opts);
   return true;
 }
 function lightHero(who,d,x,y,opts){
   if(drawArbalist(who,d,x,y,opts))return;
   const art=who===player?playerArt:who.art;
+  const height=arbalistRig&&defaultArbalist(who)?arbalistModule.arbalistHeight:138;
   const weapon=who.weapon==='crossbow'?'bow':'blade',attack=who.action;
   let mode='idle',progress=0,loop=false,modifiers=opts;
   const fallen=who===player&&!who.hp;
@@ -1218,7 +1221,7 @@ function lightHero(who,d,x,y,opts){
     const blade=kit[who.weapon],heading=attack.heading??d;
     const clip=lightRig.clip(weapon,'attack',heading);
     const progress=attackProgress(clip,attack.t,blade.windup,blade.end+(attack.charged?.16:0));
-    paintLight(ctx,lightScratch,lightRig,art,sampleClip(clip,progress,false),x,y,138,opts);
+    paintLight(ctx,lightScratch,lightRig,art,sampleClip(clip,progress,false),x,y,height,opts);
     return;
   }else if(attack?.kind==='dodge') {mode='dodge';progress=attack.t/.36;}
   else if(attack?.kind==='cast') {mode='cast';progress=attack.t/.51;}
@@ -1229,7 +1232,7 @@ function lightHero(who,d,x,y,opts){
   if(['walk','sprint','sneak','guardWalk'].includes(mode)){
     progress=who.walk*.65/clip.duration;loop=true;
   }
-  paintLight(ctx,lightScratch,lightRig,art,sampleClip(clip,progress,loop),x,y,138,modifiers);
+  paintLight(ctx,lightScratch,lightRig,art,sampleClip(clip,progress,loop),x,y,height,modifiers);
 }
 function hero(who=player){
   const other=who!==player;
@@ -1293,7 +1296,8 @@ function hero(who=player){
   if(other){
     ctx.save();ctx.font='600 13px system-ui';ctx.textAlign='center';ctx.lineWidth=3;
     ctx.strokeStyle='#091221';ctx.fillStyle='#c5daff';
-    ctx.strokeText(who.name,x,y-137);ctx.fillText(who.name,x,y-137);ctx.restore();
+    const nameY=y-(arbalistRig&&defaultArbalist(who)?162:137);
+    ctx.strokeText(who.name,x,nameY);ctx.fillText(who.name,x,nameY);ctx.restore();
   }
 }
 function enemy(scout){
@@ -1405,13 +1409,15 @@ function vfx(){
   for(const shot of shots.values()){
     if(!onCamera(shot.x,shot.y-42,56,56,56,56))continue;
     let x=shot.x,y=shot.y-42;
-    if(arbalistRig&&shot.kind==='bolt'&&Math.abs(shot.angle)<.001&&shot.left>298){
+    if(arbalistRig&&shot.kind==='bolt'&&shot.left>298){
       let source=shot.owner===player.id?player:null;
       if(!source)for(const {hero} of party.values())if(hero?.heroId===shot.owner||hero?.id===shot.owner){source=hero;break;}
       if(defaultArbalist(source)){
-        const [mx,my]=arbalistRig.releaseMuzzle,decay=(shot.left-298)/47;
-        x+=((mx-128)*138/256-6)*decay;
-        y+=((my-228)*138/256+42)*decay;
+        const dx=Math.cos(shot.angle),dy=Math.sin(shot.angle);
+        const heading=direction({dx,dy});
+        const [mx,my]=arbalistModule.releaseOffset(arbalistRig,heading),decay=(shot.left-298)/47;
+        x+=(mx-6*dx)*decay;
+        y+=(my+42-6*dy)*decay;
       }
     }
     ctx.save();ctx.translate(x,y);ctx.rotate(shot.angle);
@@ -1480,9 +1486,9 @@ function draw(){
       }
     }
     if(coopStarted){
-      drawChatBubble(isGuest()?guestId:'host',player.x,player.y);
+      drawChatBubble(isGuest()?guestId:'host',player.x,player.y-(arbalistRig&&defaultArbalist(player)?25:0));
       for(const {hero} of party.values()){
-        if(hero&&onCamera(hero.viewX,hero.viewY,105,105,32,160))drawChatBubble(hero.id,hero.viewX,hero.viewY);
+        if(hero&&onCamera(hero.viewX,hero.viewY,105,105,32,160))drawChatBubble(hero.id,hero.viewX,hero.viewY-(arbalistRig&&defaultArbalist(hero)?25:0));
       }
     }
   }

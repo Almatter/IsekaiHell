@@ -3,13 +3,14 @@ import {loadImage} from './terrain.mjs?v=9';
 const RAD=Math.PI/180;
 export const arbalistHeight=200, arbalistScale=arbalistHeight/256;
 const SIZE=arbalistScale;
+const sideStride=.78,axialStride=.70;
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
 const wrap=x=>((x%1)+1)%1;
 const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const origin='./assets/arbalist-rig/';
 export const headings=[[0,1],[1,0],[0,-1],[-1,0]];
-export const defaultMotion=Object.freeze({stride:132,lift:10,bob:.75,settle:110,recoil:1});
+export const defaultMotion=Object.freeze({stride:132,lift:8,bob:.5,settle:110,recoil:1});
 export const motionKey='winter-crossing.arbalist-motion.v1';
 const bounds={stride:[108,158],lift:[4,18],bob:[0,4],settle:[65,180],recoil:[.45,1.2]};
 export function motionSettings(raw){
@@ -59,10 +60,13 @@ export function compileRig(bind,authored,atlas,axial){
     const index=ids.get(s.bone),b=bones[index];
     return [key,[index*3,b.x+s.uv[0]*b.w,b.y+s.uv[1]*b.h]];
   }));
+  const sleeve=bind.parts.sleeve.rect;
+  const cuff=Math.round(sleeve[3]*.48);
+  const upperArm=[sleeve[0],sleeve[1]+cuff,sleeve[2],sleeve[3]-cuff];
   local.carry=local.ready.slice();
   local.carry[ids.get('nearArm')*3+2]+=.41;
   local.carry[ids.get('nearSleeve')*3+2]+=.07;
-  const rig={atlas,bones,ids,local,sockets,order:bind.drawOrder.map(id=>ids.get(id)),axial};
+  const rig={atlas,bones,ids,local,sockets,upperArm,order:bind.drawOrder.map(id=>ids.get(id)),axial};
   const releaseVisual=createRigVisual(rig);
   releaseVisual.pose.set(local.release);
   compose(rig,releaseVisual);
@@ -132,8 +136,8 @@ function legs(rig,visual,config,aim){
   const near=wrap(stridePhase),far=wrap(stridePhase+.5);
   const lift=p=>p<.5?0:config.lift*Math.sin((p-.5)*2*Math.PI);
   const weight=walkWeight;
-  const stride=config.stride*visual.strideWidth;
-  const nx=118+footX(near,stride)*weight,fx=132+footX(far,stride)*weight;
+  const stride=config.stride*sideStride*visual.strideWidth;
+  const nx=118+(footX(near,stride)-12)*weight,fx=132+(footX(far,stride)-20)*weight;
   attachLeg(rig,world,'nearThigh','nearBoot',nx+(113-nx)*aim,224-lift(near)*weight);
   attachLeg(rig,world,'farThigh','farBoot',fx+(145-fx)*aim,221-lift(far)*weight);
 }
@@ -154,7 +158,7 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
   if(moving){
     const [ux,uy]=headings[heading],forward=dx*ux+dy*uy;
     v.strideWidth+=(Math.max(.45,Math.abs(forward)/distance)-v.strideWidth)*weight;
-    v.stridePhase=wrap(v.stridePhase+distance*(forward<-.1?-1:1)/(config.stride*SIZE*(axial?.70:1)));
+    v.stridePhase=wrap(v.stridePhase+distance*(forward<-.1?-1:1)/(config.stride*SIZE*(axial?axialStride:sideStride)));
   }
   v.lastX=x;v.lastY=y;v.lastTime=now;
   v.mode=aiming?(attack<windup?'aim':'recover'):v.walkWeight>.14?'walk':'ready';
@@ -184,7 +188,7 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
     }
   }else{
     v.pose.set(carry);
-    const bob=(4+(1-Math.cos(v.stridePhase*Math.PI*4))*.5*config.bob)*v.walkWeight;
+    const bob=(1.8+(1-Math.cos(v.stridePhase*Math.PI*4))*.5*config.bob)*v.walkWeight;
     v.pose[1]+=bob+Math.sin(now*2.8)*.32*(1-v.walkWeight);
     v.pose[rig.ids.get('tail')*3+2]+=Math.sin(v.stridePhase*Math.PI*4-.7)*.055*v.walkWeight;
   }
@@ -214,13 +218,14 @@ function sampleAxial(rig,v,config,attack,aiming,windup,end){
   const bodyY=(2+config.bob*(.5-.5*Math.cos(phase*4*Math.PI)))*weight+(north?2:-2)*kick;
   for(let leg=0;leg<2;leg++){
     const p=wrap(phase+leg*.5);
-    const swing=p>=.5?Math.sin((p-.5)*2*Math.PI)*config.lift*.62:0;
-    const footY=226+((north?-1:1)*footX(p,config.stride*.70)*v.strideWidth-swing)*weight;
-    const hipY=136+bodyY,kneeY=hipY+(footY-hipY)*.52;
+    const swing=p>=.5?Math.sin((p-.5)*2*Math.PI)*config.lift*.34:0;
+    const step=((north?-1:1)*footX(p,config.stride*.24)*v.strideWidth-swing)*weight;
     const center=128+(leg?13:-13),bend=Math.sin(p*2*Math.PI)*1.3*weight;
     const i=leg*8;
-    axis[i]=center-11+drift;axis[i+1]=hipY;axis[i+2]=23;axis[i+3]=kneeY-hipY+7;
-    axis[i+4]=center-12+bend;axis[i+5]=kneeY;axis[i+6]=25;axis[i+7]=footY-kneeY;
+    // The coat hides the hip overlap. The shin and thigh retain their painted
+    // dimensions while their small translations suggest depth in this view.
+    axis[i]=center-11+drift;axis[i+1]=136+step*.62+bodyY;axis[i+2]=23;axis[i+3]=55;
+    axis[i+4]=center-12+bend;axis[i+5]=182+step;axis[i+6]=25;axis[i+7]=44;
   }
   for(let i=4;i<8;i++){
     const [x,y,w,h]=view.layout[i-4],j=4*i;
@@ -249,6 +254,21 @@ export function releaseOffset(rig,heading){
   return [(x+w*view.muzzle[0]-128)*SIZE,(y-(heading===2?19:17)+h*view.muzzle[1]-228)*SIZE];
 }
 
+// Attach each bracer's elbow to the inner edge of its shoulder sleeve.
+// Both use the existing painted undersleeve, overlapped at the joins.
+function paintSouthUpperArms(ctx,rig,a,x,y){
+  for(let side=0;side<2;side++){
+    const shoulderX=a[20]+a[22]*(side?.89:.11),shoulderY=a[21]+a[23]*.46;
+    const elbowX=a[28]+a[30]*(side?.75:.25),elbowY=a[29]+a[31]*.09;
+    const dx=elbowX-shoulderX,dy=elbowY-shoulderY;
+    ctx.save();
+    ctx.translate(x+(shoulderX-128)*SIZE,y+(shoulderY-228)*SIZE);
+    ctx.rotate(Math.atan2(-dx,dy));
+    ctx.drawImage(rig.atlas,...rig.upperArm,-7.5*SIZE,-4*SIZE,15*SIZE,(Math.hypot(dx,dy)+10)*SIZE);
+    ctx.restore();
+  }
+}
+
 export function paintArbalist(ctx,rig,v,x,y,{alpha=1,markers=false}={}){
   const opacity=ctx.globalAlpha;
   const oldFill=ctx.fillStyle;
@@ -261,6 +281,7 @@ export function paintArbalist(ctx,rig,v,x,y,{alpha=1,markers=false}={}){
     const name=v.heading===2?'north':'south',view=rig.axial.views[name];
     for(const i of axisOrder[name]){
       const j=i*4,a=v.axis;
+      if(i===7&&name==='south')paintSouthUpperArms(ctx,rig,a,x,y);
       ctx.drawImage(rig.axial.atlas,...view.parts[axialParts[i]],x+(a[j]-128)*SIZE,y+(a[j+1]-228)*SIZE,a[j+2]*SIZE,a[j+3]*SIZE);
     }
   }else{

@@ -1,4 +1,4 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=2';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=3';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
 import {crossesContact} from './combat.mjs?v=6';

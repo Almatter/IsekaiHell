@@ -1173,7 +1173,7 @@ let lightRevision=0;
 let arbalistModule,arbalistRig,arbalistMotion;
 const arbalistVisuals=new WeakMap();
 if(new URLSearchParams(location.search).get('rig')==='1'){
-  void import('./arbalist-rig.mjs?v=2').then(async module=>{
+  void import('./arbalist-rig.mjs?v=3').then(async module=>{
     arbalistRig=await module.loadArbalist();
     arbalistModule=module;arbalistMotion=module.savedMotion();
     window.addEventListener('storage',event=>{

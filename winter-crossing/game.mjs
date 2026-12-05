@@ -1671,8 +1671,9 @@ function setPartyHero(id,data){
   if(!data||![data.x,data.y,data.dx,data.dy].every(Number.isFinite)) return null;
   const member=party.get(id)??{};
   const prior=member.hero;
-  const armor=readArmor(data.armor),look=Object.values(armor).join('/')+'/'+data.gear;
-  const art=prior?.look===look?prior.art:costume(armor,data.gear);
+  const gear=Object.hasOwn(protection,data.gear)?data.gear:'scoutLeather';
+  const armor=readArmor(data.armor),look=Object.values(armor).join('/')+'/'+gear;
+  const art=prior?.look===look?prior.art:costume(armor,gear);
   const x=clamp(data.x,0,world.width),y=clamp(data.y,0,world.height);
   member.hero={
     id,x,y,viewX:prior?.viewX??x,viewY:prior?.viewY??y,look,art,heroId:typeof data.heroId==='string'?data.heroId.slice(0,64):'',
@@ -1682,9 +1683,9 @@ function setPartyHero(id,data){
     veil:Number.isFinite(data.veil)?clamp(data.veil,0,45):0,veilKind:data.veilKind==='shadow'?'shadow':'ward',
     reveal:Number.isFinite(data.reveal)?clamp(data.reveal,0,45):0,venom:Number.isFinite(data.venom)?clamp(data.venom,0,8):0,
     rally:Number.isFinite(data.rally)?clamp(data.rally,0,45):0,
-    gear:Object.hasOwn(protection,data.gear)?data.gear:'scoutLeather',
+    gear,
     hurt:Number.isFinite(data.hurt)?clamp(data.hurt,0,.49):0,block:Number.isFinite(data.block)?clamp(data.block,0,.23):0,
-    walk:prior?.walk??0,field:fieldValues(readStats(data.stats),data.gear),
+    walk:prior?.walk??0,field:fieldValues(readStats(data.stats),gear),
     weapon:Object.hasOwn(kit,data.weapon)?data.weapon:'sword',spell:Object.hasOwn(powerNames,data.spell)?data.spell:'',
     action:['attack','dodge','cast'].includes(data.action)?{kind:data.action,heading:[0,1,2,3].includes(data.heading)?data.heading:0,t:Number.isFinite(data.time)?clamp(data.time,0,1):0,holding:data.charging===true,charged:data.charged===true}:null
   };

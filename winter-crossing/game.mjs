@@ -9,6 +9,7 @@ import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,prote
 import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=9';
 import {zones} from './zones.mjs?v=9';
 import {activeStatuses,statusTime,learnRanks,powerTierCost,cyclePower} from './field-magic.mjs?v=9';
+import {createIceDrift} from './ice-drift.mjs?v=1';
 
 const $ = id => document.getElementById(id);
 const sound = createSoundscape();
@@ -1172,8 +1173,10 @@ let lightRig=createLightPlayer(null);
 let lightRevision=0;
 let arbalistModule,arbalistRig,arbalistMotion;
 const arbalistVisuals=new WeakMap();
+const arbalistBoltOffsets=new WeakMap();
+const snow=createIceDrift();
 if(new URLSearchParams(location.search).get('rig')==='1'){
-  void import('./arbalist-rig.mjs?v=3').then(async module=>{
+  void import('./arbalist-rig.mjs?v=4').then(async module=>{
     arbalistRig=await module.loadArbalist();
     arbalistModule=module;arbalistMotion=module.savedMotion();
     window.addEventListener('storage',event=>{
@@ -1396,6 +1399,33 @@ function paintEffect(kind,x,y,size,angle,alpha){
 function onCamera(x,y,left,right,above,below){
   return x>=camera.x-left&&x<=camera.x+camera.w+right&&y>=camera.y-above&&y<=camera.y+camera.h+below;
 }
+function arbalistBoltOffset(shot){
+  if(!arbalistBoltOffsets.has(shot)){
+    let source=shot.owner===player.id?player:null;
+    if(!source)for(const {hero} of party.values())if(hero?.heroId===shot.owner||hero?.id===shot.owner){source=hero;break;}
+    let offset=null;
+    if(defaultArbalist(source)){
+      const dx=Math.cos(shot.angle),dy=Math.sin(shot.angle);
+      const [mx,my]=arbalistModule.releaseOffset(arbalistRig,direction({dx,dy}));
+      offset=[mx-6*dx,my-6*dy];
+    }
+    arbalistBoltOffsets.set(shot,offset);
+  }
+  return arbalistBoltOffsets.get(shot);
+}
+function boltBehindHero(shot){
+  return arbalistRig&&shot.kind==='bolt'&&shot.left>kit.crossbow.reach-72&&Math.sin(shot.angle)<-.7&&arbalistBoltOffset(shot);
+}
+function paintShot(shot){
+  const offset=arbalistRig&&shot.kind==='bolt'?arbalistBoltOffset(shot):null;
+  const x=shot.x+(offset?.[0]??0),y=shot.y+(offset?.[1]??-42);
+  if(!onCamera(x,y,56,56,56,56))return;
+  ctx.save();ctx.translate(x,y);ctx.rotate(shot.angle);
+  if(shot.kind==='bolt')ctx.drawImage(boltArt,-26,-4,52,8);
+  else if(shot.kind==='hex')ctx.drawImage(hexArt,-28,-13,56,26);
+  else ctx.drawImage(lanceArt,-51,-16,102,32);
+  ctx.restore();
+}
 function vfx(){
   for(const fx of effects){
     if(fx.life<=0) continue;
@@ -1406,26 +1436,7 @@ function vfx(){
     const size=base*(.58+phase*.7),margin=size*.72;
     if(onCamera(fx.x,fx.y,margin,margin,margin,margin))paintEffect(fx.kind,fx.x,fx.y,size,fx.angle,envelope);
   }
-  for(const shot of shots.values()){
-    if(!onCamera(shot.x,shot.y-42,56,56,56,56))continue;
-    let x=shot.x,y=shot.y-42;
-    if(arbalistRig&&shot.kind==='bolt'&&shot.left>298){
-      let source=shot.owner===player.id?player:null;
-      if(!source)for(const {hero} of party.values())if(hero?.heroId===shot.owner||hero?.id===shot.owner){source=hero;break;}
-      if(defaultArbalist(source)){
-        const dx=Math.cos(shot.angle),dy=Math.sin(shot.angle);
-        const heading=direction({dx,dy});
-        const [mx,my]=arbalistModule.releaseOffset(arbalistRig,heading),decay=(shot.left-298)/47;
-        x+=(mx-6*dx)*decay;
-        y+=(my+42-6*dy)*decay;
-      }
-    }
-    ctx.save();ctx.translate(x,y);ctx.rotate(shot.angle);
-    if(shot.kind==='bolt')ctx.drawImage(boltArt,-26,-4,52,8);
-    else if(shot.kind==='hex')ctx.drawImage(hexArt,-28,-13,56,26);
-    else ctx.drawImage(lanceArt,-51,-16,102,32);
-    ctx.restore();
-  }
+  for(const shot of shots.values())if(!boltBehindHero(shot))paintShot(shot);
 }
 function actorDepth(actor){return actor===player?actor.y:actor.type&&!isGuest()?actor.y:actor.viewY;}
 function compareActorDepth(a,b){return actorDepth(a)-actorDepth(b);}
@@ -1444,6 +1455,7 @@ function draw(){
   if(zone.hazard&&onCamera(zone.hazard.x,zone.hazard.y,155,155,155,155)){
     paintEffect('shadow',zone.hazard.x,zone.hazard.y,zone.hazard.radius*2,now*.14,.54);
   }
+  if(arbalistRig)for(const shot of shots.values())if(boltBehindHero(shot))paintShot(shot);
   actorLayers.length=0;
   actorLayers.push(player);
   const remote=isGuest();
@@ -1462,6 +1474,7 @@ function draw(){
     else hero(actor);
   }
   vfx();
+  snow(ctx,camera,now,settings.quality==='low');
   if(!cinematic){
     if(player.zone==='watchfire'&&!player.scavenged&&onCamera(startPoint.x,startPoint.y,50,50,30,70))drawGlint(startPoint.x-15,startPoint.y-32);
     if(!player.relic){

@@ -1,4 +1,5 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=3';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=4';
+import {createIceDrift} from './ice-drift.mjs?v=1';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
 import {crossesContact} from './combat.mjs?v=6';
@@ -11,6 +12,7 @@ const player={x:465,y:529,vx:0,vy:0,walk:0,attack:0,aiming:false,heading:1};
 const targetPositions=[[678,529],[945,529],[1210,529],[465,701],[465,435],[310,529],[945,701]];
 const targets=targetPositions.map(([x,y])=>({x,y,hit:0}));
 const camera={x:0,y:0,w:0,h:0};
+const snow=createIceDrift();
 const tuning=[...document.querySelectorAll('.tuning input')];
 const scratch=makeLightScratch(),legacy=createLightPlayer(null),sound=createSoundscape();
 let config=savedMotion(),rig,legacyArt,actors,terrain,boltArt,enemyArt,fxArt;
@@ -139,6 +141,13 @@ function resize(){
 }
 new ResizeObserver(resize).observe(canvas);
 $('low').onchange=resize;
+function paintBolt(){
+  ctx.save();
+  ctx.translate(shot.x+shot.offsetX,shot.y+shot.offsetY);
+  ctx.rotate(Math.atan2(shot.dy,shot.dx));
+  ctx.drawImage(boltArt,0,-4,48,8);
+  ctx.restore();
+}
 function draw(){
   const width=canvas.width/renderScale,height=canvas.height/renderScale;
   const count=Number($('actors').value),markers=$('markers').checked,articulated=$('renderer').value==='rig';
@@ -150,6 +159,7 @@ function draw(){
   ctx.setTransform(z,0,0,z,-camera.x*z,-camera.y*z);
   const low=$('low').checked;
   terrain(ctx,camera,low);
+  if(shot?.dy<0)paintBolt();
   for(const target of targets){
     if(target.x<camera.x-100||target.x>camera.x+camera.w+100||target.y<camera.y-25||target.y>camera.y+camera.h+145)continue;
     const flip=player.x>target.x;
@@ -175,13 +185,8 @@ function draw(){
     else paint(demo,actors[i],demo.x,demo.y);
   }
   paint(player,actors[0],player.x,player.y);
-  if(shot){
-    const decay=Math.max(0,1-(weapon.reach-shot.left)/62);
-    ctx.save();
-    ctx.translate(shot.x+shot.offsetX*decay,shot.y-58+(shot.offsetY+58)*decay);
-    ctx.rotate(Math.atan2(shot.dy,shot.dx));ctx.drawImage(boltArt,0,-4,48,8);
-    ctx.restore();
-  }
+  if(shot&&shot.dy>=0)paintBolt();
+  if($('snow').checked)snow(ctx,camera,clock,low);
 }
 function loop(ts){
   const ms=last?ts-last:0;last=ts;

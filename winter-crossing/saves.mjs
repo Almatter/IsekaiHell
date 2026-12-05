@@ -34,6 +34,10 @@ export function readArmor(value) {
 function number(value,min,max) {
   return Math.min(max,Math.max(min,Number.isFinite(value)?Math.floor(value):min));
 }
+export function readCheckpoint(value){
+  if(['start','watchfire','beacon'].includes(value?.checkpoint))return value.checkpoint;
+  return value?.fire===true?'watchfire':'start';
+}
 function validate(data) {
   if (!data || typeof data.id!=='string' || !/^[a-zA-Z0-9-]{1,64}$/.test(data.id)) return null;
   const kit=Object.hasOwn(startingKits,data.kit)?data.kit:'scout';
@@ -57,6 +61,7 @@ function validate(data) {
     powerRanks:learnRanks(data.powerRanks,inventory.powers),
     powerTier:Math.min(number(data.powerTier,0,4),number(data.powerRanks?.[data.spell],0,4)),
     zone:data.zone==='beacon'?'beacon':'watchfire',cacheClaims:Array.isArray(data.cacheClaims)?data.cacheClaims.filter(id=>['beacon-tail','beacon-tent'].includes(id)):[],
+    checkpoint:readCheckpoint(data),
     relic:data.relic===true,scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
   };
 }

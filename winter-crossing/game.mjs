@@ -1,6 +1,6 @@
 import {createSoundscape} from './audio.mjs?v=7';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
-import {armorChoices,cleanName,createSaveBook,portraits,readArmor} from './saves.mjs?v=9';
+import {armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=10';
 import {recolor} from './appearance.mjs?v=9';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {crossesContact,inArc,resolveGuard} from './combat.mjs?v=6';
@@ -45,7 +45,7 @@ let state = 'start', wake = 0, line = 0, last = performance.now(), now = 0, next
 let noticeUntil=0,drawTerrain,atlas,motionAtlas,introAtlas,effectAtlas,strideAtlas,guardAtlas,recoilAtlas,viewport,glintArt;
 let playerArt;
 const enemyArt={};
-let assetsReady=false, storageOk=true, runCheckpoint=null, characterOrigin='new', appearanceDraft, portraitRevision=0;
+let assetsReady=false, storageOk=true, characterOrigin='new', appearanceDraft, portraitRevision=0;
 let coop=null,coopStarted=false,nextPacket=0,nextWorldPacket=0,frameNumber=0,worldFrame=null;
 let guestId=null,guestSolo=null,hostHead=null,hostInvite=null;
 const party=new Map(),pendingWelcome=new Set();
@@ -78,10 +78,9 @@ const settings = {
   fps:initial?.fps===true
 };
 function saveOptions() { write(settingsKey,settings); }
-function restSave() {
-  runCheckpoint = Object.fromEntries(['id','name','armor','portrait','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims'].map(k=>[k,player[k]]));
-  if(guestSolo)Object.assign(runCheckpoint,guestSolo);
-  storageOk=book.save(runCheckpoint);
+function restSave(overrides) {
+  const saved = Object.fromEntries(['id','name','armor','portrait','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims','checkpoint'].map(k=>[k,player[k]]));
+  storageOk=book.save(Object.assign(saved,overrides,guestSolo));
   updateTitle();
   return storageOk;
 }
@@ -134,10 +133,40 @@ function crossGate(){
   if(coopStarted){coop.send({kind:'travel',zone:destination});sendWorld();}
   restSave();
 }
+function checkpointZone(checkpoint){return checkpoint==='start'?'watchfire':checkpoint;}
+function checkpointPoint(checkpoint){
+  if(checkpoint==='start')return startPoint;
+  const camp=zones[checkpoint].fire;
+  return {x:camp.x,y:camp.y+57};
+}
+function retreatParty(){
+  const destination=checkpointZone(player.checkpoint);
+  if(destination===player.zone)return;
+  travelTo(destination);
+  if(coopStarted&&!isGuest()){
+    restSave();
+    coop.send({kind:'travel',zone:destination});
+    sendWorld();
+  }
+}
+function respawn(){
+  retreatParty();
+  Object.assign(player,checkpointPoint(player.checkpoint),{
+    renown:0,hp:player.field.health,stamina:player.field.stamina,focus:player.field.focus,
+    charges:player.relic?relicCharges:0,relicHits:0,focusHits:0,action:null,
+    vx:0,vy:0,recoilX:0,recoilY:0,hurt:0,block:0,crouch:false,guard:false,sprint:false,
+    moving:false,exhausted:false,staminaDelay:0,veil:0,reveal:0,rally:0,venom:0,venomTick:0
+  });
+  hitPause=0;
+  if(!coopStarted){resetEncounters();effects.length=0;shots.clear();}
+  clearInputs();restSave();updateHud();display('play');
+}
 function restore(saved,resetWorld=true) {
-  setZone(saved?.zone??'watchfire');
+  const checkpoint=readCheckpoint(saved),destination=saved?.zone??'watchfire';
+  setZone(destination);
+  const position=checkpointZone(checkpoint)===destination?checkpointPoint(checkpoint):zone.arrival;
   Object.assign(player,{
-    x:saved?.fire||saved?.zone==='beacon'?fire.x:startPoint.x,y:saved?.fire||saved?.zone==='beacon'?fire.y+57:startPoint.y,
+    ...position,checkpoint,
     id:saved?.id??crypto.randomUUID(),name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',
     kit:'scout',gear:startingKits.scout.gear,stats:readStats(startingKits.scout.stats),inventory:kitInventory('scout'),economy:1,relic:false,
     zone:saved?.zone??'watchfire',cacheClaims:[],powerRanks:{},powerTier:0,veilKind:'',rally:0,venom:0,venomTick:0,
@@ -205,7 +234,6 @@ function begin(saved) {
   if (!assetsReady) return;
   sound.start();
   guestSolo=null;
-  runCheckpoint = saved;
   restore(saved);
   line = wake = 0;
   sound.state('crossing');
@@ -772,9 +800,14 @@ function hurtPlayer(amount,source,pierce=false){
   sound.play('hurt');
   updateHud();
   if (!player.hp) {
+    player.renown=0;
+    restSave({zone:checkpointZone(player.checkpoint)});
     for(const id of ['hero-sheet','character','chart','rest','options']) if($(id).open)$(id).close();
     display('death');
-    showLine('The ice claims another',runCheckpoint?'Return to the Last Watchfire.':'Rise again where your company fell.','Rise again');
+    const checkpoint=player.checkpoint==='start'?'the fallen company':zones[player.checkpoint].name;
+    const retreat=coopStarted&&checkpointZone(player.checkpoint)!==player.zone?' The party will return with you.':'';
+    showLine('The ice claims another','Return to '+checkpoint+'. All unspent renown is lost.'+retreat,'Rise again');
+    if(isGuest())coop.send({kind:'state',hero:playerSnapshot()});
     sound.state('crossing');
   }
   return true;
@@ -1547,16 +1580,8 @@ $('close-saves').addEventListener('click',()=>$('saves').close());
 $('next').addEventListener('click',()=>{
   sound.start();
   if(state==='death'){
-    if(coopStarted){
-      const point=player.fire?fire:startPoint;
-      player.x=point.x;player.y=point.y+(player.fire?52:0);
-      player.hp=player.field.health;player.stamina=player.field.stamina;player.focus=player.field.focus;
-      player.charges=player.relic?relicCharges:0;
-      player.relicHits=0;player.focusHits=0;
-      player.action=null;player.hurt=0;player.block=0;player.venom=0;player.veil=0;player.reveal=0;player.rally=0;
-      updateHud();
-      display('play');
-    } else begin(runCheckpoint);
+    if(isGuest())coop.send({kind:'respawn-request'});
+    else respawn();
     return;
   }
   if(state==='dispatch'){display('play');return;}
@@ -1583,6 +1608,7 @@ $('gear').addEventListener('change',event=>{
   updateAppearance();restLabels();updateHud();
 });
 function restAtWatchfire(){
+  player.checkpoint=player.zone;
   player.fire=true;player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;player.action=null;player.veil=0;player.reveal=0;player.rally=0;player.venom=0;player.venomTick=0;
   if(!isGuest())resetEncounters();
   player.charges=player.relic?relicCharges:0;
@@ -1654,7 +1680,7 @@ function endCoop(){
 }
 function canRestTogether(){
   const members=readyTeammates().filter(hero=>hero.alive);
-  return !watchfireOccupied()&&inRestArea(player.x,player.y)&&members.every(hero=>inRestArea(hero.x,hero.y));
+  return player.hp>0&&!watchfireOccupied()&&inRestArea(player.x,player.y)&&members.every(hero=>inRestArea(hero.x,hero.y));
 }
 function playerSnapshot(){
   const data=Object.fromEntries(['x','y','dx','dy','name','armor','crouch','moving','guard','sprint','hurt','block','weapon','rank','stats'].map(key=>[key,player[key]]));
@@ -1694,7 +1720,7 @@ function setPartyHero(id,data){
   return member;
 }
 function worldFlags(){
-  return {fire:player.fire,scavenged:player.scavenged,zone:player.zone,cacheClaims:player.cacheClaims};
+  return {fire:player.fire,scavenged:player.scavenged,zone:player.zone,cacheClaims:player.cacheClaims,checkpoint:player.checkpoint};
 }
 function sendWorld(peer){
   const rows=encodeEnemies(encounters);
@@ -1723,6 +1749,7 @@ function receiveWorld(packet){
 }
 function applyWorldFlags(flags){
   if(!flags)return;
+  player.checkpoint=readCheckpoint(flags);
   if(Array.isArray(flags.cacheClaims))player.cacheClaims=flags.cacheClaims.filter(id=>['beacon-tent','beacon-tail'].includes(id));
   player.fire=flags.fire===true;
   player.scavenged=flags.scavenged===true;
@@ -1761,8 +1788,7 @@ function arriveInHostWorld(packet){
   guestId=packet.id;
   const reserved=Array.isArray(packet.reserved)?packet.reserved:[];
   const saved=book.all().find(entry=>!reserved.includes(entry.id))??null;
-  guestSolo={fire:saved?.fire===true,scavenged:saved?.scavenged===true,zone:saved?.zone??'watchfire',cacheClaims:saved?.cacheClaims??[]};
-  runCheckpoint=saved;
+  guestSolo={fire:saved?.fire===true,scavenged:saved?.scavenged===true,zone:saved?.zone??'watchfire',cacheClaims:saved?.cacheClaims??[],checkpoint:readCheckpoint(saved)};
   restore(saved);
   if(Object.hasOwn(zones,packet.flags?.zone))travelTo(packet.flags.zone);
   encounters.clear();
@@ -1779,6 +1805,9 @@ function arriveInHostWorld(packet){
 function receiveCoop(packet,peerId){
   if(packet.kind==='start'&&coop.role==='guest'&&!coopStarted){arriveInHostWorld(packet);return;}
   if(!coopStarted)return;
+  if(isGuest()&&packet.kind==='respawn'&&state==='death'){
+    player.checkpoint=readCheckpoint(packet);respawn();return;
+  }
   if(isGuest()&&packet.kind==='travel'&&Object.hasOwn(zones,packet.zone)&&packet.zone!==player.zone){travelTo(packet.zone);return;}
   if(isGuest()&&packet.kind==='chat'&&typeof packet.id==='string'){
     appendChat(packet.id,packet.name,packet.text,packet.id===guestId);return;
@@ -1819,6 +1848,11 @@ function receiveCoop(packet,peerId){
   }
   if(!isGuest()){
     const hero=member?.hero;
+    if(packet.kind==='respawn-request'&&hero?.alive===false){
+      retreatParty();
+      coop.send({kind:'respawn',checkpoint:player.checkpoint},peerId);
+      return;
+    }
     if(!hero?.alive)return;
     if(packet.kind==='strike'&&!kit[hero.weapon].ranged&&now>=(member.nextStrike??0)){
       member.nextStrike=now+kit[hero.weapon].end*.85;
@@ -1853,7 +1887,7 @@ function receiveCoop(packet,peerId){
     }
     if(packet.kind==='hex-hit'&&state==='play'&&[packet.x,packet.y].every(Number.isFinite))hexHit(packet);
     if(packet.kind==='hit'&&state==='play'&&[packet.x,packet.y].every(Number.isFinite))hurtPlayer(23,packet);
-    if(packet.kind==='rest'&&inRestArea(player.x,player.y))restAtWatchfire();
+    if(packet.kind==='rest'&&state!=='death'&&inRestArea(player.x,player.y))restAtWatchfire();
     if(packet.kind==='dispatch'&&!player.scavenged){
       player.scavenged=true;notify('Company dispatch recovered');updateHud();
     }

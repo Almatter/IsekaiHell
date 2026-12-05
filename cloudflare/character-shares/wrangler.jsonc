@@ -1,0 +1,22 @@
+{
+  "name": "isekai-hell-character-shares",
+  "account_id": "248e38f2167470816def363aa790122d",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-05",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "SHARES",
+      "database_name": "isekai-hell-character-shares",
+      "database_id": "033001ec-8eea-4d7d-a7bb-35d90333dcb3"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "PUBLISH_LIMIT",
+      "namespace_id": "122091065",
+      "simple": {"limit": 15, "period": 60}
+    }
+  ]
+}

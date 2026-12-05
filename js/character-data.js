@@ -5,6 +5,8 @@ const LIBRARY_KEY='ih-character-library-v1';
 const LEGACY_KEY='ih-character-builder-save';
 const MAX_BYTES=2*1024*1024;
 const MAX_LINK_LENGTH=64000;
+const MAX_PACKED_BYTES=512*1024;
+const SHARE_API='https://isekai-hell-character-shares.handy-staircase.workers.dev';
 
 function parse(text){
   return JSON.parse(text,(key,value)=>{
@@ -79,5 +81,57 @@ async function decode(token){
   return parse(new TextDecoder('utf-8',{fatal:true}).decode(json));
 }
 
-root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,LIBRARY_KEY,MAX_BYTES};
+async function pack(character){
+  const source=new TextEncoder().encode(JSON.stringify(character));
+  if(source.length>MAX_BYTES)throw new Error('This character is too large to publish. Use JSON to keep a copy.');
+  const compressed=typeof CompressionStream==='function';
+  const bytes=compressed?await readBytes(new Blob([source]).stream().pipeThrough(new CompressionStream('deflate')),MAX_PACKED_BYTES-1):source;
+  if(bytes.length>=MAX_PACKED_BYTES)throw new Error('This character is too large to publish. Use JSON to keep a copy.');
+  const packed=new Uint8Array(bytes.length+1);
+  packed[0]=compressed?1:0;
+  packed.set(bytes,1);
+  return packed;
+}
+
+async function unpack(packed){
+  if(packed.length<2||packed.length>MAX_PACKED_BYTES||![0,1].includes(packed[0]))throw new Error('Unsupported shared character data.');
+  const payload=packed.subarray(1);
+  const bytes=packed[0]===1?await readBytes(new Blob([payload]).stream().pipeThrough(new DecompressionStream('deflate')),MAX_BYTES):payload;
+  return parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+}
+
+function randomToken(length){
+  const bytes=crypto.getRandomValues(new Uint8Array(length));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+function newShare(){return {id:randomToken(16),key:randomToken(32),published:false}}
+
+function parseHostedLink(hash){
+  const match=/^#share=([A-Za-z0-9_-]{22})(?:\.([A-Za-z0-9_-]{43}))?$/.exec(hash);
+  if(!match)throw new Error('This character link is incomplete.');
+  return {id:match[1],key:match[2]||null,published:true};
+}
+
+async function requestShare(share,body){
+  const headers=share.key?{Authorization:`Bearer ${share.key}`} : {};
+  if(body)headers['Content-Type']='application/octet-stream';
+  const response=await fetch(`${SHARE_API}/characters/${share.id}`,{method:body?'PUT':'GET',headers,body,credentials:'omit',redirect:'error'});
+  if(response.ok)return response;
+  if(response.status===403)throw new Error('This edit key is invalid. Open the view link or ask for the private edit link.');
+  if(response.status===404)throw new Error('This shared character could not be found.');
+  if(response.status===429)throw new Error('Too many publish attempts. Try again in a minute.');
+  throw new Error('Character sharing is temporarily unavailable. Try again later.');
+}
+
+async function fetchShare(share){
+  const response=await requestShare(share);
+  return unpack(new Uint8Array(await response.arrayBuffer()));
+}
+
+async function publishShare(share,character){
+  await requestShare(share,await pack(character));
+}
+
+root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,LIBRARY_KEY,MAX_BYTES,pack,unpack,newShare,parseHostedLink,fetchShare,publishShare};
 })(typeof window==='undefined'?globalThis:window);

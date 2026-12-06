@@ -55,7 +55,7 @@ function readTransfer(text,normalize,newId){
     if(!entry.share)return {id:entry.id,character};
     if(typeof entry.share.id!=='string'||typeof entry.share.key!=='string'||typeof entry.share.published!=='boolean')throw new Error('Invalid share details.');
     const share=parseHostedLink(`#share=${entry.share.id}.${entry.share.key}`);
-    return {id:entry.id,character,share:{...share,published:entry.share.published},...(entry.pendingUpdate===true?{pendingUpdate:true}:{})};
+    return {id:entry.id,character,share:{...share,published:entry.share.published,listed:entry.share.listed===true},...(entry.pendingUpdate===true?{pendingUpdate:true}:{})};
   });
 }
 
@@ -151,6 +151,7 @@ async function requestShare(share,method,body){
   if(body)headers['Content-Type']='application/octet-stream';
   const response=await fetch(`${SHARE_API}/characters/${share.id}`,{method,headers,body,credentials:'omit',redirect:'error'});
   if(response.ok)return response;
+  if(response.status===400)throw new Error('Could not publish this character. Check its registry details and sheet size.');
   if(response.status===403)throw new Error('This edit key is invalid. Open the view link or ask for the private edit link.');
   if(response.status===404)throw new Error('This shared character could not be found.');
   if(response.status===410)throw new Error('This published sheet was deleted. Its old links have expired.');
@@ -158,18 +159,48 @@ async function requestShare(share,method,body){
   throw new Error('Character sharing is temporarily unavailable. Try again later.');
 }
 
-async function fetchShare(share){
+async function fetchShareInfo(share){
   const response=await requestShare(share,'GET');
-  return unpack(new Uint8Array(await response.arrayBuffer()));
+  return {character:await unpack(new Uint8Array(await response.arrayBuffer())),listed:response.headers.get('X-IH-Registry')==='listed'};
 }
 
-async function publishShare(share,character){
-  await requestShare(share,'PUT',await pack(character));
+async function publishShare(share,character,profile){
+  const snapshot=await pack(character);
+  let body=snapshot;
+  if(profile!==undefined){
+    const details=new TextEncoder().encode(JSON.stringify(profile));
+    if(details.length>64*1024)throw new Error('This registry profile is too large.');
+    body=new Uint8Array(5+details.length+snapshot.length);
+    body[0]=2;
+    new DataView(body.buffer).setUint32(1,details.length);
+    body.set(details,5);
+    body.set(snapshot,5+details.length);
+  }
+  const response=await requestShare(share,'PUT',body);
+  return response.headers.get('X-IH-Registry')==='listed';
 }
 
 async function deleteShare(share){
   await requestShare(share,'DELETE');
 }
 
-root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShare,publishShare,deleteShare};
+function heightInCm(value){
+  const input=value.trim().toLowerCase().replace(/[′’]/g,"'").replace(/[″”]/g,'"');
+  const metric=/^(\d+(?:\.\d+)?)\s*(cm|m|mm)$/.exec(input);
+  const imperial=/^(\d+(?:\.\d+)?)\s*(?:'|ft\.?|feet|foot)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in\.?|inches?)?)?$/.exec(input);
+  const inches=/^(\d+(?:\.\d+)?)\s*(?:"|in\.?|inches?)$/.exec(input);
+  let cm;
+  if(metric)cm=Number(metric[1])*({cm:1,m:100,mm:0.1}[metric[2]]);
+  else if(imperial)cm=(Number(imperial[1])*12+Number(imperial[2]||0))*2.54;
+  else if(inches)cm=Number(inches[1])*2.54;
+  return cm>0&&Number.isFinite(cm)?Math.round(cm*1000)/1000:null;
+}
+
+async function fetchRegistry(params,signal){
+  const response=await fetch(`${SHARE_API}/registry?${params}`,{signal,credentials:'omit',redirect:'error'});
+  if(!response.ok)throw new Error('Could not load the Character Registry.');
+  return response.json();
+}
+
+root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,fetchRegistry};
 })(typeof window==='undefined'?globalThis:window);

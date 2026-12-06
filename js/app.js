@@ -21,10 +21,11 @@ let shareBusy=false;
 let autosaveTimer;
 let localSaveFailed=false;
 let pendingUpdate=false;
+let registryListing=null;
 
 function defaultState(){return {
   schema:8, appVersion:M.version, earnedPoints:0,
-  identity:{name:'',player:'',raceTitle:'',imageUrl:'',height:'',weight:'',languages:['Common','Terran'],features:'',backstory:'',currentLife:''},
+  identity:{name:'',player:'',raceTitle:'',imageUrl:'',gender:'',height:'',weight:'',languages:['Common','Terran'],features:'',backstory:'',currentLife:''},
   origin:{type:'isekai',size:'medium',scoopPoints:0,evolutionPath:'variant',evolutionTier:'mundane',tree:'prime',parents:[],perk:'Chosen Path',chosenPathSkill:'',chosenPathDetail:'',bornTargets:[],versatileItem:'melee',versatileStat:'Strength',raceId:'',raceOverrideReason:'',freeSkillDetail:''},
   stats:{Strength:'F',Precision:'F',Intelligence:'F',Vitality:'F',Speed:'F'},
   skills:[], techniques:[], affinities:[], equipment:[], switchLinks:[], assets:[], abilities:[], titles:[], criminalTitles:[], classes:[], customRows:[],
@@ -175,6 +176,7 @@ function bindGlobal(){
   $('#playerName').on('input',function(){state.identity.player=this.value});
   $('#raceTitle').on('input',function(){state.identity.raceTitle=this.value;renderTitles();renderRaceTemplatePanel();}).on('blur change',function(){linkRecognizedRaceTitle();renderAll()});
   $('#characterImageUrl').on('input',function(){state.identity.imageUrl=this.value.trim();clearTimeout(portraitTimer);portraitTimer=setTimeout(renderPortraits,350)}).on('change blur',renderPortraits);
+  $('#characterGender').on('input',function(){state.identity.gender=this.value});
   $('#height').on('input',function(){state.identity.height=this.value}); $('#weight').on('input',function(){state.identity.weight=this.value});
   $('#languageOne').on('input',function(){state.identity.languages=state.identity.languages||['Common',treeLanguage(state.origin.tree)];state.identity.languages[0]=this.value});
   $('#languageTwo').on('input',function(){state.identity.languages=state.identity.languages||['Common',treeLanguage(state.origin.tree)];state.identity.languages[1]=this.value});
@@ -236,7 +238,7 @@ function renderAll(){
   syncIdentityFields();renderPortraits();renderOrigin();renderRaceTemplatePanel();renderRaceCatalog();renderStats();renderSkillCatalog();renderSkillPreview();syncSkillGrants();renderSelectedSkills();renderSkillGrants();renderTechniques();renderAffinities();syncSwitchLinks();renderEquipment();renderCrafting();syncFollowerEntitlements();renderAssets();renderFollowers();renderAbilities();syncAutoClasses();renderTitles();renderJobTitleSuggestions();renderClasses();renumberSteps();refreshSummary();renderReview(false);refreshFancySelects();
 }
 function syncIdentityFields(){
-  const map={characterName:'name',playerName:'player',raceTitle:'raceTitle',characterImageUrl:'imageUrl',height:'height',weight:'weight',featuresText:'features',backstory:'backstory',currentLife:'currentLife'};
+  const map={characterName:'name',playerName:'player',raceTitle:'raceTitle',characterImageUrl:'imageUrl',characterGender:'gender',height:'height',weight:'weight',featuresText:'features',backstory:'backstory',currentLife:'currentLife'};
   Object.entries(map).forEach(([id,k])=>{if(document.activeElement!==document.getElementById(id))$('#'+id).val(state.identity[k]||'')});
   state.identity.languages=Array.isArray(state.identity.languages)?state.identity.languages:['Common',treeLanguage(state.origin.tree)];
   if(document.activeElement!==document.getElementById('languageOne'))$('#languageOne').val(state.identity.languages[0]||'');
@@ -931,7 +933,7 @@ function generateSheet(){
   const feat=[];if(state.identity.features.trim())feat.push(state.identity.features.trim());if(state.origin.evolutionPath==='hybrid')feat.push(`Mixed Race (${[state.origin.tree,...state.origin.parents].map(id=>M.trees.find(t=>t.id===id)?.name).filter(Boolean).join(' / ')})`);if(feat.length)add('Features',feat.join('; '));
   add('Points At Start',pointsAtStart());add('Points Spent',totalSpent());add('Points Earned',pointsEarned());const rem=remainingPoints();add('Character Points Remaining',rem);
   Object.entries(state.stats).forEach(([k,g])=>add(k,g));add('Character Grade',characterGrade());add('Standing Grade',standingGrade());
-  if(state.identity.height)add('Height',state.identity.height);if(state.identity.weight)add('Weight',state.identity.weight);const languages=(state.identity.languages||[]).map(x=>String(x||'').trim()).filter(Boolean);if(languages.length)add('Languages',languages.join(', '));
+  add('Gender',state.identity.gender);if(state.identity.height)add('Height',state.identity.height);if(state.identity.weight)add('Weight',state.identity.weight);const languages=(state.identity.languages||[]).map(x=>String(x||'').trim()).filter(Boolean);if(languages.length)add('Languages',languages.join(', '));
 
   const free=freeSkillDisplay();const skillLines=[];if(free)skillLines.push(`${free.name} ${free.grade} (free: ${free.note})`);
   const usedTech=new Set();let affinitiesPlaced=false;
@@ -1029,6 +1031,7 @@ function loadCharacter(character,id=null,shared=false,share=null,hasLocalChanges
   activeCharacterId=id;
   sharedCharacter=shared;
   activeShare=share||null;
+  registryListing=null;
   pendingUpdate=Boolean(hasLocalChanges);
   localSaveFailed=false;
   markCharacterLoaded();
@@ -1063,6 +1066,8 @@ function renderCharacterActions(){
   $('#btnImport').prop('disabled',loadingShare||shareBusy);
   $('#btnRemoveCharacter').prop({hidden:!activeCharacterId,disabled:loadingShare||shareBusy});
   $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish character');
+  $('#registryListingField').prop('hidden',locked);
+  $('#registryListing').prop({checked:registryListing??Boolean(activeShare?.listed),disabled:locked||shareBusy});
   $('#publishedCharacterActions').prop('hidden',locked||!published);
   $('#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
   const status=loadingShare?'Opening link':sharedCharacter?'View only':localSaveFailed?'Browser save unavailable':pendingUpdate?'Saved here · Unpublished changes':published?'Published':activeCharacterId?'Saved in this browser':'Draft · Autosaves in this browser';
@@ -1070,6 +1075,7 @@ function renderCharacterActions(){
 }
 function openCharacterLibrary(){
   characterDataStatus('');
+  registryListing=null;
   autosaveCharacter();
   $('#shareCharacterField').prop('hidden',true);
   $('#shareCharacterUrl').val('');
@@ -1198,15 +1204,17 @@ async function openSharedCharacter(confirmLeave){
   renderCharacterActions();
   try{
     const share=hash.startsWith('#share=')?DATA.parseHostedLink(hash):null;
-    const character=share?await DATA.fetchShare(share):await DATA.decode(hash.slice('#character='.length));
+    const hosted=share?await DATA.fetchShareInfo(share):null;
+    const character=hosted?hosted.character:await DATA.decode(hash.slice('#character='.length));
     if(request!==shareRequest||location.hash!==hash)return;
-    const edit=share?.key?share:null;
+    const edit=share?.key?{...share,listed:hosted.listed}:null;
     let localEntry;
     if(edit){
       try{localEntry=DATA.readLibrary(localStorage).entries.find(entry=>entry.share?.id===edit.id&&entry.share.key===edit.key)}
       catch(_){ /* An editor can still open the shared sheet when local storage is unavailable. */ }
     }
     changeCharacter(localEntry?.pendingUpdate?localEntry.character:character,localEntry?.id,!edit,edit,localEntry?.pendingUpdate);
+    if(!edit&&new URL(location.href).searchParams.get('sheet')==='1')showStep('review');
   }catch(error){
     if(request===shareRequest&&location.hash===hash){
       if(!confirmLeave)sharedCharacter=true;
@@ -1237,9 +1245,21 @@ function shareCharacter(edit=false){
   url.hash='share='+activeShare.id+(edit?'.'+activeShare.key:'');
   return copyCharacterText(url.href,edit?'Private edit link copied.':'View link copied.',edit?'Private edit link':'View link');
 }
+function characterRegistryProfile(){
+  const {name,raceTitle,gender,height,imageUrl}=state.identity;
+  const originSkill=freeSkillDisplay();
+  const skills=[...acquiredSkills(),...state.customRows.filter(row=>row.section==='Skill')].map(row=>skillDisplayName(row));
+  if(originSkill)skills.push(originSkill.name);
+  return {name,race:raceTitle,gender,height,heightCm:DATA.heightInCm(height),image:imageUrl,grade:characterGrade(),standing:standingGrade(),power:powerGrade(),skills};
+}
 async function publishCharacter(){
   if(sharedCharacter||loadingShare||shareBusy)return;
-  if(!activeShare?.published&&!confirm('Publish this complete sheet, including notes and backstory, to anyone with the view link?'))return;
+  if(registryListing===true&&!state.identity.name.trim()){characterDataStatus('Enter a character name before adding it to the registry.');return}
+  const profile=characterRegistryProfile();
+  const listing=registryListing===true?profile:registryListing===false?null:{mode:'keep',profile:profile.name.trim()?profile:null};
+  if(registryListing===true&&!activeShare?.listed){
+    if(!confirm('List this character publicly? Anyone browsing the registry can open the full sheet, including notes and backstory.'))return;
+  }else if(!activeShare?.published&&!confirm('Publish this complete sheet, including notes and backstory, to anyone with the view link?'))return;
   const currentState=state;
   const updating=activeShare?.published;
   shareBusy=true;
@@ -1253,9 +1273,9 @@ async function publishCharacter(){
     renderCharacterLibrarySafely();
     const share=activeShare;
     const publishedSnapshot=loadedCharacterSnapshot;
-    await DATA.publishShare(share,snapshot);
-    const published={...share,published:true};
-    if(state===currentState){activeShare=published;pendingUpdate=false}
+    const listed=await DATA.publishShare(share,snapshot,listing);
+    const published={...share,published:true,listed};
+    if(state===currentState){activeShare=published;pendingUpdate=false;registryListing=null}
     const library=DATA.readLibrary(localStorage);
     library.entries=library.entries.map(entry=>entry.id===id&&entry.share?.id===share.id?{...entry,share:published,pendingUpdate:JSON.stringify(entry.character)!==publishedSnapshot}:entry);
     DATA.writeLibrary(localStorage,library);
@@ -1306,6 +1326,7 @@ function bindCharacterData(){
   $('#btnRemoveCharacter').on('click',removeSavedCharacter);
   $('#btnNewCharacter').on('click',newCharacter);
   $('#btnPublishCharacter').on('click',publishCharacter);
+  $('#registryListing').on('change',function(){registryListing=this.checked});
   $('#btnShareCharacter').on('click',()=>shareCharacter());
   $('#btnShareEdit').on('click',()=>shareCharacter(true));
   $('#btnDeletePublished').on('click',deletePublishedCharacter);

@@ -815,4 +815,6 @@ select option:hover { background: #4f1720; color: #fff5e7; }
 .character-data-body p { margin: 0; overflow-wrap: anywhere; }
 .character-data-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .character-data-actions button { min-height: 44px; }
+.character-data-body #registryListingField > span { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.character-data-body #registryListing { width: 20px; height: 20px; margin: 0; }
 .character-data-body [hidden] { display: none; }

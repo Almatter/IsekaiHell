@@ -1,0 +1,115 @@
+(function () {
+  'use strict';
+
+  const data = window.IH_CHARACTER_DATA;
+  const form = document.getElementById('registryFilters');
+  const results = document.getElementById('registryResults');
+  const status = document.getElementById('registryStatus');
+  const more = document.getElementById('registryMore');
+  const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+  let controller;
+  let filters;
+  let nextOffset;
+
+  function element(tag, value, className) {
+    const node = document.createElement(tag);
+    if (value) node.textContent = value;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function card(character) {
+    const link = element('a', '', 'registry-card');
+    link.href = `create.html?sheet=1#share=${encodeURIComponent(character.id)}`;
+    const portrait = element('span', Array.from(character.name)[0]?.toUpperCase(), 'registry-portrait');
+    portrait.setAttribute('aria-hidden', 'true');
+    if (character.image) {
+      const image = element('img');
+      image.alt = '';
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.addEventListener('error', () => image.remove(), {once: true});
+      image.src = character.image;
+      portrait.append(image);
+    }
+    const details = element('div');
+    details.append(element('h2', character.name));
+    const identity = [character.race, character.gender, character.height].filter(Boolean).join(' · ');
+    if (identity) details.append(element('p', identity));
+    const grades = [['Grade', character.grade], ['Standing', character.standing], ['Power', character.power]]
+      .filter(([, grade]) => grade).map(parts => parts.join(' ')).join(' · ');
+    if (grades) details.append(element('p', grades));
+    const skillTerm = filters.get('skill')?.toLowerCase();
+    const matchingSkills = skillTerm ? character.skills.filter(skill => skill.toLowerCase().includes(skillTerm)) : [];
+    const skills = [...new Set([...matchingSkills, ...character.skills])];
+    if (skills.length) {
+      const extra = skills.length > 5 ? ` · +${skills.length - 5} more` : '';
+      details.append(element('p', skills.slice(0, 5).join(' · ') + extra, 'registry-skills'));
+    }
+    if (character.updatedAt) {
+      const date = new Date(character.updatedAt * 1000);
+      const time = element('time', 'Updated ' + dateFormat.format(date), 'registry-update');
+      time.dateTime = date.toISOString();
+      details.append(time);
+    }
+    link.append(portrait, details);
+    return link;
+  }
+
+  async function load(offset = 0) {
+    controller?.abort();
+    const request = new AbortController();
+    controller = request;
+    more.disabled = true;
+    if (!offset) {
+      results.replaceChildren();
+      more.hidden = true;
+    }
+    status.textContent = 'Loading characters…';
+    const params = new URLSearchParams(filters);
+    if (offset) params.set('offset', offset);
+    try {
+      const page = await data.fetchRegistry(params, request.signal);
+      if (request.signal.aborted) return;
+      results.append(...page.characters.map(card));
+      nextOffset = page.nextOffset;
+      more.hidden = nextOffset === null;
+      const count = results.childElementCount;
+      const hasFilters = [...filters.keys()].some(key => key !== 'sort');
+      status.textContent = count ? `${count} ${count === 1 ? 'character' : 'characters'} shown` : hasFilters ? 'No registered characters match these filters.' : 'No characters have been registered yet.';
+    } catch (error) {
+      if (!request.signal.aborted) status.textContent = error.message || 'Could not load characters.';
+    } finally {
+      if (!request.signal.aborted) more.disabled = false;
+    }
+  }
+
+  function apply() {
+    const params = new URLSearchParams();
+    for (const [name, value] of new FormData(form)) {
+      const input = value.trim();
+      if (!input) continue;
+      if (name === 'taller' || name === 'shorter') {
+        const cm = data.heightInCm(input);
+        if (cm === null) {
+          const field = form.elements.namedItem(name);
+          field.setCustomValidity('Enter a height such as 6′ 2″ or 188 cm.');
+          field.reportValidity();
+          return;
+        }
+        params.set(name, cm);
+      } else params.set(name, input);
+    }
+    filters = params;
+    load();
+  }
+
+  form.addEventListener('submit', event => { event.preventDefault(); apply(); });
+  form.addEventListener('reset', () => {
+    for (const field of form.elements) field.setCustomValidity?.('');
+    setTimeout(apply, 0);
+  });
+  form.addEventListener('input', event => event.target.setCustomValidity?.(''));
+  more.addEventListener('click', () => { if (nextOffset !== null) load(nextOffset); });
+  apply();
+})();

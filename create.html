@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=character-data">
+  <link rel="stylesheet" href="css/app.css?v=character-registry">
 </head>
 <body>
   <div class="world-grid"></div>
@@ -33,6 +33,7 @@
       <a class="site-link" href="lore.html">Lore</a>
       <a class="site-link" href="races.html">Races</a>
       <a class="site-link" href="games.html">Games</a>
+      <a class="site-link" href="registry.html">Character Registry</a>
     </nav>
   </header>
 
@@ -74,7 +75,8 @@
           <div class="portrait-preview identity-portrait wide" id="identityPortrait" aria-live="polite">
             <div class="portrait-placeholder"><span>NO IMAGE LINKED</span></div>
           </div>
-          <label>Height<input id="height" placeholder="Optional"></label>
+          <label>Gender<input id="characterGender" autocomplete="off" placeholder="Optional"></label>
+          <label>Height<input id="height" placeholder="6′ 2″ or 188 cm"></label>
           <label>Weight<input id="weight" placeholder="Optional"></label>
           <label>Free Language 1<input id="languageOne" autocomplete="off" placeholder="Common"><small>Characters begin with two free languages. These may be changed to appropriate write-ins.</small></label>
           <label>Free Language 2<input id="languageTwo" autocomplete="off" placeholder="Terran"><small>Defaults to the language associated with the primary racial tree, but may be changed.</small></label>
@@ -282,6 +284,7 @@
           <button type="button" class="ui-btn" id="btnPublishCharacter">Publish character</button>
           <button type="button" class="ui-btn ghost" id="btnRemoveCharacter" hidden>Remove from list</button>
         </div>
+        <label id="registryListingField" hidden><span><input type="checkbox" id="registryListing"> List in the public Character Registry</span><small>Applies when you publish or update. Anyone can open a listed sheet.</small></label>
         <div class="character-data-actions" id="publishedCharacterActions" hidden>
           <button type="button" class="ui-btn ghost" id="btnShareCharacter">Copy view link</button>
           <button type="button" class="ui-btn ghost" id="btnShareEdit">Copy private edit link</button>
@@ -320,8 +323,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=local-autosave"></script>
-  <script src="js/app.js?v=local-autosave"></script>
+  <script src="js/character-data.js?v=character-registry"></script>
+  <script src="js/app.js?v=character-registry"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

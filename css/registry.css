@@ -1,0 +1,15 @@
+.registry-shell { position: relative; width: min(100% - 32px, 1260px); margin: 28px auto 56px; }
+.registry-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 14px; padding: 18px; background: #151011; border: 1px solid #5d4c3d; }
+.registry-filters label { display: grid; gap: 5px; min-width: 0; }
+.registry-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.registry-filter-actions button, #registryMore { min-height: 44px; }
+.registry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.registry-card { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; padding: 16px; color: inherit; text-decoration: none; background: linear-gradient(150deg,#241617,#100d10); border: 1px solid #5d4c3d; }
+.registry-card:hover, .registry-card:focus-visible { color: inherit; border-color: #d1ad65; box-shadow: inset 3px 0 #d1ad65; }
+.registry-card h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
+.registry-card p { margin: 5px 0; overflow-wrap: anywhere; }
+.registry-portrait { position: relative; display: grid; place-items: center; align-self: start; width: 76px; aspect-ratio: 1; background: #302126; border: 1px solid #69504a; color: #dec389; }
+.registry-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.registry-skills { font-size: .94rem; }
+.registry-update { display: block; margin-top: 8px; color: #d0bda9; font-size: .9rem; }
+#registryMore { margin-top: 16px; }

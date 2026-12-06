@@ -278,8 +278,7 @@
         <p id="characterDataCurrent"></p>
         <label>Saved characters<select id="savedCharacters" class="no-enhance"></select></label>
         <div class="character-data-actions">
-          <button type="button" class="ui-btn ghost" id="btnNewCharacter">New character</button>
-          <button type="button" class="ui-btn" id="btnSaveLocal">Save character</button>
+          <button type="button" class="ui-btn ghost" id="btnNewCharacter" hidden>New character</button>
           <button type="button" class="ui-btn" id="btnPublishCharacter">Publish character</button>
           <button type="button" class="ui-btn ghost" id="btnRemoveCharacter" hidden>Remove from list</button>
         </div>
@@ -321,8 +320,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=library-transfer"></script>
-  <script src="js/app.js?v=library-transfer"></script>
+  <script src="js/character-data.js?v=local-autosave"></script>
+  <script src="js/app.js?v=local-autosave"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

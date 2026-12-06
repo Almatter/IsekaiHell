@@ -18,6 +18,9 @@ let shareRequest=0;
 let activeShare=null;
 let loadingShare=false;
 let shareBusy=false;
+let autosaveTimer;
+let localSaveFailed=false;
+let pendingUpdate=false;
 
 function defaultState(){return {
   schema:8, appVersion:M.version, earnedPoints:0,
@@ -151,7 +154,7 @@ function init(){
   try{
     const library=DATA.loadLibrary(localStorage,()=>uid('character'),normalizeCharacter);
     const active=library.entries.find(entry=>entry.id===library.active);
-    if(active&&!isCharacterLink(url.hash))loadCharacter(active.character,active.id,false,active.share);
+    if(active&&!isCharacterLink(url.hash))loadCharacter(active.character,active.id,false,active.share,active.pendingUpdate);
     else{renderAll();markCharacterLoaded()}
   }catch(_){
     renderAll();
@@ -161,7 +164,7 @@ function init(){
   if(isCharacterLink(url.hash))openSharedCharacter(false);
   else{
     const raceParam=url.searchParams.get('race');
-    if(raceParam&&raceById(raceParam)){selectRaceTemplate(raceParam,true);clearCharacterUrl()}
+    if(raceParam&&raceById(raceParam)){selectRaceTemplate(raceParam,true);clearCharacterUrl();queueAutosave()}
   }
 }
 function bindGlobal(){
@@ -994,6 +997,8 @@ function normalizeCharacter(value){
 
 function markCharacterLoaded(){loadedCharacterSnapshot=JSON.stringify(characterSnapshot())}
 function canLeaveCharacter(){
+  if(sharedCharacter)return true;
+  autosaveCharacter();
   return loadedCharacterSnapshot===JSON.stringify(characterSnapshot())||confirm('Leave this character without saving your changes?');
 }
 function isCharacterLink(hash){return hash.startsWith('#character=')||hash.startsWith('#share=')}
@@ -1009,7 +1014,7 @@ function characterNotice(message){
   $('#characterDataNotice').text(message).prop('hidden',!message);
 }
 function characterDataStatus(message){$('#characterDataStatus').text(message)}
-function loadCharacter(character,id=null,shared=false,share=null){
+function loadCharacter(character,id=null,shared=false,share=null,hasLocalChanges=false){
   const previous=state;
   state=normalizeCharacter(character);
   try{
@@ -1024,10 +1029,12 @@ function loadCharacter(character,id=null,shared=false,share=null){
   activeCharacterId=id;
   sharedCharacter=shared;
   activeShare=share||null;
+  pendingUpdate=Boolean(hasLocalChanges);
+  localSaveFailed=false;
   markCharacterLoaded();
 }
-function changeCharacter(character,id=null,shared=false,share=null){
-  loadCharacter(character,id,shared,share);
+function changeCharacter(character,id=null,shared=false,share=null,hasLocalChanges=false){
+  loadCharacter(character,id,shared,share,hasLocalChanges);
   const dialog=document.getElementById('characterDataDialog');
   if(dialog.open)dialog.close();
   showStep('identity');
@@ -1052,16 +1059,18 @@ function renderCharacterActions(){
   const published=Boolean(activeShare?.published&&activeShare.key);
   const selector=document.getElementById('savedCharacters');
   selector.disabled=loadingShare||shareBusy||selector.options.length<2;
-  $('#btnNewCharacter,#btnImport').prop('disabled',loadingShare||shareBusy);
+  $('#btnNewCharacter').prop({hidden:loadingShare||!(activeCharacterId||activeShare?.published||sharedCharacter),disabled:shareBusy});
+  $('#btnImport').prop('disabled',loadingShare||shareBusy);
   $('#btnRemoveCharacter').prop({hidden:!activeCharacterId,disabled:loadingShare||shareBusy});
-  $('#btnSaveLocal').prop({hidden:locked||published,disabled:locked||published||shareBusy});
   $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish character');
   $('#publishedCharacterActions').prop('hidden',locked||!published);
   $('#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
-  $('#characterDataCurrent').text((state.identity.name||'Unnamed character')+(loadingShare?' · Opening link':sharedCharacter?' · View only':activeShare?.published?' · Shared character':activeCharacterId?'':' · Unsaved draft'));
+  const status=loadingShare?'Opening link':sharedCharacter?'View only':localSaveFailed?'Browser save unavailable':pendingUpdate?'Saved here · Unpublished changes':published?'Published':activeCharacterId?'Saved in this browser':'Draft · Autosaves in this browser';
+  $('#characterDataCurrent').text((state.identity.name||'Unnamed character')+' · '+status);
 }
 function openCharacterLibrary(){
   characterDataStatus('');
+  autosaveCharacter();
   $('#shareCharacterField').prop('hidden',true);
   $('#shareCharacterUrl').val('');
   renderCharacterLibrarySafely();
@@ -1072,40 +1081,51 @@ function renderCharacterLibrarySafely(){
   catch(_){characterDataStatus('Browser storage is unavailable. You can still open links and export JSON.')}
   finally{renderCharacterActions()}
 }
-function persistCharacter(forPublish=false){
+function persistCharacter(snapshot,forPublish=false){
   const library=DATA.readLibrary(localStorage);
   const current=library.entries.find(entry=>entry.id===activeCharacterId);
+  if(activeCharacterId&&!current&&!forPublish)throw new Error('This character was removed in another tab.');
   const id=current?.id||uid('character');
   const share=current?.share||activeShare||(forPublish?DATA.newShare():null);
-  const entry={id,character:characterSnapshot(),...(share?{share}:{})};
+  const pending=Boolean(share?.published&&(pendingUpdate||loadedCharacterSnapshot!==JSON.stringify(snapshot)));
+  const entry={id,character:snapshot,...(share?{share}:{}),...(pending?{pendingUpdate:true}:{})};
   library.entries=current?library.entries.map(row=>row.id===id?entry:row):[...library.entries,entry];
   library.active=id;
   DATA.writeLibrary(localStorage,library);
   activeCharacterId=id;
   activeShare=share;
-  markCharacterLoaded();
-  clearCharacterUrl();
-  characterNotice('');
-  renderCharacterLibrarySafely();
+  pendingUpdate=pending;
+  loadedCharacterSnapshot=JSON.stringify(snapshot);
   return id;
 }
-function saveCharacter(){
-  if(sharedCharacter||loadingShare||shareBusy||activeShare?.published)return;
+function queueAutosave(){
+  clearTimeout(autosaveTimer);
+  autosaveTimer=setTimeout(autosaveCharacter,500);
+}
+function autosaveCharacter(){
+  clearTimeout(autosaveTimer);
+  if(sharedCharacter||loadingShare||shareBusy||transformationEditor)return;
+  const snapshot=characterSnapshot();
+  if(loadedCharacterSnapshot===JSON.stringify(snapshot))return;
   try{
-    persistCharacter();
-    characterDataStatus('Character saved in this browser.');
-    playUiSound('confirm');
+    persistCharacter(snapshot);
+    if(localSaveFailed)characterNotice('');
+    localSaveFailed=false;
+    if(document.getElementById('characterDataDialog').open)renderCharacterLibrarySafely();
   }catch(_){
-    characterDataStatus('Could not save this character. Browser storage may be full or unavailable.');
+    localSaveFailed=true;
+    characterNotice('Autosave could not save this character in this browser.');
+    if(document.getElementById('characterDataDialog').open)renderCharacterActions();
   }
 }
 function openSavedCharacter(){
+  const selectedId=$('#savedCharacters').val();
   if(loadingShare||shareBusy||!canLeaveCharacter()){renderCharacterLibrarySafely();return}
   try{
     const library=DATA.readLibrary(localStorage);
-    const selected=library.entries.find(entry=>entry.id===$('#savedCharacters').val());
+    const selected=library.entries.find(entry=>entry.id===selectedId);
     if(!selected){characterDataStatus('Select a saved character first.');return}
-    changeCharacter(selected.character,selected.id,false,selected.share);
+    changeCharacter(selected.character,selected.id,false,selected.share,selected.pendingUpdate);
     clearCharacterUrl();
     try{DATA.writeLibrary(localStorage,{...library,active:selected.id})}
     catch(_){characterNotice('Character opened, but the browser could not remember this selection.')}
@@ -1117,7 +1137,7 @@ function finishRemoval(library,matches){
   const next=entries[Math.min(Math.max(firstRemoved,0),entries.length-1)];
   const character=next?.character||defaultState();
   DATA.writeLibrary(localStorage,{...library,active:next?.id||null,entries});
-  loadCharacter(character,next?.id,false,next?.share);
+  loadCharacter(character,next?.id,false,next?.share,next?.pendingUpdate);
   clearCharacterUrl();
   characterNotice('');
   showStep('identity');
@@ -1158,6 +1178,10 @@ async function deletePublishedCharacter(){
 }
 function newCharacter(){
   if(loadingShare||shareBusy||!canLeaveCharacter())return;
+  try{
+    const library=DATA.readLibrary(localStorage);
+    if(library.active)DATA.writeLibrary(localStorage,{...library,active:null});
+  }catch(_){ /* A fresh draft can still open when browser storage is unavailable. */ }
   changeCharacter(defaultState());
   clearCharacterUrl();
 }
@@ -1169,20 +1193,20 @@ async function openSharedCharacter(confirmLeave){
     renderCharacterActions();
     return;
   }
+  if(confirmLeave&&!canLeaveCharacter()){clearCharacterUrl();renderCharacterActions();return}
   loadingShare=true;
   renderCharacterActions();
   try{
     const share=hash.startsWith('#share=')?DATA.parseHostedLink(hash):null;
     const character=share?await DATA.fetchShare(share):await DATA.decode(hash.slice('#character='.length));
     if(request!==shareRequest||location.hash!==hash)return;
-    if(confirmLeave&&!canLeaveCharacter()){clearCharacterUrl();renderCharacterActions();return}
     const edit=share?.key?share:null;
-    let localId=null;
+    let localEntry;
     if(edit){
-      try{localId=DATA.readLibrary(localStorage).entries.find(entry=>entry.share?.id===edit.id&&entry.share.key===edit.key)?.id||null}
+      try{localEntry=DATA.readLibrary(localStorage).entries.find(entry=>entry.share?.id===edit.id&&entry.share.key===edit.key)}
       catch(_){ /* An editor can still open the shared sheet when local storage is unavailable. */ }
     }
-    changeCharacter(character,localId,!edit,edit);
+    changeCharacter(localEntry?.pendingUpdate?localEntry.character:character,localEntry?.id,!edit,edit,localEntry?.pendingUpdate);
   }catch(error){
     if(request===shareRequest&&location.hash===hash){
       if(!confirmLeave)sharedCharacter=true;
@@ -1221,20 +1245,27 @@ async function publishCharacter(){
   shareBusy=true;
   renderCharacterActions();
   try{
-    const id=persistCharacter(true);
+    const snapshot=characterSnapshot();
+    const id=persistCharacter(snapshot,true);
+    localSaveFailed=false;
+    clearCharacterUrl();
+    characterNotice('');
+    renderCharacterLibrarySafely();
     const share=activeShare;
-    await DATA.publishShare(share,characterSnapshot());
+    const publishedSnapshot=loadedCharacterSnapshot;
+    await DATA.publishShare(share,snapshot);
     const published={...share,published:true};
-    if(state===currentState)activeShare=published;
+    if(state===currentState){activeShare=published;pendingUpdate=false}
     const library=DATA.readLibrary(localStorage);
-    library.entries=library.entries.map(entry=>entry.id===id&&entry.share?.id===share.id?{...entry,share:published}:entry);
+    library.entries=library.entries.map(entry=>entry.id===id&&entry.share?.id===share.id?{...entry,share:published,pendingUpdate:JSON.stringify(entry.character)!==publishedSnapshot}:entry);
     DATA.writeLibrary(localStorage,library);
     if(state===currentState){characterDataStatus(updating?'Character saved and updated.':'Character saved and published.');playUiSound('confirm')}
   }catch(error){if(state===currentState)characterDataStatus(error.message||'Could not publish this character.')}
-  finally{shareBusy=false;renderCharacterActions()}
+  finally{shareBusy=false;renderCharacterActions();queueAutosave()}
 }
 function exportCharacterLibrary(){
   try{
+    autosaveCharacter();
     const {entries}=DATA.readLibrary(localStorage);
     if(!entries.length)return;
     if(entries.some(entry=>entry.share?.key)&&!confirm('This library file includes private edit access for shared sheets. Keep it private. Export library?'))return;
@@ -1274,7 +1305,6 @@ function bindCharacterData(){
   $('#savedCharacters').on('change',openSavedCharacter);
   $('#btnRemoveCharacter').on('click',removeSavedCharacter);
   $('#btnNewCharacter').on('click',newCharacter);
-  $('#btnSaveLocal').on('click',saveCharacter);
   $('#btnPublishCharacter').on('click',publishCharacter);
   $('#btnShareCharacter').on('click',()=>shareCharacter());
   $('#btnShareEdit').on('click',()=>shareCharacter(true));
@@ -1282,6 +1312,10 @@ function bindCharacterData(){
   $('#btnExport').on('click',exportCharacterLibrary);
   $('#btnImport').on('click',()=>$('#fileImport').trigger('click'));
   $('#fileImport').on('change',importCharacterLibrary);
+  for(const event of ['input','change','click'])document.addEventListener(event,queueAutosave,true);
+  $(document).on('change',queueAutosave);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)autosaveCharacter()});
+  window.addEventListener('pagehide',autosaveCharacter);
   window.addEventListener('hashchange',()=>openSharedCharacter(true));
 }
 

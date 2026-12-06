@@ -55,7 +55,7 @@ function readTransfer(text,normalize,newId){
     if(!entry.share)return {id:entry.id,character};
     if(typeof entry.share.id!=='string'||typeof entry.share.key!=='string'||typeof entry.share.published!=='boolean')throw new Error('Invalid share details.');
     const share=parseHostedLink(`#share=${entry.share.id}.${entry.share.key}`);
-    return {id:entry.id,character,share:{...share,published:entry.share.published}};
+    return {id:entry.id,character,share:{...share,published:entry.share.published},...(entry.pendingUpdate===true?{pendingUpdate:true}:{})};
   });
 }
 

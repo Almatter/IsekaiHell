@@ -184,9 +184,6 @@ async function deleteShare(share){
   await requestShare(share,'DELETE');
 }
 
-async function unlistShare(share){
-  await requestShare(share,'PATCH');
-}
 
 function heightInCm(value){
   const input=value.trim().toLowerCase().replace(/[′’]/g,"'").replace(/[″”]/g,'"');
@@ -206,5 +203,5 @@ async function fetchRegistry(params,signal){
   return response.json();
 }
 
-root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,unlistShare,heightInCm,fetchRegistry};
+root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,fetchRegistry};
 })(typeof window==='undefined'?globalThis:window);

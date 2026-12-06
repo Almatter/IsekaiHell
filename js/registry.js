@@ -51,7 +51,7 @@
       const time = element('time', 'Updated ' + dateFormat.format(date), 'registry-update');
       time.dateTime = date.toISOString();
       details.append(time);
-    }
+    } else details.append(element('small', 'Update date unavailable', 'registry-update'));
     link.append(portrait, details);
     return link;
   }

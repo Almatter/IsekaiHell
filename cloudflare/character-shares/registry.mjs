@@ -1,3 +1,7 @@
+import '../../data/meta.js';
+import '../../js/builder-rules.js';
+import '../../js/character-data.js';
+
 export const MAX_PROFILE_BYTES = 64 * 1024;
 
 const text = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -30,9 +34,40 @@ export function registryProfile(raw) {
   };
 }
 
+export async function profileFromSnapshot(bytes) {
+  const {unpack, heightInCm} = globalThis.IH_CHARACTER_DATA;
+  const {statStep, standingThresholds, origins, sizes} = globalThis.IH_META;
+  const {grades, educatedGrants} = globalThis.IH_RULES;
+  const sheet = await unpack(new Uint8Array(bytes));
+  if (!sheet?.identity || !sheet.stats) throw new Error('Invalid character sheet.');
+  const {identity, origin = {}, stats} = sheet;
+  const rows = value => Array.isArray(value) ? value.filter(row => row && typeof row === 'object') : [];
+  const skills = rows(sheet.skills);
+  const acquired = [...skills, ...educatedGrants({skills: skills.map(skill => ({...skill, educatedChoices: rows(skill.educatedChoices)}))})];
+  const skillNames = [...acquired, ...rows(sheet.customRows).filter(row => row.section === 'Skill')].map(row => {
+    const name = text(row.name, 120);
+    const detail = text(row.detail, 120);
+    return detail ? `${name} [${detail}]` : name;
+  });
+  const originSkill = origin.perk === 'Chosen Path' && origin.chosenPathSkill
+    ? text(origin.chosenPathSkill, 120) : origins[origin.type || 'isekai']?.freeSkill;
+  if (originSkill) skillNames.push(originSkill);
+  const points = value => Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
+  const size = sizes.find(item => item.id === origin.size);
+  const earned = points(sheet.earnedPoints) + (size?.earned ? size.pointDelta : 0) + (Number(sheet.schema || 5) < 7 ? points(origin.scoopPoints) : 0);
+  const statTotal = Object.values(stats).reduce((sum, value) => sum + (Object.hasOwn(statStep, value) ? statStep[value] : 0), 0);
+  const power = Math.max(0, ...[...acquired, ...rows(sheet.techniques), ...rows(sheet.affinities)].map(row => grades.indexOf(row.grade)));
+  return registryProfile({
+    name: text(identity.name, 120) || 'Unnamed character', race: identity.raceTitle, gender: identity.gender,
+    height: identity.height, heightCm: heightInCm(text(identity.height, 60)), image: identity.imageUrl,
+    grade: grades[Math.min(6, Math.floor(Math.max(0, statTotal) / 5))],
+    standing: standingThresholds.find(rank => earned >= rank.min).grade, power: grades[power], skills: skillNames
+  });
+}
+
 const sorts = {
   recent: 'updated_at DESC, id',
-  oldest: 'updated_at ASC, id',
+  oldest: 'updated_at IS NULL, updated_at ASC, id',
   name: 'name COLLATE NOCASE ASC, id',
   tallest: 'height_cm IS NULL, height_cm DESC, id',
   shortest: 'height_cm IS NULL, height_cm ASC, id'

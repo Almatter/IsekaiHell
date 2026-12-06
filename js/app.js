@@ -1065,13 +1065,10 @@ function renderCharacterActions(){
   $('#btnNewCharacter').prop({hidden:loadingShare||!(activeCharacterId||activeShare?.published||sharedCharacter),disabled:shareBusy});
   $('#btnImport').prop('disabled',loadingShare||shareBusy);
   $('#btnRemoveCharacter').prop({hidden:!activeCharacterId,disabled:loadingShare||shareBusy});
-  $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish link only');
-  $('#btnListCharacter').prop({hidden:locked||Boolean(activeShare?.listed),disabled:locked||shareBusy}).text(published?'List in registry':'Publish to registry');
+  $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish to registry');
   $('#publishedCharacterActions').prop('hidden',locked||!published);
-  $('#btnUnlistCharacter').prop({hidden:!activeShare?.listed,disabled:locked||shareBusy});
   $('#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
-  const publication=activeShare?.listed?'Listed in registry':'Link only';
-  const status=loadingShare?'Opening link':sharedCharacter?'View only':localSaveFailed?'Browser save unavailable':published?publication+(pendingUpdate?' · Unpublished changes':''):activeCharacterId?'Saved in this browser':'Draft · Autosaves in this browser';
+  const status=loadingShare?'Opening link':sharedCharacter?'View only':localSaveFailed?'Browser save unavailable':published?'Listed in registry'+(pendingUpdate?' · Unpublished changes':''):activeCharacterId?'Saved in this browser':'Draft · Autosaves in this browser';
   $('#characterDataCurrent').text((state.identity.name||'Unnamed character')+' · '+status);
 }
 function openCharacterLibrary(){
@@ -1258,33 +1255,16 @@ function rememberShare(id,share,clearPendingFor){
   const library=DATA.readLibrary(localStorage);
   library.entries=library.entries.map(entry=>{
     if(entry.id!==id||entry.share?.id!==share.id)return entry;
-    const pendingUpdate=clearPendingFor===undefined?entry.pendingUpdate:JSON.stringify(entry.character)!==clearPendingFor;
+    const pendingUpdate=JSON.stringify(entry.character)!==clearPendingFor;
     return {...entry,share,pendingUpdate};
   });
   DATA.writeLibrary(localStorage,library);
 }
-async function unlistCharacter(){
-  if(sharedCharacter||loadingShare||shareBusy||!activeShare?.key||!activeShare.listed)return;
-  const share=activeShare;
-  const id=activeCharacterId;
-  shareBusy=true;
-  renderCharacterActions();
-  try{
-    await DATA.unlistShare(share);
-    rememberShare(id,{...share,listed:false});
-    characterDataStatus('Removed from the registry. Existing view and edit links still work.');
-    playUiSound('confirm');
-  }catch(error){characterDataStatus(error.message||'Could not remove this listing.')}
-  finally{shareBusy=false;renderCharacterActions();queueAutosave()}
-}
-async function publishCharacter(listPublicly=false){
+async function publishCharacter(){
   if(sharedCharacter||loadingShare||shareBusy)return;
-  if((listPublicly||activeShare?.listed)&&!state.identity.name.trim()){characterDataStatus('A character name is required for the registry.');return}
+  if(!state.identity.name.trim()){characterDataStatus('A character name is required for the registry.');return}
   const profile=characterRegistryProfile();
-  const listing=listPublicly?profile:activeShare?.published?{mode:'keep',profile:profile.name.trim()?profile:null}:null;
-  if(listPublicly){
-    if(!confirm('Publish the current sheet to the registry? Anyone can open the full sheet, including notes and backstory.'))return;
-  }else if(!activeShare?.published&&!confirm('Publish this complete sheet, including notes and backstory, to anyone with the view link?'))return;
+  if(!activeShare?.published&&!confirm('Publish the current sheet to the public registry? Anyone can open the full sheet, including notes and backstory.'))return;
   const currentState=state;
   const updating=activeShare?.published;
   shareBusy=true;
@@ -1298,12 +1278,12 @@ async function publishCharacter(listPublicly=false){
     renderCharacterLibrarySafely();
     const share=activeShare;
     const publishedSnapshot=loadedCharacterSnapshot;
-    const listed=await DATA.publishShare(share,snapshot,listing);
+    const listed=await DATA.publishShare(share,snapshot,profile);
     const published={...share,published:true,listed};
     if(state===currentState)pendingUpdate=false;
     rememberShare(id,published,publishedSnapshot);
-    if(listPublicly&&!listed)throw new Error('The sheet was saved, but its registry listing could not be confirmed.');
-    if(state===currentState){characterDataStatus(listed?'Character saved and listed in the registry.':updating?'Shared sheet updated.':'Published by link.');playUiSound('confirm')}
+    if(!listed)throw new Error('The sheet was saved, but its registry listing could not be confirmed.');
+    if(state===currentState){characterDataStatus(updating?'Registry sheet updated.':'Character published to the registry.');playUiSound('confirm')}
   }catch(error){if(state===currentState)characterDataStatus(error.message||'Could not publish this character.')}
   finally{shareBusy=false;renderCharacterActions();queueAutosave()}
 }
@@ -1349,9 +1329,7 @@ function bindCharacterData(){
   $('#savedCharacters').on('change',openSavedCharacter);
   $('#btnRemoveCharacter').on('click',removeSavedCharacter);
   $('#btnNewCharacter').on('click',newCharacter);
-  $('#btnPublishCharacter').on('click',()=>publishCharacter());
-  $('#btnListCharacter').on('click',()=>publishCharacter(true));
-  $('#btnUnlistCharacter').on('click',unlistCharacter);
+  $('#btnPublishCharacter').on('click',publishCharacter);
   $('#btnShareCharacter').on('click',()=>shareCharacter());
   $('#btnShareEdit').on('click',()=>shareCharacter(true));
   $('#btnDeletePublished').on('click',deletePublishedCharacter);

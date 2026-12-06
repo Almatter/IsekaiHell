@@ -1055,7 +1055,8 @@ function tick(dt){
   player.sprint=directed&&sprintHeld&&!player.guard&&!player.exhausted&&player.stamina>=8;
   if(player.sprint)player.crouch=false;
   if(directed){player.dx=x/Math.min(n,1);player.dy=y/Math.min(n,1);}
-  const speed=directed?(player.guard?74:player.crouch?95:player.sprint?286:196)*player.field.pace:0;
+  const walkSpeed=arbalistRig&&defaultArbalist(player)?arbalistModule.arbalistWalkSpeed(direction(player),arbalistMotion):196;
+  const speed=directed?(player.guard?74:player.crouch?95:player.sprint?286:walkSpeed)*player.field.pace:0;
   const response=1-Math.exp(-18*dt);
   player.vx+=(x*speed-player.vx)*response;
   player.vy+=(y*speed-player.vy)*response;
@@ -1176,7 +1177,7 @@ const arbalistVisuals=new WeakMap();
 const arbalistBoltOffsets=new WeakMap();
 const snow=createIceDrift();
 if(new URLSearchParams(location.search).get('rig')==='1'){
-  void import('./arbalist-rig.mjs?v=4').then(async module=>{
+  void import('./arbalist-rig.mjs?v=5').then(async module=>{
     arbalistRig=await module.loadArbalist();
     arbalistModule=module;arbalistMotion=module.savedMotion();
     window.addEventListener('storage',event=>{

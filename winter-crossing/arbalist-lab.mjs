@@ -1,4 +1,4 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=4';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=5';
 import {createIceDrift} from './ice-drift.mjs?v=1';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
@@ -87,10 +87,10 @@ function update(dt){
   let dx=Number(held('right'))-Number(held('left')),dy=Number(held('down'))-Number(held('up'));
   const mag=Math.hypot(dx,dy);
   if(mag>1){dx/=mag;dy/=mag;}
-  const response=1-Math.exp(-21*dt);
-  player.vx+=(dx*188-player.vx)*response;player.vy+=(dy*164-player.vy)*response;
+  if(mag&&!player.aiming)player.heading=Math.abs(dx)>Math.abs(dy)?dx>0?1:3:dy>0?0:2;
+  const response=1-Math.exp(-21*dt),pace=arbalistWalkSpeed(player.heading,config);
+  player.vx+=(dx*pace-player.vx)*response;player.vy+=(dy*pace-player.vy)*response;
   if(player.aiming){player.vx=0;player.vy=0;}
-  else if(mag)player.heading=Math.abs(dx)>Math.abs(dy)?dx>0?1:3:dy>0?0:2;
   const oldX=player.x,oldY=player.y;
   player.x=clamp(player.x+player.vx*dt,310,1404);
   player.y=clamp(player.y+player.vy*dt,386,746);

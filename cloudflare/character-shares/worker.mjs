@@ -89,7 +89,7 @@ export default {
     const route = /^\/characters\/([A-Za-z0-9_-]{22})$/.exec(url.pathname);
     if (!route) return respond('Character not found.', 404);
     if (request.method === 'OPTIONS') return respond(null, 204, {
-      'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Max-Age': '86400'
     });
@@ -113,11 +113,18 @@ export default {
           ...(authorized ? {'Access-Control-Expose-Headers': 'X-IH-Registry', 'X-IH-Registry': row.listed ? 'listed' : 'unlisted'} : {})
         });
       }
-      if (request.method !== 'PUT' && request.method !== 'DELETE') return respond('Method not allowed.', 405);
+      if (!['PUT', 'PATCH', 'DELETE'].includes(request.method)) return respond('Method not allowed.', 405);
       const hash = await editKeyHash(request);
       if (!hash) return respond('An edit key is required.', 403);
       const {success} = await env.PUBLISH_LIMIT.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'});
       if (!success) return respond('Too many requests. Try again in a minute.', 429);
+      if (request.method === 'PATCH') {
+        const row = await env.SHARES.prepare(`
+          UPDATE character_shares SET registry_profile = NULL
+          WHERE id = ? AND edit_key_hash = ? RETURNING id
+        `).bind(id, hash).first();
+        return row ? respond(null, 204) : respond('Invalid edit link.', 403);
+      }
       if (request.method === 'DELETE') {
         const [, , deleted] = await env.SHARES.batch([
           env.SHARES.prepare(`

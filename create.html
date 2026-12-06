@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=character-registry">
+  <link rel="stylesheet" href="css/app.css?v=registry-actions">
 </head>
 <body>
   <div class="world-grid"></div>
@@ -281,13 +281,14 @@
         <label>Saved characters<select id="savedCharacters" class="no-enhance"></select></label>
         <div class="character-data-actions">
           <button type="button" class="ui-btn ghost" id="btnNewCharacter" hidden>New character</button>
-          <button type="button" class="ui-btn" id="btnPublishCharacter">Publish character</button>
+          <button type="button" class="ui-btn" id="btnListCharacter" hidden>Publish to registry</button>
+          <button type="button" class="ui-btn ghost" id="btnPublishCharacter">Publish link only</button>
           <button type="button" class="ui-btn ghost" id="btnRemoveCharacter" hidden>Remove from list</button>
         </div>
-        <label id="registryListingField" hidden><span><input type="checkbox" id="registryListing"> List in the public Character Registry</span><small>Applies when you publish or update. Anyone can open a listed sheet.</small></label>
         <div class="character-data-actions" id="publishedCharacterActions" hidden>
           <button type="button" class="ui-btn ghost" id="btnShareCharacter">Copy view link</button>
           <button type="button" class="ui-btn ghost" id="btnShareEdit">Copy private edit link</button>
+          <button type="button" class="ui-btn ghost" id="btnUnlistCharacter" hidden>Unlist from registry</button>
           <button type="button" class="ui-btn danger" id="btnDeletePublished">Delete published sheet</button>
         </div>
         <details>
@@ -323,8 +324,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=character-registry"></script>
-  <script src="js/app.js?v=character-registry"></script>
+  <script src="js/character-data.js?v=registry-actions"></script>
+  <script src="js/app.js?v=registry-actions"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

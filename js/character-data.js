@@ -4,6 +4,8 @@
 const LIBRARY_KEY='ih-character-library-v1';
 const LEGACY_KEY='ih-character-builder-save';
 const MAX_BYTES=2*1024*1024;
+const LIBRARY_FORMAT='isekai-hell-character-library';
+const MAX_LIBRARY_FILE_BYTES=16*1024*1024;
 const MAX_LINK_LENGTH=64000;
 const MAX_PACKED_BYTES=512*1024;
 const SHARE_API='https://isekai-hell-character-shares.handy-staircase.workers.dev';
@@ -37,6 +39,37 @@ function loadLibrary(storage,newId,normalize){
   const migrated={active:id,entries:[{id,character}]};
   writeLibrary(storage,migrated);
   return migrated;
+}
+
+function exportLibrary(entries){
+  return JSON.stringify({format:LIBRARY_FORMAT,version:1,entries},null,2);
+}
+
+function readTransfer(text,normalize,newId){
+  const data=parse(text);
+  if(data?.format!==LIBRARY_FORMAT)return [{id:newId(),character:normalize(data)}];
+  if(data.version!==1||!Array.isArray(data.entries))throw new Error('Invalid library file.');
+  return data.entries.map(entry=>{
+    if(typeof entry?.id!=='string'||!entry.id)throw new Error('Invalid library entry.');
+    const character=normalize(entry.character);
+    if(!entry.share)return {id:entry.id,character};
+    if(typeof entry.share.id!=='string'||typeof entry.share.key!=='string'||typeof entry.share.published!=='boolean')throw new Error('Invalid share details.');
+    const share=parseHostedLink(`#share=${entry.share.id}.${entry.share.key}`);
+    return {id:entry.id,character,share:{...share,published:entry.share.published}};
+  });
+}
+
+function mergeLibraries(library,imported){
+  const entries=[...library.entries];
+  const ids=new Set(entries.map(entry=>entry.id));
+  const shares=new Set(entries.map(entry=>entry.share?.id).filter(Boolean));
+  for(const entry of imported){
+    if(ids.has(entry.id)||shares.has(entry.share?.id))continue;
+    entries.push(entry);
+    ids.add(entry.id);
+    if(entry.share)shares.add(entry.share.id);
+  }
+  return {...library,entries};
 }
 
 async function readBytes(stream,limit){
@@ -113,25 +146,30 @@ function parseHostedLink(hash){
   return {id:match[1],key:match[2]||null,published:true};
 }
 
-async function requestShare(share,body){
+async function requestShare(share,method,body){
   const headers=share.key?{Authorization:`Bearer ${share.key}`} : {};
   if(body)headers['Content-Type']='application/octet-stream';
-  const response=await fetch(`${SHARE_API}/characters/${share.id}`,{method:body?'PUT':'GET',headers,body,credentials:'omit',redirect:'error'});
+  const response=await fetch(`${SHARE_API}/characters/${share.id}`,{method,headers,body,credentials:'omit',redirect:'error'});
   if(response.ok)return response;
   if(response.status===403)throw new Error('This edit key is invalid. Open the view link or ask for the private edit link.');
   if(response.status===404)throw new Error('This shared character could not be found.');
-  if(response.status===429)throw new Error('Too many publish attempts. Try again in a minute.');
+  if(response.status===410)throw new Error('This published sheet was deleted. Its old links have expired.');
+  if(response.status===429)throw new Error('Too many requests. Try again in a minute.');
   throw new Error('Character sharing is temporarily unavailable. Try again later.');
 }
 
 async function fetchShare(share){
-  const response=await requestShare(share);
+  const response=await requestShare(share,'GET');
   return unpack(new Uint8Array(await response.arrayBuffer()));
 }
 
 async function publishShare(share,character){
-  await requestShare(share,await pack(character));
+  await requestShare(share,'PUT',await pack(character));
 }
 
-root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,LIBRARY_KEY,MAX_BYTES,pack,unpack,newShare,parseHostedLink,fetchShare,publishShare};
+async function deleteShare(share){
+  await requestShare(share,'DELETE');
+}
+
+root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShare,publishShare,deleteShare};
 })(typeof window==='undefined'?globalThis:window);

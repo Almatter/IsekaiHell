@@ -1,0 +1,3 @@
+CREATE TABLE deleted_share_ids (
+  id TEXT PRIMARY KEY
+) WITHOUT ROWID;

@@ -61,7 +61,7 @@ export default {
     if (!route) return respond('Character not found.', 404);
     if (origin && origin !== SITE_ORIGIN) return respond('Origin not allowed.', 403);
     if (request.method === 'OPTIONS') return respond(null, 204, {
-      'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Max-Age': '86400'
     });
@@ -82,19 +82,33 @@ export default {
         }));
         return respond(new Uint8Array(row.snapshot), 200, {'Content-Type': 'application/octet-stream'});
       }
-      if (request.method !== 'PUT') return respond('Method not allowed.', 405);
+      if (request.method !== 'PUT' && request.method !== 'DELETE') return respond('Method not allowed.', 405);
       const hash = await editKeyHash(request);
       if (!hash) return respond('An edit key is required.', 403);
       const {success} = await env.PUBLISH_LIMIT.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'});
-      if (!success) return respond('Too many publish requests. Try again in a minute.', 429);
+      if (!success) return respond('Too many requests. Try again in a minute.', 429);
+      if (request.method === 'DELETE') {
+        const [, , deleted] = await env.SHARES.batch([
+          env.SHARES.prepare(`
+            INSERT OR IGNORE INTO deleted_share_ids (id)
+            SELECT id FROM character_shares WHERE id = ? AND edit_key_hash = ?
+          `).bind(id, hash),
+          env.SHARES.prepare('DELETE FROM character_shares WHERE id = ? AND edit_key_hash = ?').bind(id, hash),
+          env.SHARES.prepare('SELECT id FROM deleted_share_ids WHERE id = ?').bind(id)
+        ]);
+        return deleted.results.length ? respond(null, 204) : respond('Invalid edit link.', 403);
+      }
       const snapshot = await readSnapshot(request);
       if (!snapshot) return respond('Unsupported character data or sheet is too large.', 400);
       const result = await env.SHARES.prepare(`
-        INSERT INTO character_shares (id, edit_key_hash, snapshot) VALUES (?, ?, ?)
+        INSERT INTO character_shares (id, edit_key_hash, snapshot)
+        SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM deleted_share_ids WHERE id = ?)
         ON CONFLICT(id) DO UPDATE SET snapshot = excluded.snapshot
         WHERE character_shares.edit_key_hash = excluded.edit_key_hash
-      `).bind(id, hash, snapshot).run();
-      return result.meta.changes === 1 ? respond(null, 204) : respond('Invalid edit link.', 403);
+      `).bind(id, hash, snapshot, id).run();
+      if (result.meta.changes === 1) return respond(null, 204);
+      const deleted = await env.SHARES.prepare('SELECT id FROM deleted_share_ids WHERE id = ?').bind(id).first();
+      return deleted ? respond('This published sheet was deleted.', 410) : respond('Invalid edit link.', 403);
     } catch {
       return respond('Character sharing is temporarily unavailable. Try again later.', 503);
     }

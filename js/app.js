@@ -17,7 +17,7 @@ let sharedCharacter=false;
 let shareRequest=0;
 let activeShare=null;
 let loadingShare=false;
-let publishingShare=false;
+let shareBusy=false;
 
 function defaultState(){return {
   schema:8, appVersion:M.version, earnedPoints:0,
@@ -1031,28 +1031,33 @@ function changeCharacter(character,id=null,shared=false,share=null){
   const dialog=document.getElementById('characterDataDialog');
   if(dialog.open)dialog.close();
   showStep('identity');
-  characterNotice(shared?'View-only character. Export and import JSON to make an independent editable copy.':share?'Shared character opened with edit access. Publish to update the shared sheet.':'');
+  characterNotice(shared?'View-only character.':share?'Shared character opened with edit access.':'');
 }
 
 function renderCharacterLibrary(){
   const selector=document.getElementById('savedCharacters');
   selector.replaceChildren();
   const entries=DATA.readLibrary(localStorage).entries;
+  selector.add(new Option(entries.length?'Choose a saved character':'No saved characters',''));
   for(const entry of entries){
     const label=entry.character?.identity?.name||'Unnamed character';
     selector.add(new Option(label,entry.id));
   }
-  if(!entries.length)selector.add(new Option('No saved characters',''));
-  if(activeCharacterId&&entries.some(entry=>entry.id===activeCharacterId))selector.value=activeCharacterId;
-  selector.disabled=!entries.length;
-  $('#btnOpenCharacter').prop('disabled',!entries.length);
+  selector.options[0].disabled=true;
+  selector.value=entries.some(entry=>entry.id===activeCharacterId)?activeCharacterId:'';
+  $('#btnExport').prop('disabled',!entries.length);
 }
 function renderCharacterActions(){
   const locked=sharedCharacter||loadingShare;
-  $('#btnRemoveCharacter').prop('disabled',loadingShare||publishingShare||!$('#savedCharacters').val());
-  $('#btnSaveLocal').prop('disabled',locked||publishingShare);
-  $('#btnPublishCharacter').prop('disabled',locked||publishingShare).text(activeShare?.published?'Publish update':'Publish character');
-  $('#btnShareCharacter,#btnShareEdit').prop('disabled',locked||!activeShare?.published);
+  const published=Boolean(activeShare?.published&&activeShare.key);
+  const selector=document.getElementById('savedCharacters');
+  selector.disabled=loadingShare||shareBusy||selector.options.length<2;
+  $('#btnNewCharacter,#btnImport').prop('disabled',loadingShare||shareBusy);
+  $('#btnRemoveCharacter').prop({hidden:!activeCharacterId,disabled:loadingShare||shareBusy});
+  $('#btnSaveLocal').prop({hidden:locked||published,disabled:locked||published||shareBusy});
+  $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish character');
+  $('#publishedCharacterActions').prop('hidden',locked||!published);
+  $('#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
   $('#characterDataCurrent').text((state.identity.name||'Unnamed character')+(loadingShare?' · Opening link':sharedCharacter?' · View only':activeShare?.published?' · Shared character':activeCharacterId?'':' · Unsaved draft'));
 }
 function openCharacterLibrary(){
@@ -1085,17 +1090,17 @@ function persistCharacter(forPublish=false){
   return id;
 }
 function saveCharacter(){
-  if(sharedCharacter||loadingShare||publishingShare)return;
+  if(sharedCharacter||loadingShare||shareBusy||activeShare?.published)return;
   try{
     persistCharacter();
     characterDataStatus('Character saved in this browser.');
     playUiSound('confirm');
   }catch(_){
-    characterDataStatus('Could not save this character. Browser storage may be full or unavailable. Export JSON to keep a backup.');
+    characterDataStatus('Could not save this character. Browser storage may be full or unavailable.');
   }
 }
 function openSavedCharacter(){
-  if(!canLeaveCharacter())return;
+  if(loadingShare||shareBusy||!canLeaveCharacter()){renderCharacterLibrarySafely();return}
   try{
     const library=DATA.readLibrary(localStorage);
     const selected=library.entries.find(entry=>entry.id===$('#savedCharacters').val());
@@ -1104,37 +1109,55 @@ function openSavedCharacter(){
     clearCharacterUrl();
     try{DATA.writeLibrary(localStorage,{...library,active:selected.id})}
     catch(_){characterNotice('Character opened, but the browser could not remember this selection.')}
-  }catch(_){characterDataStatus('Could not open this saved character.')}
+  }catch(_){renderCharacterLibrarySafely();characterDataStatus('Could not open this saved character.')}
+}
+function finishRemoval(library,matches){
+  const firstRemoved=library.entries.findIndex(matches);
+  const entries=library.entries.filter(entry=>!matches(entry));
+  const next=entries[Math.min(Math.max(firstRemoved,0),entries.length-1)];
+  const character=next?.character||defaultState();
+  DATA.writeLibrary(localStorage,{...library,active:next?.id||null,entries});
+  loadCharacter(character,next?.id,false,next?.share);
+  clearCharacterUrl();
+  characterNotice('');
+  showStep('identity');
+  $('#shareCharacterField').prop('hidden',true);
+  $('#shareCharacterUrl').val('');
+  renderCharacterLibrarySafely();
 }
 function removeSavedCharacter(){
-  if(loadingShare||publishingShare)return;
+  if(loadingShare||shareBusy||!activeCharacterId)return;
   try{
     const library=DATA.readLibrary(localStorage);
-    const selected=library.entries.find(entry=>entry.id===$('#savedCharacters').val());
+    const selected=library.entries.find(entry=>entry.id===activeCharacterId);
     if(!selected){characterDataStatus('Select a saved character first.');return}
     const name=selected.character?.identity?.name||'Unnamed character';
     const shareNote=selected.share?.published?' Its published sheet will stay online. Keep the private edit link if you want to update it later.':'';
     if(!confirm(`Remove “${name}” from this browser’s character list?${shareNote}`))return;
-    DATA.writeLibrary(localStorage,{
-      ...library,
-      active:library.active===selected.id?null:library.active,
-      entries:library.entries.filter(entry=>entry.id!==selected.id)
-    });
-    if(activeCharacterId===selected.id){
-      activeCharacterId=null;
-      activeShare=null;
-      clearCharacterUrl();
-      characterNotice('');
-      $('#shareCharacterField').prop('hidden',true);
-      $('#shareCharacterUrl').val('');
-    }
-    renderCharacterLibrarySafely();
+    finishRemoval(library,entry=>entry.id===selected.id);
     characterDataStatus(`“${name}” was removed from this browser’s list.`);
     playUiSound('confirm');
   }catch(_){characterDataStatus('Could not remove this character from browser storage.')}
 }
+async function deletePublishedCharacter(){
+  if(sharedCharacter||loadingShare||shareBusy||!activeShare?.published||!activeShare.key)return;
+  if(!confirm(`Permanently delete “${state.identity.name||'Unnamed character'}” from the site? Both links will stop working for everyone, and this copy will be removed from your list.`))return;
+  const share=activeShare;
+  shareBusy=true;
+  renderCharacterActions();
+  try{
+    await DATA.deleteShare(share);
+    try{
+      const library=DATA.readLibrary(localStorage);
+      finishRemoval(library,entry=>entry.share?.id===share.id);
+      characterDataStatus('Published sheet deleted.');
+      playUiSound('confirm');
+    }catch(_){characterDataStatus('Published sheet deleted. Browser storage could not be updated.')}
+  }catch(error){characterDataStatus(error.message||'Could not delete the published sheet.')}
+  finally{shareBusy=false;renderCharacterActions()}
+}
 function newCharacter(){
-  if(!canLeaveCharacter())return;
+  if(loadingShare||shareBusy||!canLeaveCharacter())return;
   changeCharacter(defaultState());
   clearCharacterUrl();
 }
@@ -1184,17 +1207,18 @@ async function copyCharacterText(text,success,label){
   }
 }
 function shareCharacter(edit=false){
-  if(sharedCharacter||loadingShare||!activeShare?.published)return;
-  if(edit&&!confirm('Anyone with this private link can publish changes to this character. Copy it?'))return;
+  if(sharedCharacter||loadingShare||shareBusy||!activeShare?.published||!activeShare.key)return;
+  if(edit&&!confirm('Anyone with this private link can update or delete this published sheet. Copy it?'))return;
   const url=new URL(location.pathname,location.origin);
   url.hash='share='+activeShare.id+(edit?'.'+activeShare.key:'');
   return copyCharacterText(url.href,edit?'Private edit link copied.':'View link copied.',edit?'Private edit link':'View link');
 }
 async function publishCharacter(){
-  if(sharedCharacter||loadingShare||publishingShare)return;
+  if(sharedCharacter||loadingShare||shareBusy)return;
   if(!activeShare?.published&&!confirm('Publish this complete sheet, including notes and backstory, to anyone with the view link?'))return;
   const currentState=state;
-  publishingShare=true;
+  const updating=activeShare?.published;
+  shareBusy=true;
   renderCharacterActions();
   try{
     const id=persistCharacter(true);
@@ -1205,48 +1229,59 @@ async function publishCharacter(){
     const library=DATA.readLibrary(localStorage);
     library.entries=library.entries.map(entry=>entry.id===id&&entry.share?.id===share.id?{...entry,share:published}:entry);
     DATA.writeLibrary(localStorage,library);
-    if(state===currentState){characterDataStatus('Character published. You can now copy its view or private edit link.');playUiSound('confirm')}
+    if(state===currentState){characterDataStatus(updating?'Character saved and updated.':'Character saved and published.');playUiSound('confirm')}
   }catch(error){if(state===currentState)characterDataStatus(error.message||'Could not publish this character.')}
-  finally{publishingShare=false;renderCharacterActions()}
+  finally{shareBusy=false;renderCharacterActions()}
 }
-function exportJson(){
-  const payload={...characterSnapshot(),exportedAt:new Date().toISOString(),builderVersion:M.version,rulesSnapshot:M.rulesSnapshot};
-  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
-  const link=document.createElement('a');
-  link.href=URL.createObjectURL(blob);
-  link.download=(state.identity.name||'isekai-hell-character').replace(/[^a-z0-9_-]+/gi,'-').toLowerCase()+'.json';
-  document.body.appendChild(link);
-  link.click();
-  setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove()},1000);
-}
-async function importJson(event){
-  const file=event.target.files[0];
-  event.target.value='';
-  if(!file)return;
-  const originalState=state;
+function exportCharacterLibrary(){
   try{
-    if(file.size>DATA.MAX_BYTES)throw new Error('This character file is too large.');
-    const character=DATA.parse(await file.text());
-    if(state!==originalState||!document.getElementById('characterDataDialog').open||!canLeaveCharacter())return;
-    loadCharacter(character);
-    clearCharacterUrl();
-    saveCharacter();
-    showStep('identity');
-  }catch(_){characterDataStatus('Could not import that JSON file. Choose a valid character export.')}
+    const {entries}=DATA.readLibrary(localStorage);
+    if(!entries.length)return;
+    if(entries.some(entry=>entry.share?.key)&&!confirm('This library file includes private edit access for shared sheets. Keep it private. Export library?'))return;
+    const blob=new Blob([DATA.exportLibrary(entries)],{type:'application/json'});
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);
+    link.download='isekai-hell-character-library.json';
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove()},1000);
+  }catch(_){characterDataStatus('Could not export this character library.')}
+}
+async function importCharacterLibrary(event){
+  const files=Array.from(event.target.files);
+  event.target.value='';
+  if(!files.length||shareBusy||loadingShare)return;
+  shareBusy=true;
+  renderCharacterActions();
+  try{
+    if(files.reduce((total,file)=>total+file.size,0)>DATA.MAX_LIBRARY_FILE_BYTES)throw new Error('These files are too large. Import a smaller batch.');
+    const imported=[];
+    for(const file of files){
+      try{imported.push(...DATA.readTransfer(await file.text(),normalizeCharacter,()=>uid('character')))}
+      catch(_){throw new Error(`Could not read “${file.name}”. Choose a library or character export.`)}
+    }
+    const library=DATA.readLibrary(localStorage);
+    const merged=DATA.mergeLibraries(library,imported);
+    const count=merged.entries.length-library.entries.length;
+    if(count)DATA.writeLibrary(localStorage,merged);
+    renderCharacterLibrarySafely();
+    characterDataStatus(count?`Imported ${count} ${count===1?'character':'characters'}.`:'No new characters to import.');
+  }catch(error){characterDataStatus(error.name==='QuotaExceededError'?'Browser storage is full. The library could not be imported.':error.message||'Could not import this library.')}
+  finally{shareBusy=false;renderCharacterActions()}
 }
 function bindCharacterData(){
   $('#btnDataManagement').on('click',openCharacterLibrary);
-  $('#btnOpenCharacter').on('click',openSavedCharacter);
+  $('#savedCharacters').on('change',openSavedCharacter);
   $('#btnRemoveCharacter').on('click',removeSavedCharacter);
   $('#btnNewCharacter').on('click',newCharacter);
   $('#btnSaveLocal').on('click',saveCharacter);
   $('#btnPublishCharacter').on('click',publishCharacter);
   $('#btnShareCharacter').on('click',()=>shareCharacter());
   $('#btnShareEdit').on('click',()=>shareCharacter(true));
-  $('#btnCopySheet').on('click',()=>copyCharacterText(generateSheet(),'Character sheet copied.','Character sheet'));
-  $('#btnExport').on('click',exportJson);
+  $('#btnDeletePublished').on('click',deletePublishedCharacter);
+  $('#btnExport').on('click',exportCharacterLibrary);
   $('#btnImport').on('click',()=>$('#fileImport').trigger('click'));
-  $('#fileImport').on('change',importJson);
+  $('#fileImport').on('change',importCharacterLibrary);
   window.addEventListener('hashchange',()=>openSharedCharacter(true));
 }
 

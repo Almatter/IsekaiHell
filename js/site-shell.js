@@ -71,7 +71,8 @@ $(function(){
   window.addEventListener('storage',event=>{
     if(event.key===storageKey||event.key===null)restoreFxPreference();
   });
-  if(!document.querySelector('#btnSound'))$(document).on('mouseenter focusin','.ui-btn,.site-link,.lore-nav-button,.country-card,.race-directory button,.race-tree-button,.race-tree-card,.gateway-card,.tutorial-choice,.tutorial-next,.tutorial-control,.codex-term,.rules-hud-toggle,summary',function(){const now=performance.now();if(now-lastHover>75){lastHover=now;sound('hover')}}).on('pointerdown','.ui-btn,.site-link,.lore-nav-button,.country-card,.race-directory button,.race-tree-button,.race-tree-card,.gateway-card,.tutorial-choice,.tutorial-next,.tutorial-control,.codex-term,.rules-hud-toggle,summary',()=>sound('click'));
+  const soundControls='.ui-btn,.site-link,.lore-nav-button,.country-card,.race-directory button,.race-tree-button,.race-tree-card,.gateway-card,.registry-card,.tutorial-choice,.tutorial-next,.tutorial-control,.codex-term,.rules-hud-toggle,summary';
+  if(!document.querySelector('#btnSound'))$(document).on('mouseenter focusin',soundControls,function(){const now=performance.now();if(now-lastHover>75){lastHover=now;sound('hover')}}).on('pointerdown',soundControls,()=>sound('click'));
   window.IHSiteSound={sound,setTrack,setContext,setGroup,getPrefs:()=>({...prefs})};
 });
 })(jQuery);

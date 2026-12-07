@@ -41,7 +41,9 @@
       <label>Taller than<input name="taller" maxlength="60" placeholder="6′ or 183 cm"></label>
       <label>Shorter than<input name="shorter" maxlength="60" placeholder="7′ or 213 cm"></label>
       <label>Standing<select name="standing"><option value="">Any</option><option>F</option><option>E</option><option>D</option><option>C</option><option>B</option><option>A</option><option>S</option></select></label>
-      <label>Sort by<select name="sort"><option value="recent">Recently updated</option><option value="oldest">Oldest update</option><option value="name">Name A–Z</option><option value="tallest">Tallest first</option><option value="shortest">Shortest first</option></select></label>
+      <label>Minimum points earned<input name="minPoints" type="number" min="0" max="9007199254740991" step="1"></label>
+      <label>Maximum points earned<input name="maxPoints" type="number" min="0" max="9007199254740991" step="1"></label>
+      <label>Sort by<select name="sort"><option value="name">Name A–Z (alphanumeric)</option><option value="pointsMost">Points earned (most first)</option><option value="pointsLeast">Points earned (least first)</option><option value="recent">Recently updated</option><option value="oldest">Oldest update</option><option value="tallest">Tallest first</option><option value="shortest">Shortest first</option></select></label>
       <div class="registry-filter-actions">
         <button class="ui-btn" type="submit">Apply filters</button>
         <button class="ui-btn ghost" type="reset">Clear filters</button>
@@ -56,6 +58,6 @@
   <script src="js/music.js?v=audio-prefs"></script>
   <script src="js/site-shell.js?v=character-registry"></script>
   <script src="js/character-data.js?v=public-registry"></script>
-  <script src="js/registry.js?v=2"></script>
+  <script src="js/registry.js?v=registry-points"></script>
 </body>
 </html>

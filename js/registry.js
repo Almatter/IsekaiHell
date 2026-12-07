@@ -7,6 +7,7 @@
   const status = document.getElementById('registryStatus');
   const more = document.getElementById('registryMore');
   const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+  const pointFormat = new Intl.NumberFormat();
   let controller;
   let filters;
   let nextOffset;
@@ -39,6 +40,7 @@
     const grades = [['Grade', character.grade], ['Standing', character.standing], ['Power', character.power]]
       .filter(([, grade]) => grade).map(parts => parts.join(' ')).join(' · ');
     if (grades) details.append(element('p', grades));
+    if (Number.isSafeInteger(character.pointsEarned)) details.append(element('p', `${pointFormat.format(character.pointsEarned)} points earned`));
     const skillTerm = filters.get('skill')?.toLowerCase();
     const matchingSkills = skillTerm ? character.skills.filter(skill => skill.toLowerCase().includes(skillTerm)) : [];
     const skills = [...new Set([...matchingSkills, ...character.skills])];
@@ -98,7 +100,14 @@
           return;
         }
         params.set(name, cm);
-      } else params.set(name, input);
+      } else if (name === 'minPoints' || name === 'maxPoints') params.set(name, String(Number(input)));
+      else params.set(name, input);
+    }
+    if (params.has('minPoints') && params.has('maxPoints') && Number(params.get('minPoints')) > Number(params.get('maxPoints'))) {
+      const max = form.elements.namedItem('maxPoints');
+      max.setCustomValidity('Maximum points must be at least the minimum.');
+      max.reportValidity();
+      return;
     }
     filters = params;
     load();
@@ -109,7 +118,10 @@
     for (const field of form.elements) field.setCustomValidity?.('');
     setTimeout(apply, 0);
   });
-  form.addEventListener('input', event => event.target.setCustomValidity?.(''));
+  form.addEventListener('input', event => {
+    event.target.setCustomValidity?.('');
+    if (event.target.name === 'minPoints') form.elements.namedItem('maxPoints').setCustomValidity('');
+  });
   more.addEventListener('click', () => { if (nextOffset !== null) load(nextOffset); });
   apply();
 })();

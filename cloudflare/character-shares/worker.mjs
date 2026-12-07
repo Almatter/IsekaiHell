@@ -59,7 +59,11 @@ async function readSnapshot(request) {
   const packedLength = length - offset;
   if (packedLength < 2 || packedLength > MAX_PACKED_BYTES || (snapshot[offset] !== 0 && snapshot[offset] !== 1)) return null;
   const bytes = snapshot.buffer.slice(offset, length);
-  try { return {snapshot: bytes, profile: JSON.stringify(profile || await profileFromSnapshot(bytes))}; }
+  try {
+    if (!profile) profile = await profileFromSnapshot(bytes);
+    else if (profile.pointsEarned === null) profile.pointsEarned = (await profileFromSnapshot(bytes)).pointsEarned;
+    return {snapshot: bytes, profile: JSON.stringify(profile)};
+  }
   catch { return null; }
 }
 

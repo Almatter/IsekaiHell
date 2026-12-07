@@ -1247,7 +1247,7 @@ function characterRegistryProfile(){
   const originSkill=freeSkillDisplay();
   const skills=[...acquiredSkills(),...state.customRows.filter(row=>row.section==='Skill')].map(row=>skillDisplayName(row));
   if(originSkill)skills.push(originSkill.name);
-  return {name,race:raceTitle,gender,height,heightCm:DATA.heightInCm(height),image:imageUrl,grade:characterGrade(),standing:standingGrade(),power:powerGrade(),skills};
+  return {name,race:raceTitle,gender,height,heightCm:DATA.heightInCm(height),image:imageUrl,grade:characterGrade(),standing:standingGrade(),power:powerGrade(),pointsEarned:Math.min(Number.MAX_SAFE_INTEGER,pointsEarned()),skills};
 }
 function rememberShare(id,share,clearPendingFor){
   if(activeCharacterId===id&&activeShare?.id===share.id)activeShare=share;

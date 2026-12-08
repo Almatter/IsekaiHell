@@ -59,7 +59,7 @@
     <button id="next" class="primary">Continue</button>
   </div>
   <aside id="controls" hidden>
-    <div class="key-help">WASD Move · Shift Sprint · Ctrl Crouch · Left click Strike or hold to charge · Right hold Guard · Space Dodge · Wheel Select power · Middle click / Q Cast · H Heal · E Interact · Tab Character</div>
+    <div class="key-help">WASD Move · Shift Sprint · Ctrl Crouch · Left click Strike or hold to charge<span id="bash-help" hidden> · F Crossbow bash</span> · Right hold Guard · Space Dodge · Wheel Select power · Middle click / Q Cast · H Heal · E Interact · Tab Character</div>
     <div id="stick" aria-label="Movement"><i></i></div>
     <div class="touch-actions">
       <button data-action="crouch" aria-pressed="false">Crouch</button><button data-action="attack">Strike</button>
@@ -68,6 +68,7 @@
       <button data-action="sprint" aria-pressed="false">Hold sprint</button>
       <button data-action="heal">Heal</button>
       <button id="next-power" hidden>Next power</button>
+      <button data-action="bash" hidden>Bash</button>
     </div>
     <button id="interact" class="primary" hidden></button>
   </aside>
@@ -162,6 +163,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=19"></script>
+  <script type="module" src="./game.mjs?v=20"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=10';
 import {recolor} from './appearance.mjs?v=9';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
-import {crossesContact,inArc,resolveGuard} from './combat.mjs?v=6';
+import {castTiming,crossbowBash,crossesContact,inArc,resolveGuard} from './combat.mjs?v=7';
 import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=9';
 import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=9';
 import {zones} from './zones.mjs?v=9';
@@ -41,6 +41,7 @@ const story = [
 ];
 const effects = [];
 const shots=new Map();
+const lanceReach=432;
 let shotSequence=0,staffAtlas,staffSneak,staffRun,staffReaction,lanceArt,relicArt,lightBow,lightBlade,lightAction,boltArt,hexArt;
 let bufferedAction=null;
 let state = 'start', wake = 0, line = 0, last = performance.now(), now = 0, nextHud = 0;
@@ -277,6 +278,10 @@ function updateHud() {
   heal.textContent=!player.relic?'Heal · find relic':player.charges?'Heal · ready':'Heal · '+player.relicHits+'/4';
   spell.dataset.unavailable=String(!player.spell||player.focus<1);
   spell.textContent=!player.spell?'Spell · none':'Spell · '+player.focus;
+  const bash=document.querySelector('[data-action=bash]');
+  bash.hidden=player.weapon!=='crossbow';
+  bash.dataset.unavailable=String(player.stamina<crossbowBash.cost);
+  $('bash-help').hidden=bash.hidden;
   document.querySelector('[data-action=crouch]').setAttribute('aria-pressed',String(player.crouch));
   document.querySelector('[data-action=guard]').setAttribute('aria-pressed',String(player.guard));
   document.querySelector('[data-action=sprint]').setAttribute('aria-pressed',String(player.sprint));
@@ -525,6 +530,7 @@ function restLabels(){
   $('gear-art').dataset.icon=player.gear;
   const armor=protection[player.gear],blade=kit[player.weapon];
   $('weapon-note').textContent=(blade.damage+(blade.ranged?player.field.ranged:player.field.melee))+(blade.ranged?' bolt damage':' melee damage')+' · '+blade.cost+' stamina';
+  if(blade.ranged)$('weapon-note').textContent+=' · Bash '+(crossbowBash.damage+player.field.melee)+' damage / '+crossbowBash.cost+' stamina';
   $('spell-note').textContent=powerDesc[player.spell]??'Equip a power from your own inventory.';
   const level=player.powerRanks[player.spell]??0,cost=powerTierCost(level);
   $('power-upgrade').hidden=!player.spell;
@@ -593,7 +599,8 @@ function drawSheet(){
   ]);
   sheetDefinition('sheet-skills',[
     ['Weapon training · '+grades[player.stats.Strength],'Time the windup and face your target.'],
-    ['Guard · '+grades[player.stats.Vitality],'Hold Q or the on-screen guard button. A normal stalker strike costs '+Math.max(8,29-values.guardDiscount)+' stamina to block.'],
+    ...(player.weapon==='crossbow'?[['Crossbow bash','Press F or tap Bash at close range. '+(crossbowBash.damage+values.melee)+' damage · '+crossbowBash.cost+' stamina.']]:[]),
+    ['Guard · '+grades[player.stats.Vitality],'Hold right click or the on-screen guard button. A normal stalker strike costs '+Math.max(8,29-values.guardDiscount)+' stamina to block.'],
     ['Quiet Step · '+grades[player.stats.Precision],'Crouch to reduce detection.'],
     ['Sprint · '+grades[player.stats.Speed],'Hold Shift or the on-screen Sprint button. Costs 25 stamina per second.'],
     ['Dodge · '+grades[player.stats.Speed],'Dodge in your current facing direction. Costs '+values.dodgeCost+' stamina.']
@@ -708,6 +715,7 @@ function releaseAttack(pointer){
 }
 function action(kind) {
   if(!canAct())return;
+  if(kind==='bash'&&player.weapon!=='crossbow')return;
   if(kind==='cast'&&!player.spell){notify('This hero has no power equipped.');return;}
   if(kind==='cast'&&player.focus<1){notify('Out of focus · Land three basic strikes to refill one.');return;}
   if(kind==='heal'&&(!player.relic||!player.charges||player.hp>=maxHealth())){
@@ -715,7 +723,7 @@ function action(kind) {
     return;
   }
   if(player.action||player.hurt>.11||player.block>0){
-    if(['attack','cast','dodge','heal'].includes(kind))bufferedAction={kind,expires:now+.30};
+    if(['attack','bash','cast','dodge','heal'].includes(kind))bufferedAction={kind,expires:now+.30};
     return;
   }
   if(kind==='heal'){
@@ -724,11 +732,12 @@ function action(kind) {
   }
   if(kind==='crouch' && !player.action) { player.crouch=!player.crouch;updateHud();return; }
   if(player.guard&&kind!=='dodge'){notify('Release Guard to attack or cast.');return;}
-  const blade=kit[player.weapon];
-  if((kind==='attack'&&player.stamina<blade.cost)||(kind==='dodge'&&player.stamina<player.field.dodgeCost)){
+  const strike=kind==='attack'||kind==='bash';
+  const blade=kind==='bash'?crossbowBash:kit[player.weapon];
+  if((strike&&player.stamina<blade.cost)||(kind==='dodge'&&player.stamina<player.field.dodgeCost)){
     notify('Not enough stamina.');return;
   }
-  if(kind==='attack' && player.stamina>=blade.cost){
+  if(strike){
     player.stamina-=blade.cost;
     const heading=direction(player);
     const [dx,dy]=headings[heading];
@@ -746,7 +755,7 @@ function action(kind) {
   }
   if(kind==='cast'&&player.spell&&player.focus>0){
     player.focus--;
-    player.action={kind,t:0,trigger:false,spell:player.spell,tier:player.powerTier};
+    player.action={kind,t:0,trigger:false,spell:player.spell,tier:player.powerTier,heading:direction(player)};
     sound.play('spell');
   }
 }
@@ -817,7 +826,8 @@ function hurtPlayer(amount,source,pierce=false){
 function updateAction(dt){
   const current=player.action;
   if(!current) return;
-  const blade=kit[player.weapon];
+  const bash=current.kind==='bash';
+  const blade=bash?crossbowBash:kit[player.weapon];
   if(current.holding){
     current.held+=dt;current.t=Math.min(blade.windup-.035,current.t+dt);return;
   }
@@ -826,7 +836,7 @@ function updateAction(dt){
   if(current.kind==='dodge') {
     if(current.t<.28) move(player,current.x*390*player.field.pace*dt,current.y*390*player.field.pace*dt);
     if(current.t>.36) player.action=null;
-  } else if(current.kind==='attack'){
+  } else if(current.kind==='attack'||bash){
     if(!blade.ranged&&current.t>blade.windup-.09&&current.t<blade.windup+.09)move(player,player.dx*(current.charged?147:95)*dt,player.dy*(current.charged?147:95)*dt);
     if (crossesContact(before,current.t,blade.windup)) {
       sound.play('strike');
@@ -836,17 +846,17 @@ function updateAction(dt){
         else fireShot(player,'bolt');
       }else{
         const effect=current.charged?'heavy':player.weapon;
-        burst(effect,player.x+player.dx*51,player.y-35+player.dy*51,current.charged?.42:.25,angle);
+        if(!bash)burst(effect,player.x+player.dx*51,player.y-35+player.dy*51,current.charged?.42:.25,angle);
         if(coopStarted){
-          coop.send({kind:'effect',effect,angle});
-          if(isGuest())coop.send({kind:'strike',charged:current.charged===true});
+          if(!bash)coop.send({kind:'effect',effect,angle});
+          if(isGuest())coop.send({kind:'strike',charged:current.charged===true,bash});
         }
-        if(!isGuest()&&hitFrom(player,current.charged))recoverOnStrike();
+        if(!isGuest()&&hitFrom(player,current.charged,blade))recoverOnStrike();
       }
     }
     if(current.t>=blade.end+(current.charged?.16:0)) player.action=null;
   } else {
-    if(current.t>=.24&&!current.trigger){
+    if(current.t>=castTiming.windup&&!current.trigger){
       current.trigger=true;
       const {spell,tier}=current,duration=player.field.duration*(1+.25*tier);
       if(spell==='lance'){
@@ -870,13 +880,13 @@ function updateAction(dt){
         }
       }
     }
-    if(current.t>.51) player.action=null;
+    if(current.t>=castTiming.end) player.action=null;
   }
 }
 function fireShot(source,kind,tier=0){
   if(shots.size>=32)return;
   const angle=Math.atan2(source.dy,source.dx);
-  const shot={id:++shotSequence,x:source.x+Math.cos(angle)*32,y:source.y+Math.sin(angle)*32,angle,kind,owner:source.id,left:kind==='bolt'?345:kind==='hex'?455:432,damage:kind==='bolt'?kit.crossbow.damage+source.field.ranged:kind==='hex'?11:source.field.spellDamage+6*tier};
+  const shot={id:++shotSequence,x:source.x+Math.cos(angle)*32,y:source.y+Math.sin(angle)*32,angle,kind,owner:source.id,left:kind==='bolt'?345:kind==='hex'?455:lanceReach,damage:kind==='bolt'?kit.crossbow.damage+source.field.ranged:kind==='hex'?11:source.field.spellDamage+6*tier};
   shots.set(shot.id,shot);
   if(coopStarted)coop.send({kind:'lance',shot});
 }
@@ -919,12 +929,12 @@ function burst(kind,x,y,length,angle=0){
   if(effects.length>=24) effects.shift();
   effects.push({kind,x,y,angle,life:length,max:length});
 }
-function hitFrom(who,charged=false){
-  const blade=kit[who.weapon];
+function hitFrom(who,charged=false,blade=kit[who.weapon]){
   let landed=false;
   for(const enemy of encounters.values()){
     if(liveEnemy(enemy)&&inArc(who,enemy,blade.reach+(charged?16:0),who.field.arc)){
       strikeEnemy(enemy,(blade.damage+who.field.melee)*(charged?1.65:1),who,charged);landed=true;
+      if(blade===crossbowBash&&coopStarted)coop.send({kind:'bash-impact',id:enemy.id});
     }
   }
   return landed;
@@ -1055,8 +1065,10 @@ function tick(dt){
   player.sprint=directed&&sprintHeld&&!player.guard&&!player.exhausted&&player.stamina>=8;
   if(player.sprint)player.crouch=false;
   if(directed){player.dx=x/Math.min(n,1);player.dy=y/Math.min(n,1);}
-  const walkSpeed=arbalistRig&&defaultArbalist(player)?arbalistModule.arbalistWalkSpeed(direction(player),arbalistMotion):196;
-  const speed=directed?(player.guard?74:player.crouch?95:player.sprint?286:walkSpeed)*player.field.pace:0;
+  const rigMotion=arbalistRig&&defaultArbalist(player)?arbalistModule:null;
+  const walkSpeed=rigMotion?rigMotion.arbalistWalkSpeed(direction(player),arbalistMotion):196;
+  const pace=player.guard?(rigMotion?.arbalistGuardSpeed??74):player.crouch?(rigMotion?.arbalistCrouchSpeed??95):player.sprint?286:walkSpeed;
+  const speed=directed?pace*player.field.pace:0;
   const response=1-Math.exp(-18*dt);
   player.vx+=(x*speed-player.vx)*response;
   player.vy+=(y*speed-player.vy)*response;
@@ -1174,10 +1186,10 @@ let lightRig=createLightPlayer(null);
 let lightRevision=0;
 let arbalistModule,arbalistRig,arbalistMotion;
 const arbalistVisuals=new WeakMap();
-const arbalistBoltOffsets=new WeakMap();
+const arbalistShotOffsets=new WeakMap();
 const snow=createIceDrift();
 if(new URLSearchParams(location.search).get('rig')==='1'){
-  void import('./arbalist-rig.mjs?v=10').then(async module=>{
+  void import('./arbalist-rig.mjs?v=11').then(async module=>{
     arbalistRig=await module.loadArbalist();
     arbalistModule=module;arbalistMotion=module.savedMotion();
     window.addEventListener('storage',event=>{
@@ -1199,16 +1211,18 @@ function defaultArbalist(who){
 function drawArbalist(who,d,x,y,opts){
   if(!arbalistRig)return false;
   const attack=who.action,aiming=attack?.kind==='attack';
+  const action=attack?.kind==='bash'||attack?.kind==='cast'?attack.kind:undefined;
   if(state!=='play'||!defaultArbalist(who)||
-    who.alive===false||(who===player&&!who.hp)||who.hurt>0||who.block>0||
-    (!aiming&&(attack||who.guard||who.crouch))){
+    who.alive===false||(who===player&&!who.hp)||(who.hurt>0&&!who.block)||
+    (attack&&!aiming&&!action)){
     arbalistVisuals.delete(who);return false;
   }
   let visual=arbalistVisuals.get(who);
   if(!visual){visual=arbalistModule.createRigVisual(arbalistRig);arbalistVisuals.set(who,visual);}
-  const {windup,end}=kit.crossbow;
-  const heading=aiming?(attack.heading??d):d;
-  arbalistModule.sampleArbalist(arbalistRig,visual,{x,y,now,heading,aiming,sprint:who.sprint,attack:attack?.t,windup,end},arbalistMotion);
+  const {windup,end}=action==='bash'?crossbowBash:action==='cast'?castTiming:kit.crossbow;
+  const heading=attack?.heading??d;
+  arbalistModule.sampleArbalist(arbalistRig,visual,{x,y,now,heading,aiming,action,sprint:who.sprint,
+    crouch:who.crouch,guard:who.guard,block:who.block,attack:attack?.t,windup,end},arbalistMotion);
   if(who!==player&&settings.quality==='low')arbalistModule.paintArbalistCrowd(ctx,arbalistRig,visual,x,y,now,opts);
   else arbalistModule.paintArbalist(ctx,arbalistRig,visual,x,y,opts);
   return true;
@@ -1227,8 +1241,12 @@ function lightHero(who,d,x,y,opts){
     const progress=attackProgress(clip,attack.t,blade.windup,blade.end+(attack.charged?.16:0));
     paintLight(ctx,lightScratch,lightRig,art,sampleClip(clip,progress,false),x,y,height,opts);
     return;
+  }else if(attack?.kind==='bash'){
+    mode='idle';
+    const t=attack.t/crossbowBash.end;
+    modifiers={...opts,twist:Math.sin(t*Math.PI*2)*(d===3?.23:-.23)};
   }else if(attack?.kind==='dodge') {mode='dodge';progress=attack.t/.36;}
-  else if(attack?.kind==='cast') {mode='cast';progress=attack.t/.51;}
+  else if(attack?.kind==='cast') {mode='cast';progress=attack.t/castTiming.end;}
   else if(who.guard)mode=who.moving?'guardWalk':'guard';
   else if(who.crouch)mode=who.moving?'sneak':'crouch';
   else if(who.moving)mode=who.sprint?'sprint':'walk';
@@ -1400,26 +1418,33 @@ function paintEffect(kind,x,y,size,angle,alpha){
 function onCamera(x,y,left,right,above,below){
   return x>=camera.x-left&&x<=camera.x+camera.w+right&&y>=camera.y-above&&y<=camera.y+camera.h+below;
 }
-function arbalistBoltOffset(shot){
-  if(!arbalistBoltOffsets.has(shot)){
+function arbalistShotOffset(shot){
+  if(!arbalistShotOffsets.has(shot)){
     let source=shot.owner===player.id?player:null;
     if(!source)for(const {hero} of party.values())if(hero?.heroId===shot.owner||hero?.id===shot.owner){source=hero;break;}
     let offset=null;
     if(defaultArbalist(source)){
       const dx=Math.cos(shot.angle),dy=Math.sin(shot.angle);
-      const [mx,my]=arbalistModule.releaseOffset(arbalistRig,direction({dx,dy}));
-      offset=[mx-6*dx,my-6*dy];
+      const heading=direction({dx,dy});
+      if(shot.kind==='bolt'){
+        const [mx,my]=arbalistModule.releaseOffset(arbalistRig,heading);
+        offset=[mx-6*dx,my-6*dy];
+      }else{
+        const [mx,my]=arbalistModule.castReleaseOffset(arbalistRig,heading);
+        offset=[mx-32*dx,my-32*dy];
+      }
     }
-    arbalistBoltOffsets.set(shot,offset);
+    arbalistShotOffsets.set(shot,offset);
   }
-  return arbalistBoltOffsets.get(shot);
+  return arbalistShotOffsets.get(shot);
 }
 function boltBehindHero(shot){
-  return arbalistRig&&shot.kind==='bolt'&&shot.left>kit.crossbow.reach-72&&Math.sin(shot.angle)<-.7&&arbalistBoltOffset(shot);
+  return arbalistRig&&shot.kind==='bolt'&&shot.left>kit.crossbow.reach-72&&Math.sin(shot.angle)<-.7&&arbalistShotOffset(shot);
 }
 function paintShot(shot){
-  const offset=arbalistRig&&shot.kind==='bolt'?arbalistBoltOffset(shot):null;
-  const x=shot.x+(offset?.[0]??0),y=shot.y+(offset?.[1]??-42);
+  const offset=arbalistRig&&shot.kind!=='hex'?arbalistShotOffset(shot):null;
+  const launch=offset?(shot.kind==='lance'?clamp((shot.left-lanceReach+108)/108,0,1):1):0;
+  const x=shot.x+(offset?.[0]??0)*launch,y=shot.y-42+((offset?.[1]??-42)+42)*launch;
   if(!onCamera(x,y,56,56,56,56))return;
   ctx.save();ctx.translate(x,y);ctx.rotate(shot.angle);
   if(shot.kind==='bolt')ctx.drawImage(boltArt,-26,-4,52,8);
@@ -1554,7 +1579,7 @@ function frame(timestamp){
   }
   requestAnimationFrame(frame);
 }
-const buttons={ControlLeft:'crouch',ControlRight:'crouch',KeyC:'crouch',KeyJ:'attack',Space:'dodge',KeyQ:'cast',KeyK:'cast',KeyH:'heal'};
+const buttons={ControlLeft:'crouch',ControlRight:'crouch',KeyC:'crouch',KeyJ:'attack',KeyF:'bash',Space:'dodge',KeyQ:'cast',KeyK:'cast',KeyH:'heal'};
 const moves=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']);
 window.addEventListener('keydown',event=>{
   if(state==='start'&&(event.code==='Enter'||event.code==='Space')&&assetsReady){
@@ -1789,7 +1814,7 @@ function setPartyHero(id,data){
     hurt:Number.isFinite(data.hurt)?clamp(data.hurt,0,.49):0,block:Number.isFinite(data.block)?clamp(data.block,0,.23):0,
     walk:prior?.walk??0,field:fieldValues(readStats(data.stats),gear),
     weapon:Object.hasOwn(kit,data.weapon)?data.weapon:'sword',spell:Object.hasOwn(powerNames,data.spell)?data.spell:'',
-    action:['attack','dodge','cast'].includes(data.action)?{kind:data.action,heading:[0,1,2,3].includes(data.heading)?data.heading:0,t:Number.isFinite(data.time)?clamp(data.time,0,1):0,holding:data.charging===true,charged:data.charged===true}:null
+    action:['attack','dodge','cast','bash'].includes(data.action)?{kind:data.action,heading:[0,1,2,3].includes(data.heading)?data.heading:0,t:Number.isFinite(data.time)?clamp(data.time,0,1):0,holding:data.charging===true,charged:data.charged===true}:null
   };
   if(prior&&arbalistVisuals.has(prior))arbalistVisuals.set(member.hero,arbalistVisuals.get(prior));
   party.set(id,member);
@@ -1931,9 +1956,13 @@ function receiveCoop(packet,peerId){
       return;
     }
     if(!hero?.alive)return;
-    if(packet.kind==='strike'&&!kit[hero.weapon].ranged&&now>=(member.nextStrike??0)){
-      member.nextStrike=now+kit[hero.weapon].end*.85;
-      if(hitFrom(hero,packet.charged===true))coop.send({kind:'basic-landed'},peerId);
+    if(packet.kind==='strike'&&now>=(member.nextStrike??0)){
+      const bash=packet.bash===true;
+      const blade=bash?(hero.weapon==='crossbow'?crossbowBash:null):(!kit[hero.weapon].ranged?kit[hero.weapon]:null);
+      if(blade){
+        member.nextStrike=now+blade.end*.85;
+        if(hitFrom(hero,!bash&&packet.charged===true,blade))coop.send({kind:'basic-landed'},peerId);
+      }
     }
     if(packet.kind==='loot'){
       const loot=encounters.get(packet.id);
@@ -1954,6 +1983,10 @@ function receiveCoop(packet,peerId){
       restAtWatchfire();coop.send({kind:'rest'});sendWorld();
     }
   }else{
+    if(packet.kind==='bash-impact'){
+      const enemy=encounters.get(packet.id);
+      if(enemy){burst('impact',enemy.viewX,enemy.viewY-50,.25);sound.play('hit');}
+    }
     if(packet.kind==='enemy-swing'&&Number.isFinite(packet.angle)){
       const enemy=encounters.get(packet.id);
       if(enemy){

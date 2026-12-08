@@ -1,14 +1,14 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,arbalistRunSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=10';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,castHandOffset,arbalistHeight,arbalistWalkSpeed,arbalistRunSpeed,arbalistCrouchSpeed,arbalistGuardSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=11';
 import {createIceDrift} from './ice-drift.mjs?v=1';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
-import {crossesContact} from './combat.mjs?v=6';
+import {castTiming,crossbowBash,crossesContact,inArc} from './combat.mjs?v=7';
 import {weapons} from './progression.mjs?v=9';
 import {createSoundscape} from './audio.mjs?v=7';
 
 const $=id=>document.getElementById(id),canvas=$('field'),ctx=canvas.getContext('2d',{alpha:false});
 const keys=new Set(),pointers=new Map(),weapon=weapons.crossbow;
-const player={x:465,y:529,vx:0,vy:0,walk:0,attack:0,aiming:false,heading:1};
+const player={x:465,y:529,vx:0,vy:0,walk:0,attack:0,aiming:false,heading:1,crouch:false,guard:false,action:null};
 const targetPositions=[[678,529],[945,529],[1210,529],[465,701],[465,435],[310,529],[945,701]];
 const targets=targetPositions.map(([x,y])=>({x,y,hit:0}));
 const routePoints=[[528,563],[618,563],[657,524],[657,456],[618,417],[529,417],[490,456],[490,525],[528,563]];
@@ -17,7 +17,8 @@ const snow=createIceDrift();
 const tuning=[...document.querySelectorAll('.tuning input')];
 const scratch=makeLightScratch(),legacy=createLightPlayer(null),sound=createSoundscape();
 let config=savedMotion(),rig,legacyArt,actors,terrain,boltArt,enemyArt,fxArt,reference,referenceLoad,lunge;
-let clock=0,last=0,fpsTime=0,fpsCount=0,queued=false,shot=null,hits=0,renderScale=1,route=0,routeButton,lungeRequest=0;
+let clock=0,last=0,fpsTime=0,fpsCount=0,queued=null,shot=null,hits=0,renderScale=1,route=0,routeButton,lungeRequest=0;
+let guardToggle=false,guardMouse=false,spellFlash=0,spellX=0,spellY=0;
 const show=text=>{$('status').textContent=text;};
 const usingRig=()=>rig&&$('renderer').value!=='legacy';
 const usingReference=()=>$('renderer').value==='reference'?reference:null;
@@ -125,19 +126,26 @@ const moves={KeyW:'up',ArrowUp:'up',KeyA:'left',ArrowLeft:'left',KeyS:'down',Arr
 const sprints=code=>code==='ShiftLeft'||code==='ShiftRight';
 function play(name){if($('audio').checked)sound.play(name);}
 $('audio').onchange=()=>{if($('audio').checked)sound.start();};
-function fire(){if(actors&&!player.aiming){stopRoute();queued=true;}}
+function toggleCrouch(){player.crouch=!player.crouch;$('crouch').setAttribute('aria-pressed',String(player.crouch));}
+function startAction(kind){
+  if(!actors||player.aiming||player.action||guardToggle||guardMouse||held('guard'))return;
+  stopRoute();queued=kind;
+}
+function fire(){startAction('bolt');}
+const commands={ControlLeft:toggleCrouch,ControlRight:toggleCrouch,Space:fire,KeyJ:fire,KeyF:()=>startAction('bash'),KeyQ:()=>startAction('cast')};
 window.addEventListener('keydown',event=>{
   const movement=moves[event.code]||sprints(event.code);
-  if(!movement&&event.code!=='Space'&&event.code!=='KeyJ')return;
+  const command=commands[event.code];
+  if(!movement&&!command)return;
   if(event.target.closest?.('input')||
     (!event.code.startsWith('Key')&&event.target.closest?.('select'))||
     (!movement&&event.target.closest?.('button,summary,a')))return;
   event.preventDefault();
   if(movement){stopRoute();keys.add(event.code);}
-  else if(!event.repeat)fire();
+  else if(!event.repeat)command();
 });
 window.addEventListener('keyup',event=>keys.delete(event.code));
-function releaseInput(){keys.clear();pointers.clear();queued=false;stopRoute();}
+function releaseInput(){keys.clear();pointers.clear();queued=null;guardMouse=false;stopRoute();}
 window.addEventListener('blur',releaseInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
 for(const button of document.querySelectorAll('[data-move]')){
@@ -147,7 +155,16 @@ for(const button of document.querySelectorAll('[data-move]')){
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,event=>pointers.delete(event.pointerId));
 }
 $('shoot').addEventListener('click',fire);
-canvas.addEventListener('pointerdown',event=>{if(event.button===0)fire();});
+$('crouch').addEventListener('click',toggleCrouch);
+$('guard').addEventListener('click',()=>{guardToggle=!guardToggle;$('guard').setAttribute('aria-pressed',String(guardToggle));});
+for(const kind of ['bash','cast'])$(kind).addEventListener('click',()=>startAction(kind));
+canvas.addEventListener('contextmenu',event=>event.preventDefault());
+canvas.addEventListener('pointerdown',event=>{
+  if(event.button===0)fire();
+  if(event.button===2){event.preventDefault();guardMouse=true;}
+});
+window.addEventListener('pointerup',event=>{if(event.button===2)guardMouse=false;});
+window.addEventListener('pointercancel',()=>{guardMouse=false;});
 function held(dir){
   for(const key of keys)if((sprints(key)?'sprint':moves[key])===dir)return true;
   for(const value of pointers.values())if(value===dir)return true;
@@ -166,32 +183,54 @@ function routeInput(){
   return [dx/scale,dy/scale];
 }
 function update(dt){
-  if(queued){queued=false;player.aiming=true;player.attack=0;show('Taking aim');}
-  let fired=false;
-  if(player.aiming){
+  if(queued){
+    player.aiming=queued==='bolt';player.action=player.aiming?null:queued;
+    player.attack=0;show({bolt:'Taking aim',bash:'Crossbow bash',cast:'Shadow-woven Veil'}[queued]);queued=null;
+  }
+  spellFlash=Math.max(0,spellFlash-dt);
+  const timing=player.action==='bash'?crossbowBash:player.action==='cast'?castTiming:weapon;
+  let fired=false,cast=false;
+  if(player.aiming||player.action){
     const before=player.attack;player.attack+=dt;
-    if(crossesContact(before,player.attack,weapon.windup)){fired=true;play('strike');show('Bolt away');}
-    if(player.attack>=weapon.end){
-      player.aiming=false;show(hits?hits+' target '+(hits===1?'hit':'hits'):'Watch line ready');
+    if(crossesContact(before,player.attack,timing.windup)){
+      if(player.aiming){fired=true;play('strike');show('Bolt away');}
+      if(player.action==='bash'){
+        const [dx,dy]=headings[player.heading];
+        for(const target of targets)if(inArc({...player,dx,dy},target,crossbowBash.reach,.55)){target.hit=.36;hits++;play('hit');}
+        play('strike');
+      }
+      if(player.action==='cast'){cast=true;play('spell');}
+    }
+    if(player.attack>=timing.end){
+      player.aiming=false;player.action=null;show(hits?hits+' target '+(hits===1?'hit':'hits'):'Watch line ready');
     }
   }
   let dx=Number(held('right'))-Number(held('left')),dy=Number(held('down'))-Number(held('up'));
   if(route)[dx,dy]=routeInput();
   const mag=Math.hypot(dx,dy);
   if(mag>1){dx/=mag;dy/=mag;}
-  if(mag&&!player.aiming)player.heading=Math.abs(dx)>Math.abs(dy)?dx>0?1:3:dy>0?0:2;
-  player.sprint=mag>0&&!player.aiming&&(route?routeButton===$('run-route'):held('sprint'));
-  const response=1-Math.exp(-21*dt),pace=player.sprint?arbalistRunSpeed:arbalistWalkSpeed(player.heading,config);
+  const acting=player.aiming||player.action;
+  player.guard=!acting&&(guardToggle||guardMouse||held('guard'));
+  if(mag&&!acting)player.heading=Math.abs(dx)>Math.abs(dy)?dx>0?1:3:dy>0?0:2;
+  player.sprint=mag>0&&!acting&&!player.guard&&(route?routeButton===$('run-route'):held('sprint'));
+  if(player.sprint&&player.crouch)toggleCrouch();
+  const response=1-Math.exp(-21*dt);
+  const pace=player.guard?arbalistGuardSpeed:player.sprint?arbalistRunSpeed:
+    player.crouch?arbalistCrouchSpeed:arbalistWalkSpeed(player.heading,config);
   player.vx+=(dx*pace-player.vx)*response;player.vy+=(dy*pace-player.vy)*response;
-  if(player.aiming){player.vx=0;player.vy=0;}
+  if(acting){player.vx=0;player.vy=0;}
   const oldX=player.x,oldY=player.y;
   player.x=clamp(player.x+player.vx*dt,310,1404);
   player.y=clamp(player.y+player.vy*dt,386,746);
   player.walk+=Math.hypot(player.x-oldX,player.y-oldY)/116;
   player.moving=Math.hypot(player.x-oldX,player.y-oldY)>dt*6;
   const visual=actors[0];
-  if(usingRig())sampleArbalist(rig,visual,{...player,now:clock,windup:weapon.windup,end:weapon.end,
+  if(usingRig())sampleArbalist(rig,visual,{...player,now:clock,windup:timing.windup,end:timing.end,
     motionReference:usingReference()},config);
+  if(cast){
+    const [x,y]=usingRig()?castHandOffset(rig,visual):[0,-42];
+    spellFlash=.64;spellX=player.x+x;spellY=player.y+y;
+  }
   if(lunge&&clock-lunge.start>1.13)lunge=null;
   if(shot){
     const step=Math.min(shot.left,600*dt);
@@ -242,10 +281,12 @@ function paintStalker(target){
   }
 }
 function legacyHero(a,x,y){
-  const kind=a.aiming?'attack':a.moving?(a.sprint?'sprint':'walk'):'idle';
+  const kind=a.aiming||a.action==='bash'?'attack':a.action==='cast'?'cast':a.guard?(a.moving?'guardWalk':'guard'):
+    a.crouch?(a.moving?'sneak':'crouch'):a.moving?(a.sprint?'sprint':'walk'):'idle';
   const clip=legacy.clip('bow',kind,a.heading);
-  const progress=a.aiming?attackProgress(clip,a.attack,weapon.windup,weapon.end):a.walk*.65/clip.duration;
-  paintLight(ctx,scratch,legacy,legacyArt,sampleClip(clip,progress,kind==='walk'||kind==='sprint'),x,y,arbalistHeight);
+  const timing=a.action==='bash'?crossbowBash:weapon;
+  const progress=kind==='attack'?attackProgress(clip,a.attack,timing.windup,timing.end):kind==='cast'?a.attack/castTiming.end:a.walk*.65/clip.duration;
+  paintLight(ctx,scratch,legacy,legacyArt,sampleClip(clip,progress,['walk','sprint','guardWalk','sneak'].includes(kind)),x,y,arbalistHeight);
 }
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -298,6 +339,12 @@ function draw(){
     else paint(demo,actors[i],demo.x,demo.y);
   }
   paint(player,actors[0],player.x,player.y);
+  if(spellFlash){
+    const w=fxArt.width/4,h=fxArt.height/2,size=53+(1-spellFlash/.64)*105;
+    ctx.globalAlpha=Math.min(1,spellFlash*3);
+    ctx.drawImage(fxArt,w*2,0,w,h,spellX-size*.5,spellY-size*.5,size,size);
+    ctx.globalAlpha=1;
+  }
   if(shot&&shot.dy>=0)paintBolt();
   if($('snow').checked)snow(ctx,camera,clock,low);
 }
@@ -319,7 +366,7 @@ try{
   legacyArt={bow,motion,blade};actors=Array.from({length:8},()=>rig&&createRigVisual(rig));
   if(!rig){$('renderer').value='legacy';$('renderer').disabled=true;}
   terrain=terrainRenderer(overview);
-  for(const id of ['shoot','sprint','stalker-lunge','stalker-authored-lunge','walk-route','run-route'])$(id).disabled=false;
+  for(const id of ['shoot','sprint','guard-touch','crouch','guard','bash','cast','stalker-lunge','stalker-authored-lunge','walk-route','run-route'])$(id).disabled=false;
   resize();show(rig?'Watch line ready':'Rig unavailable · Shipped sprites');requestAnimationFrame(loop);
 }catch(error){
   show('Practice field could not load. Reload to retry.');console.error(error);

@@ -34,6 +34,8 @@ details { border-top: 1px solid #345668; margin-top: 14px; padding-top: 10px; co
   #pad button:nth-child(2) { grid-column: 1; }
   .touch button { pointer-events: auto; touch-action: none; background: #182e42df; }
   .touch button:active { background: #476b81; }
+  .touch-actions { display: grid; gap: 5px; }
+  #sprint { min-height: 42px; }
   .touch .fire { min-width: 64px; min-height: 52px; color: #ffe1a6; }
   .toolbar { gap: 8px 12px; }
 }

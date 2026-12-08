@@ -1,4 +1,4 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=9';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,arbalistRunSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=10';
 import {createIceDrift} from './ice-drift.mjs?v=1';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
@@ -17,7 +17,7 @@ const snow=createIceDrift();
 const tuning=[...document.querySelectorAll('.tuning input')];
 const scratch=makeLightScratch(),legacy=createLightPlayer(null),sound=createSoundscape();
 let config=savedMotion(),rig,legacyArt,actors,terrain,boltArt,enemyArt,fxArt,reference,referenceLoad,lunge;
-let clock=0,last=0,fpsTime=0,fpsCount=0,queued=false,shot=null,hits=0,renderScale=1,route=0,lungeRequest=0;
+let clock=0,last=0,fpsTime=0,fpsCount=0,queued=false,shot=null,hits=0,renderScale=1,route=0,routeButton,lungeRequest=0;
 const show=text=>{$('status').textContent=text;};
 const usingRig=()=>rig&&$('renderer').value!=='legacy';
 const usingReference=()=>$('renderer').value==='reference'?reference:null;
@@ -52,7 +52,7 @@ $('renderer').onchange=async()=>{
   $('motion-note').textContent='Loading the authored clips…';
   try{
     await loadReference();
-    if($('renderer').value==='reference')$('motion-note').textContent='The authored gait plays in all four views. Walk route includes straights, diagonals, and turns.';
+    if($('renderer').value==='reference')$('motion-note').textContent='The authored motion plays in all four walking directions and blends into the rig’s run.';
   }catch{
     if($('renderer').value==='reference'){
       $('renderer').value='rig';
@@ -79,19 +79,20 @@ $('stalker-authored-lunge').onclick=()=>previewLunge(true);
 function stopRoute(){
   if(!route)return;
   route=0;
-  $('walk-route').textContent='Walk route';
-  $('walk-route').setAttribute('aria-pressed','false');
+  routeButton.textContent=routeButton===$('run-route')?'Run route':'Walk route';
+  routeButton.setAttribute('aria-pressed','false');
 }
-$('walk-route').onclick=()=>{
-  if(route){stopRoute();return;}
+function startRoute(button){
+  if(route&&routeButton===button){stopRoute();return;}
   releaseInput();
   const [x,y]=routePoints[0];
   Object.assign(player,{x,y,vx:0,vy:0,walk:0,heading:1});
   if(rig)actors[0]=createRigVisual(rig);
-  route=1;
-  $('walk-route').textContent='Stop route';
-  $('walk-route').setAttribute('aria-pressed','true');
-};
+  route=1;routeButton=button;
+  button.textContent='Stop route';
+  button.setAttribute('aria-pressed','true');
+}
+for(const id of ['walk-route','run-route'])$(id).onclick=()=>startRoute($(id));
 function syncSettings(){
   for(const input of tuning){
     input.value=config[input.name];input.nextElementSibling.value=config[input.name];
@@ -121,16 +122,18 @@ $('import').onchange=async e=>{
   e.target.value='';
 };
 const moves={KeyW:'up',ArrowUp:'up',KeyA:'left',ArrowLeft:'left',KeyS:'down',ArrowDown:'down',KeyD:'right',ArrowRight:'right'};
+const sprints=code=>code==='ShiftLeft'||code==='ShiftRight';
 function play(name){if($('audio').checked)sound.play(name);}
 $('audio').onchange=()=>{if($('audio').checked)sound.start();};
 function fire(){if(actors&&!player.aiming){stopRoute();queued=true;}}
 window.addEventListener('keydown',event=>{
-  if(!moves[event.code]&&event.code!=='Space'&&event.code!=='KeyJ')return;
+  const movement=moves[event.code]||sprints(event.code);
+  if(!movement&&event.code!=='Space'&&event.code!=='KeyJ')return;
   if(event.target.closest?.('input')||
     (!event.code.startsWith('Key')&&event.target.closest?.('select'))||
-    (!moves[event.code]&&event.target.closest?.('button,summary,a')))return;
+    (!movement&&event.target.closest?.('button,summary,a')))return;
   event.preventDefault();
-  if(moves[event.code]){stopRoute();keys.add(event.code);}
+  if(movement){stopRoute();keys.add(event.code);}
   else if(!event.repeat)fire();
 });
 window.addEventListener('keyup',event=>keys.delete(event.code));
@@ -146,7 +149,7 @@ for(const button of document.querySelectorAll('[data-move]')){
 $('shoot').addEventListener('click',fire);
 canvas.addEventListener('pointerdown',event=>{if(event.button===0)fire();});
 function held(dir){
-  for(const key of keys)if(moves[key]===dir)return true;
+  for(const key of keys)if((sprints(key)?'sprint':moves[key])===dir)return true;
   for(const value of pointers.values())if(value===dir)return true;
   return false;
 }
@@ -159,7 +162,7 @@ function routeInput(){
     const next=routePoints[route];
     dx=next[0]-player.x;dy=next[1]-player.y;distance=Math.hypot(dx,dy);
   }
-  const scale=Math.max(10,distance);
+  const scale=Math.max(routeButton===$('run-route')?22:10,distance);
   return [dx/scale,dy/scale];
 }
 function update(dt){
@@ -177,7 +180,8 @@ function update(dt){
   const mag=Math.hypot(dx,dy);
   if(mag>1){dx/=mag;dy/=mag;}
   if(mag&&!player.aiming)player.heading=Math.abs(dx)>Math.abs(dy)?dx>0?1:3:dy>0?0:2;
-  const response=1-Math.exp(-21*dt),pace=arbalistWalkSpeed(player.heading,config);
+  player.sprint=mag>0&&!player.aiming&&(route?routeButton===$('run-route'):held('sprint'));
+  const response=1-Math.exp(-21*dt),pace=player.sprint?arbalistRunSpeed:arbalistWalkSpeed(player.heading,config);
   player.vx+=(dx*pace-player.vx)*response;player.vy+=(dy*pace-player.vy)*response;
   if(player.aiming){player.vx=0;player.vy=0;}
   const oldX=player.x,oldY=player.y;
@@ -238,10 +242,10 @@ function paintStalker(target){
   }
 }
 function legacyHero(a,x,y){
-  const kind=a.aiming?'attack':a.moving?'walk':'idle';
+  const kind=a.aiming?'attack':a.moving?(a.sprint?'sprint':'walk'):'idle';
   const clip=legacy.clip('bow',kind,a.heading);
   const progress=a.aiming?attackProgress(clip,a.attack,weapon.windup,weapon.end):a.walk*.65/clip.duration;
-  paintLight(ctx,scratch,legacy,legacyArt,sampleClip(clip,progress,kind==='walk'),x,y,arbalistHeight);
+  paintLight(ctx,scratch,legacy,legacyArt,sampleClip(clip,progress,kind==='walk'||kind==='sprint'),x,y,arbalistHeight);
 }
 function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -285,9 +289,10 @@ function draw(){
     const separation=Math.min(108,camera.w*.24);
     const x=player.x+((i-1)%3-1)*separation;
     const y=player.y-46-Math.floor((i-1)/3)*66;
-    const [dx,dy]=headings[i%4],pace=Math.sin(clock*2+i)*19;
-    const demo={x:x+dx*pace,y:y+dy*pace,heading:i%4,now:clock,walk:clock+i*.38,motionReference,
-      moving:true,aiming:player.aiming,attack:player.attack,windup:weapon.windup,end:weapon.end};
+    const heading=player.sprint?player.heading:i%4;
+    const [dx,dy]=headings[heading],pace=player.sprint?0:Math.sin(clock*2+i)*19;
+    const demo={x:x+dx*pace,y:y+dy*pace,heading,now:clock,walk:clock+i*.38,motionReference,
+      moving:true,sprint:player.sprint,aiming:player.aiming,attack:player.attack,windup:weapon.windup,end:weapon.end};
     if(articulated)sampleArbalist(rig,actors[i],demo,config);
     if(articulated&&low&&!markers)paintArbalistCrowd(ctx,rig,actors[i],demo.x,demo.y,clock);
     else paint(demo,actors[i],demo.x,demo.y);
@@ -314,7 +319,7 @@ try{
   legacyArt={bow,motion,blade};actors=Array.from({length:8},()=>rig&&createRigVisual(rig));
   if(!rig){$('renderer').value='legacy';$('renderer').disabled=true;}
   terrain=terrainRenderer(overview);
-  for(const id of ['shoot','stalker-lunge','stalker-authored-lunge','walk-route'])$(id).disabled=false;
+  for(const id of ['shoot','sprint','stalker-lunge','stalker-authored-lunge','walk-route','run-route'])$(id).disabled=false;
   resize();show(rig?'Watch line ready':'Rig unavailable · Shipped sprites');requestAnimationFrame(loop);
 }catch(error){
   show('Practice field could not load. Reload to retry.');console.error(error);

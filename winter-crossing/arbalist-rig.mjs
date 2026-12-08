@@ -5,8 +5,11 @@ export const arbalistHeight=200, arbalistScale=arbalistHeight/256;
 const SIZE=arbalistScale;
 const sideStride=.72,axialStride=.70;
 const stanceEnd=.55;
+const runStance=.39,runCycle=.60;
+export const arbalistRunSpeed=286;
 const clamp=(x,min=0,max=1)=>Math.max(min,Math.min(max,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
+const mix=(start,end,weight)=>start+(end-start)*weight;
 const wrap=x=>((x%1)+1)%1;
 const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const origin='./assets/arbalist-rig/';
@@ -83,7 +86,7 @@ export function compileRig(bind,authored,atlas,axial){
 
 export function createRigVisual(rig){
   const pose=rig.local.carry.slice();
-  return {pose,world:pose.slice(),origin:pose.slice(),target:pose.slice(),stridePhase:0,walkWeight:0,
+  return {pose,world:pose.slice(),origin:pose.slice(),target:pose.slice(),stridePhase:0,walkWeight:0,runWeight:0,
     strideWidth:1,lastX:NaN,lastY:NaN,lastTime:NaN,aiming:false,mode:'ready',heading:1,axis:[],
     axisAngles:new Float32Array(8), feet:new Float32Array(6), cloth:new Float32Array(2),
     referencePose:new Float32Array(9), axialReference:new Float32Array(10), skirt:0, axialWalk:0,
@@ -137,32 +140,34 @@ function attachLeg(rig,world,thigh,boot,footX,footY,pitch,feet,offset){
   world[knee+2]=Math.atan2(kx-ankleX,ankleY-ky);
   feet[offset]=ankleX;feet[offset+1]=ankleY;feet[offset+2]=pitch;
 }
-function footX(phase,stride){
-  if(phase<stanceEnd)return (stanceEnd*.5-phase)*stride;
-  const t=(phase-stanceEnd)/(1-stanceEnd);
-  return (-stanceEnd*.5+stanceEnd*ease(t)-(1-stanceEnd)*t*(1-t)*(1-2*t))*stride;
+function footX(phase,stride,stance){
+  if(phase<stance)return (stance*.5-phase)*stride;
+  const t=(phase-stance)/(1-stance);
+  return (-stance*.5+stance*ease(t)-(1-stance)*t*(1-t)*(1-2*t))*stride;
 }
-const swingPhase=p=>p<stanceEnd?0:(p-stanceEnd)/(1-stanceEnd);
+const swingPhase=(phase,stance)=>Math.max(0,(phase-stance)/(1-stance));
 const footLift=s=>Math.sin(s*Math.PI)**2;
-function legs(rig,visual,config,aim,reference){
+function legs(rig,visual,config,aim,reference,run,stance){
   const {world,stridePhase,walkWeight,feet}=visual;
-  const near=wrap(stridePhase),far=wrap(stridePhase+.5);
   const weight=reference?ease(walkWeight):walkWeight;
-  const stride=config.stride*sideStride*visual.strideWidth;
+  const stride=mix(config.stride*sideStride,arbalistRunSpeed*runCycle/SIZE,run)*visual.strideWidth;
   const pelvis=rig.ids.get('pelvis')*3;
-  for(const [i,phase] of [near,far].entries()){
+  for(let i=0;i<2;i++){
+    const phase=wrap(stridePhase+i*.5);
     const thigh=i?'farThigh':'nearThigh',boot=i?'farBoot':'nearBoot';
     const k=rig.ids.get(thigh)*3;
     const [hipX,hipY]=point(world,pelvis,i?2:-2,14.5-(i?2*(1-weight):0));
     world[k]=hipX;world[k+1]=hipY;
-    const swing=swingPhase(phase);
+    const swing=swingPhase(phase,stance);
     const key=3+i*3;
-    const lift=reference&&swing?reference[key]*1.26:footLift(swing);
+    const walkLift=reference&&swing?reference[key]*1.26:footLift(swing);
+    const lift=mix(config.lift*walkLift,(config.lift+22)*footLift(swing),run);
     const restX=i?130:119,bracedX=i?143:112;
-    const advance=reference&&swing?reference[key+2]*stride*.55:0;
-    const x=restX+(footX(phase,stride)+advance-(i?17:7))*weight;
-    const y=(i?223:227)-rig.soleDepth-config.lift*lift*weight;
-    const pitch=weight&&swing?(reference?reference[key+1]*.46:Math.sin(swing*Math.PI*2)*lift*.29)*weight:0;
+    const advance=reference&&swing?reference[key+2]*stride*.55*(1-run):0;
+    const x=restX+(footX(phase,stride,stance)+advance-(i?17:7)*(1-run))*weight;
+    const y=(i?223:227)-rig.soleDepth-lift*weight;
+    const rolling=Math.sin(swing*Math.PI*2)*footLift(swing);
+    const pitch=weight&&swing?mix(reference?reference[key+1]*.46:rolling*.29,rolling*.70,run)*weight:0;
     attachLeg(rig,world,thigh,boot,x+(bracedX-x)*aim,y,pitch,feet,i*3);
   }
 }
@@ -174,7 +179,7 @@ function walkReference(out,track,phase){
   return out;
 }
 
-export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,windup=.30,end=.72,motionReference},config=defaultMotion){
+export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,sprint=false,windup=.30,end=.72,motionReference},config=defaultMotion){
   const dt=Number.isFinite(v.lastTime)?clamp(now-v.lastTime,0,.05):0;
   const dx=x-v.lastX,dy=y-v.lastY;
   const travel=Math.hypot(dx,dy);
@@ -186,18 +191,22 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
   v.heading=heading;
   const weight=clamp(dt*1000/config.settle);
   v.walkWeight+=((moving?1:0)-v.walkWeight)*weight;
+  v.runWeight+=((moving&&sprint?1:0)-v.runWeight)*weight;
   if(v.walkWeight<.01)v.walkWeight=0;
+  if(v.runWeight<.01)v.runWeight=0;
+  const run=ease(v.runWeight),stance=mix(stanceEnd,runStance,run);
   if(moving){
     const [ux,uy]=headings[heading],forward=dx*ux+dy*uy;
     v.strideWidth+=(Math.max(.45,Math.abs(forward)/distance)-v.strideWidth)*weight;
-    v.stridePhase=wrap(v.stridePhase+distance*(forward<-.1?-1:1)/arbalistWalkSpeed(axial?heading:1,config));
+    const cycleDistance=mix(arbalistWalkSpeed(axial?heading:1,config),arbalistRunSpeed*runCycle,run);
+    v.stridePhase=wrap(v.stridePhase+distance*(forward<-.1?-1:1)/cycleDistance);
   }
   v.lastX=x;v.lastY=y;v.lastTime=now;
-  v.mode=aiming?(attack<windup?'aim':'recover'):v.walkWeight>.14?'walk':'ready';
+  v.mode=aiming?(attack<windup?'aim':'recover'):v.walkWeight>.14?(run>.5?'run':'walk'):'ready';
   const reference=!aiming&&motionReference?walkReference(v.referencePose,motionReference.human,v.stridePhase):null;
   const body=reference?walkReference(v.axialReference,motionReference.axial,v.stridePhase):null;
   if(axial){
-    sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,motionReference?.frontOrder);
+    sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,motionReference?.frontOrder,run,stance);
     v.aiming=aiming;
     return v;
   }
@@ -225,30 +234,32 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
     const cycle=v.stridePhase*Math.PI*2,w=reference?ease(v.walkWeight):v.walkWeight;
     const transfer=Math.sin(cycle),rise=Math.cos(cycle*2-.46);
     const chest=rig.ids.get('chest')*3,head=rig.ids.get('head')*3,tail=rig.ids.get('tail')*3;
-    v.pose[0]+=transfer*w*1.10;
+    v.pose[0]+=(transfer*1.10+3*run)*w;
     const riseAmount=reference?-reference[0]*(55+config.bob*14):rise*(.85+config.bob);
-    v.pose[1]+=(6.6+riseAmount)*w+Math.sin(now*2.1)*.42*(1-w);
-    v.pose[2]+=transfer*w*.048;
+    v.pose[1]+=mix(6.6+riseAmount,6.2+rise*(2.8+config.bob),run)*w+Math.sin(now*2.1)*.42*(1-w);
+    v.pose[2]+=(transfer*.048+run*.13)*w;
     v.pose[chest]+=Math.sin(cycle-.44)*w*1.2;
-    v.pose[chest+2]+=(reference ? .072-transfer*.083+reference[1]*3.9 : .067-transfer*.092+rise*.020)*w;
-    v.pose[head+2]+=(reference?reference[2]*1.75:Math.sin(cycle-.92)*.075-rise*.011)*w;
+    const chestSway=reference ? .072-transfer*.083+reference[1]*3.9 : .067-transfer*.092+rise*.020;
+    v.pose[chest+2]+=mix(chestSway,.13-transfer*.105+rise*.035,run)*w;
+    const headSway=reference?reference[2]*1.75:Math.sin(cycle-.92)*.075-rise*.011;
+    v.pose[head+2]+=mix(headSway,-.12+Math.sin(cycle-.85)*.063,run)*w;
     v.pose[rig.ids.get('nearSleeve')*3+2]+=Math.sin(cycle-.81)*w*.025;
     v.pose[rig.ids.get('nearArm')*3+2]+=Math.sin(cycle-1.32)*w*.014;
-    v.pose[tail+2]+=Math.sin(cycle-.65)*w*.033+Math.sin(now*1.68)*.041;
+    v.pose[tail+2]+=(Math.sin(cycle-.65)*(.033+run*.057)+run*.56)*w+Math.sin(now*1.68)*.041;
     if(body){
-      v.pose[chest]+=body[5]*w*19;
-      v.pose[rig.ids.get('nearSleeve')*3+2]+=body[5]*w*.48;
+      v.pose[chest]+=body[5]*w*19*(1-run);
+      v.pose[rig.ids.get('nearSleeve')*3+2]+=body[5]*w*.48*(1-run);
     }
   }
   compose(rig,v);
-  legs(rig,v,config,aim,reference);
+  legs(rig,v,config,aim,reference,run,stance);
   const near=rig.ids.get('nearThigh')*3,far=rig.ids.get('farThigh')*3,hip=rig.ids.get('pelvis')*3;
   const nearAngle=angleDelta(v.world[hip+2],v.world[near+2]);
   const farAngle=angleDelta(v.world[hip+2],v.world[far+2]);
   v.skirt+=((clamp(Math.min(nearAngle,farAngle)*.72,-.41,.16)*v.walkWeight)-v.skirt)*weight;
   const clothBeat=v.stridePhase*Math.PI*2;
-  v.cloth[0]=Math.sin(now*1.43-.8)*.065+Math.sin(clothBeat-1.15)*v.walkWeight*.071;
-  v.cloth[1]=Math.sin(now*1.43-1.52)*.095+Math.sin(clothBeat-1.85)*v.walkWeight*.083;
+  v.cloth[0]=Math.sin(now*1.43-.8)*.065+Math.sin(clothBeat-1.15)*v.walkWeight*(.071+run*.055);
+  v.cloth[1]=Math.sin(now*1.43-1.52)*.095+Math.sin(clothBeat-1.85)*v.walkWeight*(.083+run*.07);
   supportHand(rig,v);
   return v;
 }
@@ -265,32 +276,36 @@ function axialAim(t,windup,end){
   if(t<windup)return ease(t/(windup*.76));
   return 1-ease((t-windup-.065)/(end-windup-.065));
 }
-function sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,frontOrder){
+function sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,frontOrder,run,stance){
   const north=v.heading===2, view=rig.axial.views[north?'north':'south'];
   const aim=aiming?axialAim(attack,windup,end):0;
   const kick=aiming?axialRecoil(attack,windup,end,config.recoil):0;
   const {axis,axisAngles}=v,weight=body?ease(v.walkWeight):v.walkWeight,phase=v.stridePhase;
   const viewSign=north?-1:1;
-  const transfer=body?clamp(body[0]*24*viewSign,-1,1)*weight:Math.cos((phase-.20)*2*Math.PI)*weight;
-  const drift=transfer*(body?3.75:2.25);
+  const cycle=phase*2*Math.PI;
+  const walkTransfer=body?clamp(body[0]*24*viewSign,-1,1):Math.cos(cycle-.20*2*Math.PI);
+  const transfer=mix(walkTransfer,Math.sin(cycle-.48),run)*weight;
+  const drift=transfer*mix(body?3.75:2.25,3.3,run);
   const rise=reference?-reference[0]*(65+config.bob*15):(.9+config.bob)*Math.cos((phase-.09)*4*Math.PI);
-  const bodyY=(1+rise)*weight+(north?2:-2)*kick;
-  v.axialWalk=transfer;
+  const bodyY=mix(1+rise,2+(3.4+config.bob)*Math.cos(cycle*2-.46),run)*weight+(north?2:-2)*kick;
+  const lean=run*weight*viewSign;
+  v.axialWalk=transfer*(1+run*.28);
   for(let leg=0;leg<2;leg++){
     const front=north?1-leg:leg,source=body?frontOrder[front]:leg;
-    const p=wrap(phase+source*.5),swing=swingPhase(p),foot=3+source*3;
-    const flight=reference&&swing?reference[foot]*1.15:footLift(swing);
-    const stride=config.stride*(body ? .42 : .36)*v.strideWidth;
-    const reach=reference&&swing?reference[foot+2]*stride*.60:0;
-    const step=(viewSign*(footX(p,stride)+reach)-flight*config.lift*(body ? .52 : .45))*weight;
-    const side=body?clamp(body[6+front*2]*40,-1.9,1.9)*viewSign*weight:0;
+    const p=wrap(phase+source*.5),swing=swingPhase(p,stance),foot=3+source*3;
+    const lift=footLift(swing);
+    const flight=mix(reference&&swing?reference[foot]*1.15:lift,lift,run);
+    const stride=config.stride*mix(body ? .42 : .36,.70,run)*v.strideWidth;
+    const reach=reference&&swing?reference[foot+2]*stride*.60*(1-run):0;
+    const step=(viewSign*(footX(p,stride,stance)+reach)-flight*mix(config.lift*(body ? .52 : .45),config.lift+14,run))*weight;
+    const side=body?clamp(body[6+front*2]*40,-1.9,1.9)*viewSign*weight*(1-run):0;
     const center=128+(leg?10:-10)+drift*.45+side;
     const i=leg*8;
-    const knee=body?clamp(body[7+front*2]*3.6,-.085,.085)*viewSign*weight:0;
+    const knee=body?clamp(body[7+front*2]*3.6,-.085,.085)*viewSign*weight*(1-run):0;
     const thighTilt=((leg?-.014:.014)+flight*(leg?-.075:.075))*weight-transfer*.029+knee;
     axisAngles[leg*2]=thighTilt;
-    axisAngles[leg*2+1]=thighTilt*.38+(leg?-.035:.035)*flight*weight;
-    axis[i]=center-11.5;axis[i+1]=135+step*.83+bodyY*.75;axis[i+2]=23;axis[i+3]=55;
+    axisAngles[leg*2+1]=thighTilt*.38+(leg?-.035:.035)*flight*weight*(1+run);
+    axis[i]=center-11.5;axis[i+1]=135+step*mix(.83,.66,run)+bodyY*.75;axis[i+2]=23;axis[i+3]=55;
     axis[i+4]=center-10.25-Math.sin(thighTilt)*45;axis[i+5]=182+step;axis[i+6]=20.5;axis[i+7]=44;
   }
   for(let i=4;i<8;i++){
@@ -302,20 +317,24 @@ function sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,frontO
   axisAngles[6]=transfer*.016;
   axisAngles[7]=axisAngles[5]*(1-aim*.86);
   axis[16]+=drift*.25;axis[24]-=drift*.32;
+  // Pitch into the run in depth, without resizing any of the armor pieces.
+  axis[21]+=lean*3;axis[25]+=lean*7;
   const carry=1-aim;
   const tuck=(north ? .16 : .13)*carry;
   axis[28]+=axis[30]*tuck*.5-(north?0:3)*carry;
   axis[29]+=(north?0:14)*carry-(north?19:17)*aim-kick*(north?-5:4);
   axis[30]*=1-tuck;
+  axis[29]+=lean*3;
   if(body){
-    const chest=clamp(body[2]*104,-2.4,2.4)*weight*viewSign;
-    const head=clamp(body[4]*67,-1.9,1.9)*weight*viewSign;
-    const shoulder=clamp(body[5]*27,-2.5,2.5)*weight*viewSign;
+    const authored=weight*viewSign*(1-run);
+    const chest=clamp(body[2]*104,-2.4,2.4)*authored;
+    const head=clamp(body[4]*67,-1.9,1.9)*authored;
+    const shoulder=clamp(body[5]*27,-2.5,2.5)*authored;
     axis[20]+=chest;axis[24]+=chest+head;axis[28]+=chest+shoulder;
-    axisAngles[4]=-body[1]*1.45*viewSign*weight;
-    axisAngles[5]=-body[3]*1.47*viewSign*weight;
-    axisAngles[6]=body[4]*.92*viewSign*weight;
-    axisAngles[7]=axisAngles[5]*.53;
+    axisAngles[4]=mix(-body[1]*1.45*viewSign*weight,axisAngles[4],run);
+    axisAngles[5]=mix(-body[3]*1.47*viewSign*weight,axisAngles[5],run);
+    axisAngles[6]=mix(body[4]*.92*viewSign*weight,axisAngles[6],run);
+    axisAngles[7]=mix(-body[3]*.7791*viewSign*weight,axisAngles[7],run);
   }
 }
 function axisPoint(v,index,u,f){

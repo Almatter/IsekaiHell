@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Draegath Arbalist · Winter Crossing</title>
-  <link rel="stylesheet" href="./arbalist-lab.css?v=1">
+  <link rel="stylesheet" href="./arbalist-lab.css?v=2">
 </head>
 <body>
   <main>
@@ -20,13 +20,17 @@
           <button data-move="up" aria-label="Up">▲</button><button data-move="left" aria-label="Left">◀</button>
           <button data-move="down" aria-label="Down">▼</button><button data-move="right" aria-label="Right">▶</button>
         </div>
-        <button id="shoot" class="fire" type="button" disabled>Fire</button>
+        <div class="touch-actions">
+          <button id="sprint" data-move="sprint" type="button" disabled>Run</button>
+          <button id="shoot" class="fire" type="button" disabled>Fire</button>
+        </div>
       </div>
     </section>
-    <p class="instructions">Move and turn with WASD, the arrow keys, or the touch pad. Fire in your facing direction with Space, left click, or Fire.</p>
+    <p class="instructions">Move with WASD, the arrow keys, or the touch pad. Hold Shift or Run while moving to sprint. Fire in your facing direction with Space, left click, or Fire.</p>
     <div class="toolbar">
       <label>Animation <select id="renderer"><option value="rig">Current rig</option><option value="reference">Authored motion trial</option><option value="legacy">Shipped sprites</option></select></label>
       <button id="walk-route" type="button" aria-pressed="false" disabled>Walk route</button>
+      <button id="run-route" type="button" aria-pressed="false" disabled>Run route</button>
       <button id="stalker-lunge" type="button" disabled>Original stalker lunge</button>
       <button id="stalker-authored-lunge" type="button" disabled>Authored stalker lunge</button>
       <label>Scale <select id="scale"><option value="1">Field</option><option value="2">Close-up</option></select></label>
@@ -54,6 +58,6 @@
       </div>
     </details>
   </main>
-  <script type="module" src="./arbalist-lab.mjs?v=9"></script>
+  <script type="module" src="./arbalist-lab.mjs?v=10"></script>
 </body>
 </html>

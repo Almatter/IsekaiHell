@@ -1177,7 +1177,7 @@ const arbalistVisuals=new WeakMap();
 const arbalistBoltOffsets=new WeakMap();
 const snow=createIceDrift();
 if(new URLSearchParams(location.search).get('rig')==='1'){
-  void import('./arbalist-rig.mjs?v=9').then(async module=>{
+  void import('./arbalist-rig.mjs?v=10').then(async module=>{
     arbalistRig=await module.loadArbalist();
     arbalistModule=module;arbalistMotion=module.savedMotion();
     window.addEventListener('storage',event=>{
@@ -1201,14 +1201,14 @@ function drawArbalist(who,d,x,y,opts){
   const attack=who.action,aiming=attack?.kind==='attack';
   if(state!=='play'||!defaultArbalist(who)||
     who.alive===false||(who===player&&!who.hp)||who.hurt>0||who.block>0||
-    (!aiming&&(attack||who.guard||who.crouch||who.sprint))){
+    (!aiming&&(attack||who.guard||who.crouch))){
     arbalistVisuals.delete(who);return false;
   }
   let visual=arbalistVisuals.get(who);
   if(!visual){visual=arbalistModule.createRigVisual(arbalistRig);arbalistVisuals.set(who,visual);}
   const {windup,end}=kit.crossbow;
   const heading=aiming?(attack.heading??d):d;
-  arbalistModule.sampleArbalist(arbalistRig,visual,{x,y,now,heading,aiming,attack:attack?.t,windup,end},arbalistMotion);
+  arbalistModule.sampleArbalist(arbalistRig,visual,{x,y,now,heading,aiming,sprint:who.sprint,attack:attack?.t,windup,end},arbalistMotion);
   if(who!==player&&settings.quality==='low')arbalistModule.paintArbalistCrowd(ctx,arbalistRig,visual,x,y,now,opts);
   else arbalistModule.paintArbalist(ctx,arbalistRig,visual,x,y,opts);
   return true;

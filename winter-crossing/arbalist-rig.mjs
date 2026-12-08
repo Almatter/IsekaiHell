@@ -254,7 +254,7 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
 }
 
 const axialParts=['thigh','boot','thigh','boot','coat','chest','head','arms'];
-const axisOrder={south:[1,0,3,2,4,5,6,7],north:[7,1,0,3,2,4,5,6]};
+const axisOrder={south:[0,1,2,3,4,5,6,7],north:[7,0,1,2,3,4,5,6]};
 const axisPivots=[[.5,0],[.5,0],[.5,0],[.5,0],[.5,.22],[.5,.84],[.5,.70],[.5,.42]];
 function axialRecoil(t,windup,end,strength){
   if(t<=windup)return 0;
@@ -303,7 +303,7 @@ function sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,frontO
   axisAngles[7]=axisAngles[5]*(1-aim*.86);
   axis[16]+=drift*.25;axis[24]-=drift*.32;
   const carry=1-aim;
-  const tuck=(north ? .16 : .05)*carry;
+  const tuck=(north ? .16 : .13)*carry;
   axis[28]+=axis[30]*tuck*.5-(north?0:3)*carry;
   axis[29]+=(north?0:14)*carry-(north?19:17)*aim-kick*(north?-5:4);
   axis[30]*=1-tuck;
@@ -344,8 +344,8 @@ export function releaseOffset(rig,heading){
 }
 
 function paintAxialUpperArms(ctx,rig,v,x,y,north){
-  const shoulderInset=north ? .16 : .10,elbowInset=north ? .16 : .25;
-  const width=north ? 13.5 : 15;
+  const shoulderInset=north ? .16 : .15,elbowInset=north ? .16 : .265;
+  const width=north ? 13.5 : 13;
   for(let side=0;side<2;side++){
     const shoulder=side?1-shoulderInset:shoulderInset;
     const elbow=side?1-elbowInset:elbowInset;
@@ -360,21 +360,36 @@ function paintAxialUpperArms(ctx,rig,v,x,y,north){
   }
 }
 
-// Reuse one painted garment: the belt stays with the hips, and the
-// hanging cloth pivots under it with a small overlap over the seam.
-function paintCoat(ctx,atlas,[sx,sy,sw,sh],x,y,w,h,near,far){
+function paintRearWaist(ctx,atlas,[sx,sy,sw,sh],x,y,w,h){
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x+w*.32,y+h*.29);
+  ctx.lineTo(x+w*.68,y+h*.29);
+  ctx.lineTo(x+w*.60,y+h*.79);
+  ctx.quadraticCurveTo(x+w*.50,y+h*.85,x+w*.40,y+h*.79);
+  ctx.closePath();ctx.clip();
+  ctx.drawImage(atlas,sx+sw*.26,sy+sh*.43,sw*.10,sh*.29,x+w*.31,y+h*.28,w*.38,h*.56);
+  ctx.restore();
+}
+
+// Reuse the painted garment for the belt and swinging panels. A rear
+// overlap covers the seat where the two flaps separate during a stride.
+function paintCoat(ctx,atlas,rect,x,y,w,h,near,far,rear=false){
+  const [sx,sy,sw,sh]=rect;
   const join=Math.floor(sh*.38),hinge=Math.floor(sh*.29);
   const joinY=h*hinge/sh,remaining=h-joinY;
-  const panel=(left,right,angle)=>{
-    const span=right-left,origin=x+w*(left+right)/(2*sw);
+  const panel=(left,right,angle,offset=0)=>{
+    const span=right-left,origin=x+w*(left+right)/(2*sw)+offset;
     ctx.save();ctx.translate(origin,y+joinY);ctx.rotate(angle);
     ctx.drawImage(atlas,sx+left,sy+hinge,span,sh-hinge,-w*span/(2*sw),0,w*span/sw,remaining);
     ctx.restore();
   };
+  if(rear)paintRearWaist(ctx,atlas,rect,x,y,w,h);
   if(far===undefined)panel(0,sw,near);
   else{
-    panel(0,Math.ceil(sw*.52),near);
-    panel(Math.floor(sw*.48),sw,far);
+    const overlap=rear?w*.023:0;
+    panel(0,Math.ceil(sw*.52),near,overlap);
+    panel(Math.floor(sw*.48),sw,far,-overlap);
   }
   ctx.drawImage(atlas,sx,sy,sw,join,x,y,w,h*join/sh);
 }
@@ -384,18 +399,19 @@ function paintTrouserCuff(ctx,atlas,[sx,sy,sw,sh],width,height){
   ctx.drawImage(atlas,sx,sy+sh*.60,sw,sh*.39,-width*.5,-height*.64,width,height);
 }
 
-function paintAxialPart(ctx,rig,v,view,i,x,y){
+function paintAxialPart(ctx,rig,v,view,i,x,y,north){
   const j=i*4,a=v.axis,[pu,pv]=axisPivots[i];
   const w=a[j+2]*SIZE,h=a[j+3]*SIZE,left=-w*pu,top=-h*pv;
   const rect=view.parts[axialParts[i]];
   ctx.save();
   ctx.translate(x+(a[j]-128)*SIZE-left,y+(a[j+1]-228)*SIZE-top);
   ctx.rotate(v.axisAngles[i]);
-  if(i===4)paintCoat(ctx,rig.axial.atlas,rect,left,top,w,h,v.axialWalk*.105,-v.axialWalk*.10);
-  else{
-    ctx.drawImage(rig.axial.atlas,...rect,left,top,w,h);
-    if(i===1||i===3)paintTrouserCuff(ctx,rig.axial.atlas,view.parts.thigh,w*1.05,16*SIZE);
-  }
+  if(i===4)paintCoat(ctx,rig.axial.atlas,rect,left,top,w,h,v.axialWalk*.105,-v.axialWalk*.10,north);
+  else if(i===1||i===3){
+    const [sx,sy,sw,sh]=rect,opening=.072;
+    paintTrouserCuff(ctx,rig.axial.atlas,view.parts.thigh,w*1.05,16*SIZE);
+    ctx.drawImage(rig.axial.atlas,sx,sy+sh*opening,sw,sh*(1-opening),left,top+h*opening,w,h*(1-opening));
+  }else ctx.drawImage(rig.axial.atlas,...rect,left,top,w,h);
   ctx.restore();
 }
 
@@ -431,11 +447,11 @@ export function paintArbalist(ctx,rig,v,x,y,{alpha=1,markers=false}={}){
   ctx.globalAlpha*=alpha;
   const axial=rig.axial&&v.heading%2===0,mirror=v.heading===3?-1:1;
   if(axial){
-    const name=v.heading===2?'north':'south',view=rig.axial.views[name];
+    const north=v.heading===2,name=north?'north':'south',view=rig.axial.views[name];
     for(const i of axisOrder[name]){
-      if(i===7&&name==='south')paintAxialUpperArms(ctx,rig,v,x,y,false);
-      paintAxialPart(ctx,rig,v,view,i,x,y);
-      if(i===7&&name==='north')paintAxialUpperArms(ctx,rig,v,x,y,true);
+      if(i===5&&!north)paintAxialUpperArms(ctx,rig,v,x,y,false);
+      paintAxialPart(ctx,rig,v,view,i,x,y,north);
+      if(i===7&&north)paintAxialUpperArms(ctx,rig,v,x,y,true);
     }
   }else{
     const m=ctx.getTransform();

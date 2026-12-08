@@ -1,4 +1,4 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=8';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=9';
 import {createIceDrift} from './ice-drift.mjs?v=1';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';

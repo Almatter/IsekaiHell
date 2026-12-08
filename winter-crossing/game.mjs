@@ -1177,7 +1177,7 @@ const arbalistVisuals=new WeakMap();
 const arbalistBoltOffsets=new WeakMap();
 const snow=createIceDrift();
 if(new URLSearchParams(location.search).get('rig')==='1'){
-  void import('./arbalist-rig.mjs?v=8').then(async module=>{
+  void import('./arbalist-rig.mjs?v=9').then(async module=>{
     arbalistRig=await module.loadArbalist();
     arbalistModule=module;arbalistMotion=module.savedMotion();
     window.addEventListener('storage',event=>{

@@ -27,7 +27,7 @@ let loading;
 let nextCrowdOffset=0;
 export function loadArbalist(){
   const json=async path=>{
-    const response=await fetch(new URL(origin+path+(path==='axial.json'?'?v=3':'?v=2'),import.meta.url));
+    const response=await fetch(new URL(origin+path+(path==='pose-keys.json'?'?v=2':'?v=3'),import.meta.url));
     if(!response.ok)throw Error('Could not load '+path);
     return response.json();
   };
@@ -72,7 +72,7 @@ export function compileRig(bind,authored,atlas,axial){
   const boots=[ids.get('nearBoot'),ids.get('farBoot')];
   const boot=bones[boots[0]];
   const ankleDepth=boot.y+boot.h*.70, soleDepth=boot.h*.29;
-  const rig={atlas,bones,ids,local,sockets,upperArm,sleeve,boots,ankleDepth,soleDepth,
+  const rig={atlas,bones,ids,local,sockets,upperArm,sleeve,boots,ankleDepth,soleDepth,pants:bind.parts.thigh.rect,
     order:bind.drawOrder.map(id=>ids.get(id)),axial};
   const releaseVisual=createRigVisual(rig);
   releaseVisual.pose.set(local.release);
@@ -254,7 +254,7 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
 }
 
 const axialParts=['thigh','boot','thigh','boot','coat','chest','head','arms'];
-const axisOrder={south:[0,2,1,3,4,5,6,7],north:[0,2,1,3,7,4,5,6]};
+const axisOrder={south:[1,0,3,2,4,5,6,7],north:[7,1,0,3,2,4,5,6]};
 const axisPivots=[[.5,0],[.5,0],[.5,0],[.5,0],[.5,.22],[.5,.84],[.5,.70],[.5,.42]];
 function axialRecoil(t,windup,end,strength){
   if(t<=windup)return 0;
@@ -291,7 +291,7 @@ function sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,frontO
     axisAngles[leg*2]=thighTilt;
     axisAngles[leg*2+1]=thighTilt*.38+(leg?-.035:.035)*flight*weight;
     axis[i]=center-11.5;axis[i+1]=135+step*.83+bodyY*.75;axis[i+2]=23;axis[i+3]=55;
-    axis[i+4]=center-12.5-Math.sin(thighTilt)*45;axis[i+5]=182+step;axis[i+6]=25;axis[i+7]=44;
+    axis[i+4]=center-10.25-Math.sin(thighTilt)*45;axis[i+5]=182+step;axis[i+6]=20.5;axis[i+7]=44;
   }
   for(let i=4;i<8;i++){
     const [x,y,w,h]=view.layout[i-4],j=4*i;
@@ -302,9 +302,11 @@ function sampleAxial(rig,v,config,attack,aiming,windup,end,reference,body,frontO
   axisAngles[6]=transfer*.016;
   axisAngles[7]=axisAngles[5]*(1-aim*.86);
   axis[16]+=drift*.25;axis[24]-=drift*.32;
-  axis[28]+= (north?4:-3)*(1-aim);
-  axis[29]-=(north?19:17)*aim+kick*(north?-5:4);
-  axis[30]*=.95+.05*aim;
+  const carry=1-aim;
+  const tuck=(north ? .16 : .05)*carry;
+  axis[28]+=axis[30]*tuck*.5-(north?0:3)*carry;
+  axis[29]+=(north?0:14)*carry-(north?19:17)*aim-kick*(north?-5:4);
+  axis[30]*=1-tuck;
   if(body){
     const chest=clamp(body[2]*104,-2.4,2.4)*weight*viewSign;
     const head=clamp(body[4]*67,-1.9,1.9)*weight*viewSign;
@@ -342,14 +344,18 @@ export function releaseOffset(rig,heading){
 }
 
 function paintAxialUpperArms(ctx,rig,v,x,y,north){
+  const shoulderInset=north ? .16 : .10,elbowInset=north ? .16 : .25;
+  const width=north ? 13.5 : 15;
   for(let side=0;side<2;side++){
-    const [shoulderX,shoulderY]=axisPoint(v,5,side?.90:.10,north?.32:.46);
-    const [elbowX,elbowY]=axisPoint(v,7,north?(side?.87:.13):(side?.75:.25),north?.84:.09);
+    const shoulder=side?1-shoulderInset:shoulderInset;
+    const elbow=side?1-elbowInset:elbowInset;
+    const [shoulderX,shoulderY]=axisPoint(v,5,shoulder,north ? .32 : .46);
+    const [elbowX,elbowY]=axisPoint(v,7,elbow,north ? .84 : .09);
     const dx=elbowX-shoulderX,dy=elbowY-shoulderY;
     ctx.save();
     ctx.translate(x+(shoulderX-128)*SIZE,y+(shoulderY-228)*SIZE);
     ctx.rotate(Math.atan2(-dx,dy));
-    ctx.drawImage(rig.atlas,...(north?rig.sleeve:rig.upperArm),-8*SIZE,-4*SIZE,16*SIZE,(Math.hypot(dx,dy)+10)*SIZE);
+    ctx.drawImage(rig.atlas,...(north?rig.sleeve:rig.upperArm),-width*.5*SIZE,-4*SIZE,width*SIZE,(Math.hypot(dx,dy)+10)*SIZE);
     ctx.restore();
   }
 }
@@ -373,6 +379,11 @@ function paintCoat(ctx,atlas,[sx,sy,sw,sh],x,y,w,h,near,far){
   ctx.drawImage(atlas,sx,sy,sw,join,x,y,w,h*join/sh);
 }
 
+function paintTrouserCuff(ctx,atlas,[sx,sy,sw,sh],width,height){
+  // Use the tapered end of the pants over the opening, underneath the thigh.
+  ctx.drawImage(atlas,sx,sy+sh*.60,sw,sh*.39,-width*.5,-height*.64,width,height);
+}
+
 function paintAxialPart(ctx,rig,v,view,i,x,y){
   const j=i*4,a=v.axis,[pu,pv]=axisPivots[i];
   const w=a[j+2]*SIZE,h=a[j+3]*SIZE,left=-w*pu,top=-h*pv;
@@ -381,7 +392,10 @@ function paintAxialPart(ctx,rig,v,view,i,x,y){
   ctx.translate(x+(a[j]-128)*SIZE-left,y+(a[j+1]-228)*SIZE-top);
   ctx.rotate(v.axisAngles[i]);
   if(i===4)paintCoat(ctx,rig.axial.atlas,rect,left,top,w,h,v.axialWalk*.105,-v.axialWalk*.10);
-  else ctx.drawImage(rig.axial.atlas,...rect,left,top,w,h);
+  else{
+    ctx.drawImage(rig.axial.atlas,...rect,left,top,w,h);
+    if(i===1||i===3)paintTrouserCuff(ctx,rig.axial.atlas,view.parts.thigh,w*1.05,16*SIZE);
+  }
   ctx.restore();
 }
 
@@ -419,8 +433,9 @@ export function paintArbalist(ctx,rig,v,x,y,{alpha=1,markers=false}={}){
   if(axial){
     const name=v.heading===2?'north':'south',view=rig.axial.views[name];
     for(const i of axisOrder[name]){
-      if(i===7)paintAxialUpperArms(ctx,rig,v,x,y,name==='north');
+      if(i===7&&name==='south')paintAxialUpperArms(ctx,rig,v,x,y,false);
       paintAxialPart(ctx,rig,v,view,i,x,y);
+      if(i===7&&name==='north')paintAxialUpperArms(ctx,rig,v,x,y,true);
     }
   }else{
     const m=ctx.getTransform();
@@ -432,6 +447,9 @@ export function paintArbalist(ctx,rig,v,x,y,{alpha=1,markers=false}={}){
       else if(b.part==='boot'){
         const [sx,sy,sw,sh]=b.rect,k=rig.boots[0]===index?0:3;
         ctx.drawImage(rig.atlas,sx,sy,sw,sh*.74,b.x,b.y,b.w,b.h*.74);
+        sideTransform(ctx,m,x+(w[i]-128)*SIZE*mirror,y+(w[i+1]-228)*SIZE,
+          w[i+2]+angleDelta(w[i+2],w[b.parent*3+2])*.22,mirror);
+        paintTrouserCuff(ctx,rig.atlas,rig.pants,b.w*.66,19);
         sideTransform(ctx,m,x+(v.feet[k]-128)*SIZE*mirror,y+(v.feet[k+1]-228)*SIZE,v.feet[k+2],mirror);
         ctx.drawImage(rig.atlas,sx,sy+sh*.65,sw,sh*.35,-b.w*.285,-b.h*.05,b.w,b.h*.35);
       }else if(b.part==='thigh'){

@@ -1,4 +1,4 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=7';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=8';
 import {createIceDrift} from './ice-drift.mjs?v=1';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
@@ -17,7 +17,7 @@ const snow=createIceDrift();
 const tuning=[...document.querySelectorAll('.tuning input')];
 const scratch=makeLightScratch(),legacy=createLightPlayer(null),sound=createSoundscape();
 let config=savedMotion(),rig,legacyArt,actors,terrain,boltArt,enemyArt,fxArt,reference,referenceLoad,lunge;
-let clock=0,last=0,fpsTime=0,fpsCount=0,queued=false,shot=null,hits=0,renderScale=1,route=0;
+let clock=0,last=0,fpsTime=0,fpsCount=0,queued=false,shot=null,hits=0,renderScale=1,route=0,lungeRequest=0;
 const show=text=>{$('status').textContent=text;};
 const usingRig=()=>rig&&$('renderer').value!=='legacy';
 const usingReference=()=>$('renderer').value==='reference'?reference:null;
@@ -31,24 +31,27 @@ function validMotion(rows,frames,channels){
   return Array.isArray(rows)&&rows.length===frames&&rows.every(row=>
     Array.isArray(row)&&row.length===channels&&row.every(Number.isFinite));
 }
+function loadReference(){
+  referenceLoad??=fetch(new URL('./assets/arbalist-rig/motion-reference.json?v=2',import.meta.url))
+    .then(response=>{
+      if(!response.ok)throw Error('Motion file unavailable');
+      return response.json();
+    }).then(data=>{
+      if(data?.version!==2||!validMotion(data.human,32,9)||!validMotion(data.axial,32,10)||
+        !validMotion(data.stalker,33,2)||data.frontOrder?.join(',')!=='1,0')throw Error('Unexpected motion data');
+      reference=data;
+      return data;
+    }).catch(error=>{referenceLoad=null;throw error;});
+  return referenceLoad;
+}
 $('renderer').onchange=async()=>{
-  lunge=null;
   if($('renderer').value!=='reference'){
     $('motion-note').textContent='Walk route follows the same path in each animation mode.';
     return;
   }
   $('motion-note').textContent='Loading the authored clips…';
   try{
-    referenceLoad??=fetch(new URL('./assets/arbalist-rig/motion-reference.json?v=2',import.meta.url))
-      .then(response=>{
-        if(!response.ok)throw Error('Motion file unavailable');
-        return response.json();
-      }).then(data=>{
-        if(data?.version!==2||!validMotion(data.human,32,9)||!validMotion(data.axial,32,10)||
-          !validMotion(data.stalker,33,2)||data.frontOrder?.join(',')!=='1,0')throw Error('Unexpected motion data');
-        return data;
-      }).catch(error=>{referenceLoad=null;throw error;});
-    reference=await referenceLoad;
+    await loadReference();
     if($('renderer').value==='reference')$('motion-note').textContent='The authored gait plays in all four views. Walk route includes straights, diagonals, and turns.';
   }catch{
     if($('renderer').value==='reference'){
@@ -57,12 +60,22 @@ $('renderer').onchange=async()=>{
     }
   }
 };
-$('stalker-lunge').onclick=()=>{
+async function previewLunge(authored){
+  const request=++lungeRequest;
+  let track;
+  if(authored){
+    try{track=(await loadReference()).stalker;}
+    catch{if(request===lungeRequest)show('Authored lunge unavailable. Try again.');return;}
+    if(request!==lungeRequest)return;
+  }
   const direction=headings[player.heading][0];
   const distance=t=>Math.abs(t.x-player.x)+3.2*Math.abs(t.y-player.y)+((t.x-player.x)*direction<0?160:0);
   const target=targets.reduce((nearest,t)=>distance(t)<distance(nearest)?t:nearest);
-  lunge={target,start:clock,facing:player.x<target.x?-1:1,track:usingReference()?.stalker};
-};
+  lunge={target,start:clock,facing:player.x<target.x?-1:1,track};
+  show(authored?'Authored stalker lunge':'Original stalker lunge');
+}
+$('stalker-lunge').onclick=()=>previewLunge(false);
+$('stalker-authored-lunge').onclick=()=>previewLunge(true);
 function stopRoute(){
   if(!route)return;
   route=0;
@@ -301,7 +314,7 @@ try{
   legacyArt={bow,motion,blade};actors=Array.from({length:8},()=>rig&&createRigVisual(rig));
   if(!rig){$('renderer').value='legacy';$('renderer').disabled=true;}
   terrain=terrainRenderer(overview);
-  $('shoot').disabled=false;$('stalker-lunge').disabled=false;$('walk-route').disabled=false;
+  for(const id of ['shoot','stalker-lunge','stalker-authored-lunge','walk-route'])$(id).disabled=false;
   resize();show(rig?'Watch line ready':'Rig unavailable · Shipped sprites');requestAnimationFrame(loop);
 }catch(error){
   show('Practice field could not load. Reload to retry.');console.error(error);

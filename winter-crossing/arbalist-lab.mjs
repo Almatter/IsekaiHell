@@ -1,4 +1,4 @@
-import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=6';
+import {loadArbalist,createRigVisual,sampleArbalist,paintArbalist,paintArbalistCrowd,muzzleOffset,arbalistHeight,arbalistWalkSpeed,headings,motionSettings,savedMotion,motionKey} from './arbalist-rig.mjs?v=7';
 import {createIceDrift} from './ice-drift.mjs?v=1';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {createLightPlayer,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
@@ -11,12 +11,13 @@ const keys=new Set(),pointers=new Map(),weapon=weapons.crossbow;
 const player={x:465,y:529,vx:0,vy:0,walk:0,attack:0,aiming:false,heading:1};
 const targetPositions=[[678,529],[945,529],[1210,529],[465,701],[465,435],[310,529],[945,701]];
 const targets=targetPositions.map(([x,y])=>({x,y,hit:0}));
+const routePoints=[[528,563],[618,563],[657,524],[657,456],[618,417],[529,417],[490,456],[490,525],[528,563]];
 const camera={x:0,y:0,w:0,h:0};
 const snow=createIceDrift();
 const tuning=[...document.querySelectorAll('.tuning input')];
 const scratch=makeLightScratch(),legacy=createLightPlayer(null),sound=createSoundscape();
 let config=savedMotion(),rig,legacyArt,actors,terrain,boltArt,enemyArt,fxArt,reference,referenceLoad,lunge;
-let clock=0,last=0,fpsTime=0,fpsCount=0,queued=false,shot=null,hits=0,renderScale=1;
+let clock=0,last=0,fpsTime=0,fpsCount=0,queued=false,shot=null,hits=0,renderScale=1,route=0;
 const show=text=>{$('status').textContent=text;};
 const usingRig=()=>rig&&$('renderer').value!=='legacy';
 const usingReference=()=>$('renderer').value==='reference'?reference:null;
@@ -33,21 +34,22 @@ function validMotion(rows,frames,channels){
 $('renderer').onchange=async()=>{
   lunge=null;
   if($('renderer').value!=='reference'){
-    $('motion-note').textContent='The authored trial changes the east/west walk and the stalker lunge.';
+    $('motion-note').textContent='Walk route follows the same path in each animation mode.';
     return;
   }
   $('motion-note').textContent='Loading the authored clips…';
   try{
-    referenceLoad??=fetch(new URL('./assets/arbalist-rig/motion-reference.json?v=1',import.meta.url))
+    referenceLoad??=fetch(new URL('./assets/arbalist-rig/motion-reference.json?v=2',import.meta.url))
       .then(response=>{
         if(!response.ok)throw Error('Motion file unavailable');
         return response.json();
       }).then(data=>{
-        if(data?.version!==1||!validMotion(data.human,32,9)||!validMotion(data.stalker,33,2))throw Error('Unexpected motion data');
+        if(data?.version!==2||!validMotion(data.human,32,9)||!validMotion(data.axial,32,10)||
+          !validMotion(data.stalker,33,2)||data.frontOrder?.join(',')!=='1,0')throw Error('Unexpected motion data');
         return data;
       }).catch(error=>{referenceLoad=null;throw error;});
     reference=await referenceLoad;
-    if($('renderer').value==='reference')$('motion-note').textContent='Walk east or west to compare the authored gait. Preview the stalker lunge to see the wolf timing.';
+    if($('renderer').value==='reference')$('motion-note').textContent='The authored gait plays in all four views. Walk route includes straights, diagonals, and turns.';
   }catch{
     if($('renderer').value==='reference'){
       $('renderer').value='rig';
@@ -60,6 +62,22 @@ $('stalker-lunge').onclick=()=>{
   const distance=t=>Math.abs(t.x-player.x)+3.2*Math.abs(t.y-player.y)+((t.x-player.x)*direction<0?160:0);
   const target=targets.reduce((nearest,t)=>distance(t)<distance(nearest)?t:nearest);
   lunge={target,start:clock,facing:player.x<target.x?-1:1,track:usingReference()?.stalker};
+};
+function stopRoute(){
+  if(!route)return;
+  route=0;
+  $('walk-route').textContent='Walk route';
+  $('walk-route').setAttribute('aria-pressed','false');
+}
+$('walk-route').onclick=()=>{
+  if(route){stopRoute();return;}
+  releaseInput();
+  const [x,y]=routePoints[0];
+  Object.assign(player,{x,y,vx:0,vy:0,walk:0,heading:1});
+  if(rig)actors[0]=createRigVisual(rig);
+  route=1;
+  $('walk-route').textContent='Stop route';
+  $('walk-route').setAttribute('aria-pressed','true');
 };
 function syncSettings(){
   for(const input of tuning){
@@ -92,23 +110,23 @@ $('import').onchange=async e=>{
 const moves={KeyW:'up',ArrowUp:'up',KeyA:'left',ArrowLeft:'left',KeyS:'down',ArrowDown:'down',KeyD:'right',ArrowRight:'right'};
 function play(name){if($('audio').checked)sound.play(name);}
 $('audio').onchange=()=>{if($('audio').checked)sound.start();};
-function fire(){if(actors&&!player.aiming)queued=true;}
+function fire(){if(actors&&!player.aiming){stopRoute();queued=true;}}
 window.addEventListener('keydown',event=>{
   if(!moves[event.code]&&event.code!=='Space'&&event.code!=='KeyJ')return;
   if(event.target.closest?.('input')||
     (!event.code.startsWith('Key')&&event.target.closest?.('select'))||
     (!moves[event.code]&&event.target.closest?.('button,summary,a')))return;
   event.preventDefault();
-  if(moves[event.code])keys.add(event.code);
+  if(moves[event.code]){stopRoute();keys.add(event.code);}
   else if(!event.repeat)fire();
 });
 window.addEventListener('keyup',event=>keys.delete(event.code));
-function releaseInput(){keys.clear();pointers.clear();queued=false;}
+function releaseInput(){keys.clear();pointers.clear();queued=false;stopRoute();}
 window.addEventListener('blur',releaseInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseInput();});
 for(const button of document.querySelectorAll('[data-move]')){
   button.addEventListener('pointerdown',event=>{
-    button.setPointerCapture(event.pointerId);pointers.set(event.pointerId,button.dataset.move);
+    stopRoute();button.setPointerCapture(event.pointerId);pointers.set(event.pointerId,button.dataset.move);
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,event=>pointers.delete(event.pointerId));
 }
@@ -118,6 +136,18 @@ function held(dir){
   for(const key of keys)if(moves[key]===dir)return true;
   for(const value of pointers.values())if(value===dir)return true;
   return false;
+}
+function routeInput(){
+  const [x,y]=routePoints[route];
+  let dx=x-player.x,dy=y-player.y,distance=Math.hypot(dx,dy);
+  if(distance<4){
+    if(route===routePoints.length-1){stopRoute();return [0,0];}
+    route++;
+    const next=routePoints[route];
+    dx=next[0]-player.x;dy=next[1]-player.y;distance=Math.hypot(dx,dy);
+  }
+  const scale=Math.max(10,distance);
+  return [dx/scale,dy/scale];
 }
 function update(dt){
   if(queued){queued=false;player.aiming=true;player.attack=0;show('Taking aim');}
@@ -130,6 +160,7 @@ function update(dt){
     }
   }
   let dx=Number(held('right'))-Number(held('left')),dy=Number(held('down'))-Number(held('up'));
+  if(route)[dx,dy]=routeInput();
   const mag=Math.hypot(dx,dy);
   if(mag>1){dx/=mag;dy/=mag;}
   if(mag&&!player.aiming)player.heading=Math.abs(dx)>Math.abs(dy)?dx>0?1:3:dy>0?0:2;
@@ -143,7 +174,7 @@ function update(dt){
   player.moving=Math.hypot(player.x-oldX,player.y-oldY)>dt*6;
   const visual=actors[0];
   if(usingRig())sampleArbalist(rig,visual,{...player,now:clock,windup:weapon.windup,end:weapon.end,
-    walkTrack:usingReference()?.human},config);
+    motionReference:usingReference()},config);
   if(lunge&&clock-lunge.start>1.13)lunge=null;
   if(shot){
     const step=Math.min(shot.left,600*dt);
@@ -216,7 +247,7 @@ function paintBolt(){
 }
 function draw(){
   const width=canvas.width/renderScale,height=canvas.height/renderScale;
-  const count=Number($('actors').value),markers=$('markers').checked,articulated=usingRig(),walkTrack=usingReference()?.human;
+  const count=Number($('actors').value),markers=$('markers').checked,articulated=usingRig(),motionReference=usingReference();
   const zoom=Math.max(width/1150,height/650,.64)*Number($('scale').value);
   camera.w=width/zoom;camera.h=height/zoom;
   camera.x=clamp(player.x-camera.w*.43,0,Math.max(0,world.width-camera.w));
@@ -242,7 +273,7 @@ function draw(){
     const x=player.x+((i-1)%3-1)*separation;
     const y=player.y-46-Math.floor((i-1)/3)*66;
     const [dx,dy]=headings[i%4],pace=Math.sin(clock*2+i)*19;
-    const demo={x:x+dx*pace,y:y+dy*pace,heading:i%4,now:clock,walk:clock+i*.38,walkTrack,
+    const demo={x:x+dx*pace,y:y+dy*pace,heading:i%4,now:clock,walk:clock+i*.38,motionReference,
       moving:true,aiming:player.aiming,attack:player.attack,windup:weapon.windup,end:weapon.end};
     if(articulated)sampleArbalist(rig,actors[i],demo,config);
     if(articulated&&low&&!markers)paintArbalistCrowd(ctx,rig,actors[i],demo.x,demo.y,clock);
@@ -270,7 +301,7 @@ try{
   legacyArt={bow,motion,blade};actors=Array.from({length:8},()=>rig&&createRigVisual(rig));
   if(!rig){$('renderer').value='legacy';$('renderer').disabled=true;}
   terrain=terrainRenderer(overview);
-  $('shoot').disabled=false;$('stalker-lunge').disabled=false;
+  $('shoot').disabled=false;$('stalker-lunge').disabled=false;$('walk-route').disabled=false;
   resize();show(rig?'Watch line ready':'Rig unavailable · Shipped sprites');requestAnimationFrame(loop);
 }catch(error){
   show('Practice field could not load. Reload to retry.');console.error(error);

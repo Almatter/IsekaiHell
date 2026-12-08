@@ -25,7 +25,8 @@
     </section>
     <p class="instructions">Move and turn with WASD, the arrow keys, or the touch pad. Fire in your facing direction with Space, left click, or Fire.</p>
     <div class="toolbar">
-      <label>Hero art <select id="renderer"><option value="rig">Articulated</option><option value="legacy">Shipped sprites</option></select></label>
+      <label>Animation <select id="renderer"><option value="rig">Current rig</option><option value="reference">Authored motion trial</option><option value="legacy">Shipped sprites</option></select></label>
+      <button id="stalker-lunge" type="button" disabled>Preview stalker lunge</button>
       <label>Scale <select id="scale"><option value="1">Field</option><option value="2">Close-up</option></select></label>
       <label>Actors <select id="actors"><option>1</option><option>4</option><option>8</option></select></label>
       <label><input type="checkbox" id="markers"> Sockets</label>
@@ -33,6 +34,7 @@
       <label><input type="checkbox" id="low"> Low graphics</label>
       <label><input type="checkbox" id="audio"> Sound</label>
     </div>
+    <p class="instructions" id="motion-note" aria-live="polite">The authored trial changes the east/west walk and the stalker lunge.</p>
     <details>
       <summary>Motion tuning</summary>
       <div class="tuning">
@@ -50,6 +52,6 @@
       </div>
     </details>
   </main>
-  <script type="module" src="./arbalist-lab.mjs?v=5"></script>
+  <script type="module" src="./arbalist-lab.mjs?v=6"></script>
 </body>
 </html>

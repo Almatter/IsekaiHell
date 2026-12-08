@@ -85,7 +85,8 @@ export function createRigVisual(rig){
   const pose=rig.local.carry.slice();
   return {pose,world:pose.slice(),origin:pose.slice(),target:pose.slice(),stridePhase:0,walkWeight:0,
     strideWidth:1,lastX:NaN,lastY:NaN,lastTime:NaN,aiming:false,mode:'ready',heading:1,axis:[],
-    axisAngles:new Float32Array(8), feet:new Float32Array(6), cloth:new Float32Array(2), skirt:0, axialWalk:0,
+    axisAngles:new Float32Array(8), feet:new Float32Array(6), cloth:new Float32Array(2),
+    referencePose:new Float32Array(9), skirt:0, axialWalk:0,
     crowdOffset:(nextCrowdOffset++%4)/4};
 }
 function compose(rig,{pose,world}){
@@ -143,7 +144,7 @@ function footX(phase,stride){
 }
 const swingPhase=p=>p<stanceEnd?0:(p-stanceEnd)/(1-stanceEnd);
 const footLift=s=>Math.sin(s*Math.PI)**2;
-function legs(rig,visual,config,aim){
+function legs(rig,visual,config,aim,reference){
   const {world,stridePhase,walkWeight,feet}=visual;
   const near=wrap(stridePhase),far=wrap(stridePhase+.5);
   const weight=walkWeight;
@@ -154,16 +155,26 @@ function legs(rig,visual,config,aim){
     const k=rig.ids.get(thigh)*3;
     const [hipX,hipY]=point(world,pelvis,i?2:-2,14.5-(i?2*(1-weight):0));
     world[k]=hipX;world[k+1]=hipY;
-    const swing=swingPhase(phase),lift=footLift(swing);
+    const swing=swingPhase(phase);
+    const key=3+i*3;
+    const lift=reference&&swing?reference[key]*1.26:footLift(swing);
     const restX=i?130:119,bracedX=i?143:112;
-    const x=restX+(footX(phase,stride)-(i?17:7))*weight;
+    const advance=reference&&swing?reference[key+2]*stride*.55:0;
+    const x=restX+(footX(phase,stride)+advance-(i?17:7))*weight;
     const y=(i?223:227)-rig.soleDepth-config.lift*lift*weight;
-    const pitch=weight?Math.sin(swing*Math.PI*2)*lift*.29*weight:0;
+    const pitch=weight&&swing?(reference?reference[key+1]*.46:Math.sin(swing*Math.PI*2)*lift*.29)*weight:0;
     attachLeg(rig,world,thigh,boot,x+(bracedX-x)*aim,y,pitch,feet,i*3);
   }
 }
 
-export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,windup=.30,end=.72},config=defaultMotion){
+function walkReference(v,track){
+  const frame=v.stridePhase*track.length,i=Math.floor(frame),t=frame-i;
+  const a=track[i],b=track[(i+1)%track.length];
+  for(let k=0;k<9;k++)v.referencePose[k]=a[k]+(b[k]-a[k])*t;
+  return v.referencePose;
+}
+
+export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,windup=.30,end=.72,walkTrack},config=defaultMotion){
   const dt=Number.isFinite(v.lastTime)?clamp(now-v.lastTime,0,.05):0;
   const dx=x-v.lastX,dy=y-v.lastY;
   const travel=Math.hypot(dx,dy);
@@ -189,6 +200,7 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
     return v;
   }
   const {carry,brace,release,recoil}=rig.local;
+  const reference=!aiming&&walkTrack?walkReference(v,walkTrack):null;
   if(turned)v.pose.set(carry);
   if(aiming&&!v.aiming)v.origin.set(v.pose);
   v.aiming=aiming;
@@ -213,17 +225,18 @@ export function sampleArbalist(rig,v,{x,y,now,heading=1,attack=0,aiming=false,wi
     const transfer=Math.sin(cycle),rise=Math.cos(cycle*2-.46);
     const chest=rig.ids.get('chest')*3,head=rig.ids.get('head')*3,tail=rig.ids.get('tail')*3;
     v.pose[0]+=transfer*w*1.10;
-    v.pose[1]+=(6.6+rise*(.85+config.bob))*w+Math.sin(now*2.1)*.42*(1-w);
+    const riseAmount=reference?-reference[0]*(55+config.bob*14):rise*(.85+config.bob);
+    v.pose[1]+=(6.6+riseAmount)*w+Math.sin(now*2.1)*.42*(1-w);
     v.pose[2]+=transfer*w*.048;
     v.pose[chest]+=Math.sin(cycle-.44)*w*1.2;
-    v.pose[chest+2]+=(.067-transfer*.092+rise*.020)*w;
-    v.pose[head+2]+=Math.sin(cycle-.92)*w*.075-rise*w*.011;
+    v.pose[chest+2]+=(reference ? .072-transfer*.083+reference[1]*3.9 : .067-transfer*.092+rise*.020)*w;
+    v.pose[head+2]+=(reference?reference[2]*1.75:Math.sin(cycle-.92)*.075-rise*.011)*w;
     v.pose[rig.ids.get('nearSleeve')*3+2]+=Math.sin(cycle-.81)*w*.025;
     v.pose[rig.ids.get('nearArm')*3+2]+=Math.sin(cycle-1.32)*w*.014;
     v.pose[tail+2]+=Math.sin(cycle-.65)*w*.033+Math.sin(now*1.68)*.041;
   }
   compose(rig,v);
-  legs(rig,v,config,aim);
+  legs(rig,v,config,aim,reference);
   const near=rig.ids.get('nearThigh')*3,far=rig.ids.get('farThigh')*3,hip=rig.ids.get('pelvis')*3;
   const nearAngle=angleDelta(v.world[hip+2],v.world[near+2]);
   const farAngle=angleDelta(v.world[hip+2],v.world[far+2]);

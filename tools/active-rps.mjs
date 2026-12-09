@@ -7,7 +7,15 @@ export const sources = {
   recruit: '1277804873429159967'
 };
 
-const manuallyCompleted = ['iwakuroleplay.com:211143', 'iwakuroleplay.com:211205'];
+const manuallyCompleted = [
+  'iwakuroleplay.com:211143',
+  'iwakuroleplay.com:211205',
+  'roleplayerguild.com:196755',
+  'roleplayerguild.com:196841',
+  'roleplayerguild.com:196996',
+  'iwakuroleplay.com:212072',
+  'discord:1519840754720182302'
+];
 const confirmedTitles = {'rpol.net:79781:14': '[Ryke - Ryken/Territory] Ryken Roads'};
 const fingerprint = key => createHash('sha256').update(key).digest('hex');
 

@@ -19,6 +19,12 @@ const manuallyCompleted = [
 const confirmedTitles = {'rpol.net:79781:14': '[Ryke - Ryken/Territory] Ryken Roads'};
 const fingerprint = key => createHash('sha256').update(key).digest('hex');
 
+export function discordStartedAt(link) {
+  if (!link?.channel || !/^\d{17,20}$/.test(link.channel)) return null;
+  const milliseconds = Number((BigInt(link.channel) >> 22n) + 1420070400000n);
+  return new Date(milliseconds).toISOString();
+}
+
 const rpGuild = '520761417889218561';
 const hosts = {
   'roleplayerguild.com': 'Roleplayer Guild',
@@ -151,8 +157,11 @@ export function buildActiveRps({active, completed, completedHashes = [], channel
     const summary = clean(previews[key]?.summary, 360) || (isPublicForum && clean(link.embed?.description, 360));
     const image = isPublicForum && (link.embed?.image?.url || link.embed?.thumbnail?.url);
     const newest = !previous || Date.parse(link.timestamp) >= Date.parse(previous.addedAt);
+    const startedAt = previews[key]?.startedAt || discordStartedAt(link);
+    const firstListedAt = !previous || Date.parse(link.timestamp) < Date.parse(previous.firstListedAt) ? link.timestamp : previous.firstListedAt;
     cards.set(key, {
       title, url: newest ? link.url : previous.url, platform: link.platform, addedAt: newest ? link.timestamp : previous.addedAt,
+      firstListedAt, ...(startedAt ? {startedAt} : {}),
       ...(summary || previous?.summary ? {summary: summary || previous.summary} : {}),
       ...(typeof image === 'string' && image.startsWith('https://') ? {image} : previous?.image ? {image: previous.image} : {})
     });

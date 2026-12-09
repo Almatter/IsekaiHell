@@ -13,7 +13,26 @@
     return node;
   }
 
-  function card(item) {
+  function capDate(started) {
+    const month = started.getUTCMonth() + 3;
+    const endOfMonth = new Date(Date.UTC(started.getUTCFullYear(), month + 1, 0)).getUTCDate();
+    const cap = new Date(started);
+    cap.setUTCMonth(month, Math.min(started.getUTCDate(), endOfMonth));
+    return cap;
+  }
+
+  function maturityBadge(item, now) {
+    const start = new Date(item.startedAt || item.firstListedAt);
+    if (!(now >= capDate(start))) return null;
+    const notice = element('p');
+    notice.className = 'rp-maturity';
+    notice.title = (item.startedAt ? 'Started ' : 'Listed as active by ') + date.format(start);
+    notice.append(element('strong', 'Cap maturity'), element('span', 'No more points accrue. Wrap up or continue in a new part.'));
+    if (!item.startedAt) notice.append(element('small', notice.title));
+    return notice;
+  }
+
+  function card(item, now) {
     const link = element('a');
     link.className = 'rp-card';
     link.href = item.url;
@@ -33,6 +52,8 @@
     const time = element('time', 'Posted ' + date.format(posted));
     time.dateTime = posted.toISOString();
     link.append(time);
+    const maturity = maturityBadge(item, now);
+    if (maturity) link.append(maturity);
     if (item.summary) link.append(element('p', item.summary));
     if (item.tags?.length) {
       const tags = element('ul');
@@ -51,7 +72,8 @@
     const newest = (a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt);
     const ordered = [...active].sort(sort.value === 'title'
       ? (a, b) => titles.compare(a.title, b.title) || newest(a, b) : newest);
-    results.replaceChildren(...ordered.map(card));
+    const now = new Date();
+    results.replaceChildren(...ordered.map(item => card(item, now)));
   }
 
   sort.addEventListener('change', render);

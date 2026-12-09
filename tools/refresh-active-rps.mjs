@@ -12,9 +12,11 @@ const current = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 const completedHashes = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, 'utf8')) : [];
 const previousPreviews = Object.fromEntries(current.items.flatMap(item => {
   const key = rpLink(item.url)?.key;
-  return key && item.summary ? [[key, {summary: item.summary}]] : [];
+  return key && (item.summary || item.startedAt) ? [[key, {summary: item.summary, startedAt: item.startedAt}]] : [];
 }));
-const report = buildActiveRps({...input, completedHashes, previews: {...previousPreviews, ...input.previews}});
+const previews = {...previousPreviews};
+for (const [key, details] of Object.entries(input.previews || {})) previews[key] = {...previews[key], ...details};
+const report = buildActiveRps({...input, completedHashes, previews});
 fs.writeFileSync(statePath, JSON.stringify(report.completedHashes, null, 2) + '\n');
 fs.writeFileSync(manifestPath, JSON.stringify({updatedAt: report.updatedAt, items: report.items}, null, 2) + '\n');
 console.log(JSON.stringify({

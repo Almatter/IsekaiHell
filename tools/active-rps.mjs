@@ -14,7 +14,10 @@ const manuallyCompleted = [
   'roleplayerguild.com:196841',
   'roleplayerguild.com:196996',
   'iwakuroleplay.com:212072',
-  'discord:1519840754720182302'
+  'discord:1519840754720182302',
+  'roleplayerguild.com:200888',
+  'roleplayerguild.com:200497',
+  'discord:1538506750666473543'
 ];
 const confirmedTitles = {'rpol.net:79781:14': '[Ryke - Ryken/Territory] Ryken Roads'};
 const fingerprint = key => createHash('sha256').update(key).digest('hex');

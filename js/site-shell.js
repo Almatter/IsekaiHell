@@ -71,7 +71,7 @@ $(function(){
   window.addEventListener('storage',event=>{
     if(event.key===storageKey||event.key===null)restoreFxPreference();
   });
-  const soundControls='.ui-btn,.site-link,.lore-nav-button,.country-card,.race-directory button,.race-tree-button,.race-tree-card,.gateway-card,.registry-card,.tutorial-choice,.tutorial-next,.tutorial-control,.codex-term,.rules-hud-toggle,summary';
+  const soundControls='.ui-btn,.site-link,.lore-nav-button,.country-card,.race-directory button,.race-tree-button,.race-tree-card,.gateway-card,.registry-card,.rp-card,.tutorial-choice,.tutorial-next,.tutorial-control,.codex-term,.rules-hud-toggle,summary';
   if(!document.querySelector('#btnSound'))$(document).on('mouseenter focusin',soundControls,function(){const now=performance.now();if(now-lastHover>75){lastHover=now;sound('hover')}}).on('pointerdown',soundControls,()=>sound('click'));
   window.IHSiteSound={sound,setTrack,setContext,setGroup,getPrefs:()=>({...prefs})};
 });

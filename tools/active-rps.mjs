@@ -94,7 +94,7 @@ function messageLinks(message) {
     if (!rp) return null;
     const embed = (message.embeds || []).find(item => rpLink(item.url || '')?.key === rp.key);
     const title = clean(labels.get(raw), 150);
-    return {...rp, title: /^https?:/i.test(title) ? '' : title, embed, timestamp: message.timestamp};
+    return {...rp, title: /^https?:/i.test(title) ? '' : title, embed, timestamp: message.timestamp, postedBy: clean(message.author?.username, 80)};
   }).filter(Boolean);
 }
 
@@ -159,9 +159,11 @@ export function buildActiveRps({active, completed, completedHashes = [], channel
     const newest = !previous || Date.parse(link.timestamp) >= Date.parse(previous.addedAt);
     const startedAt = previews[key]?.startedAt || discordStartedAt(link);
     const firstListedAt = !previous || Date.parse(link.timestamp) < Date.parse(previous.firstListedAt) ? link.timestamp : previous.firstListedAt;
+    const postedBy = newest ? link.postedBy : previous.postedBy;
     cards.set(key, {
       title, url: newest ? link.url : previous.url, platform: link.platform, addedAt: newest ? link.timestamp : previous.addedAt,
       firstListedAt, ...(startedAt ? {startedAt} : {}),
+      ...(postedBy ? {postedBy} : {}),
       ...(summary || previous?.summary ? {summary: summary || previous.summary} : {}),
       ...(typeof image === 'string' && image.startsWith('https://') ? {image} : previous?.image ? {image: previous.image} : {})
     });

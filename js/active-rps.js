@@ -49,9 +49,12 @@
     }
     link.append(element('h2', item.title));
     const posted = new Date(item.addedAt);
-    const time = element('time', 'Posted ' + date.format(posted));
+    const time = element('time', date.format(posted));
     time.dateTime = posted.toISOString();
-    link.append(time);
+    const attribution = element('p');
+    attribution.className = 'rp-attribution';
+    attribution.append(document.createTextNode(item.postedBy ? 'Posted by @' + item.postedBy + ' · ' : 'Posted '), time);
+    link.append(attribution);
     const maturity = maturityBadge(item, now);
     if (maturity) link.append(maturity);
     if (item.summary) link.append(element('p', item.summary));

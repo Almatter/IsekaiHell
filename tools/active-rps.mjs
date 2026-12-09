@@ -1,8 +1,15 @@
+import {createHash} from 'node:crypto';
+
 export const sources = {
   active: '1409308667379187764',
   moderator: '924104911602479174',
-  grades: '911276028020813875'
+  grades: '911276028020813875',
+  recruit: '1277804873429159967'
 };
+
+const manuallyCompleted = ['iwakuroleplay.com:211143', 'iwakuroleplay.com:211205'];
+const confirmedTitles = {'rpol.net:79781:14': '[Ryke - Ryken/Territory] Ryken Roads'};
+const fingerprint = key => createHash('sha256').update(key).digest('hex');
 
 const rpGuild = '520761417889218561';
 const hosts = {
@@ -77,7 +84,39 @@ function messageLinks(message) {
   }).filter(Boolean);
 }
 
-export function buildActiveRps({active, completed, channelNames = {}, postTopics = {}, previews = {}, now = new Date().toISOString()}) {
+function titleKey(title) {
+  return clean(title, 150).toLowerCase().replace(/\[\s*(?:ic|ooc)\s*\]|\(\s*(?:ic|ooc)\s*\)/g, '')
+    .normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function withRecruitmentTags(cards, recruitment, canonical) {
+  if (!recruitment) return cards;
+  const {threads, messages, tagNames} = recruitment;
+  const tagsByRp = new Map();
+  const cardsByTitle = new Map();
+  for (const [key, card] of cards) {
+    const title = titleKey(card.title);
+    cardsByTitle.set(title, cardsByTitle.has(title) ? null : key);
+  }
+  const starters = new Map(messages.map(message => [message.channel_id, message]));
+  for (const thread of threads) {
+    const tags = (thread.applied_tags || []).map(id => tagNames[id]).filter(Boolean);
+    if (!tags.length) continue;
+    const key = 'discord:' + thread.id;
+    const matches = new Set([key]);
+    const starter = starters.get(thread.id);
+    if (starter) for (const link of messageLinks(starter)) matches.add(canonical(link.key));
+    const matchingTitle = cardsByTitle.get(titleKey(thread.name));
+    if (matchingTitle) matches.add(matchingTitle);
+    for (const match of matches) {
+      if (!cards.has(match)) continue;
+      tagsByRp.set(match, new Set([...(tagsByRp.get(match) || []), ...tags]));
+    }
+  }
+  return new Map([...cards].map(([key, card]) => [key, tagsByRp.has(key) ? {...card, tags: [...tagsByRp.get(key)]} : card]));
+}
+
+export function buildActiveRps({active, completed, completedHashes = [], channelNames = {}, postTopics = {}, previews = {}, recruitment, now = new Date().toISOString()}) {
   const listed = active.flatMap(messageLinks);
   const completions = completed.flatMap(messageLinks);
   const postAliases = new Map(Object.entries(postTopics));
@@ -85,29 +124,36 @@ export function buildActiveRps({active, completed, channelNames = {}, postTopics
     if (link.postKey && link.key !== link.postKey) postAliases.set(link.postKey, link.key);
   }
   const canonical = key => postAliases.get(key) || key;
-  const complete = new Set(completions.map(link => canonical(link.key)));
+  const complete = new Set([...manuallyCompleted, ...completions.map(link => canonical(link.key))]);
+  const hashes = new Set([...completedHashes, ...[...complete].map(fingerprint)]);
+  for (const link of listed) {
+    if (link.postKey && hashes.has(fingerprint(link.postKey))) hashes.add(fingerprint(canonical(link.key)));
+  }
   const cards = new Map();
   for (const link of listed) {
     const key = canonical(link.key);
-    if (complete.has(key)) continue;
+    if (hashes.has(fingerprint(key))) continue;
     const channelName = clean(channelNames[link.channel], 150);
     if (/\((?:finished|complete|completed)\)\s*$/i.test(channelName)) continue;
     const previous = cards.get(key);
     const embedTitle = link.channel || link.platform === 'Google Docs' ? '' : clean(link.embed?.title, 150);
-    const title = link.title || channelName || embedTitle || previous?.title ||
+    const title = clean(previews[key]?.title, 150) || confirmedTitles[key] || link.title || channelName || embedTitle || previous?.title ||
       clean(link.slug?.replace(/-/g, ' '), 150) || link.platform + ' RP';
     const isPublicForum = !link.channel && link.platform !== 'Google Docs';
     const summary = clean(previews[key]?.summary, 360) || (isPublicForum && clean(link.embed?.description, 360));
     const image = isPublicForum && (link.embed?.image?.url || link.embed?.thumbnail?.url);
+    const newest = !previous || Date.parse(link.timestamp) >= Date.parse(previous.addedAt);
     cards.set(key, {
-      title, url: link.url, platform: link.platform, addedAt: link.timestamp,
+      title, url: newest ? link.url : previous.url, platform: link.platform, addedAt: newest ? link.timestamp : previous.addedAt,
       ...(summary || previous?.summary ? {summary: summary || previous.summary} : {}),
       ...(typeof image === 'string' && image.startsWith('https://') ? {image} : previous?.image ? {image: previous.image} : {})
     });
   }
+  const tagged = withRecruitmentTags(cards, recruitment, canonical);
   return {
     updatedAt: now,
-    items: [...cards.values()].sort((a, b) => b.addedAt.localeCompare(a.addedAt)),
+    items: [...tagged.values()].sort((a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt)),
+    completedHashes: [...hashes].sort(),
     unresolvedCompletionPosts: [...complete].filter(key => key.startsWith('roleplayerguild-post:')).length
   };
 }

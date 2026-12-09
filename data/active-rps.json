@@ -1,11 +1,15 @@
 {
-  "updatedAt": "2026-12-09T01:17:06.973Z",
+  "updatedAt": "2026-12-09T01:41:22.166Z",
   "items": [
     {
       "title": "[IC] Expedition 13",
       "url": "https://discord.com/channels/520761417889218561/1579966648754901163",
       "platform": "Discord",
-      "addedAt": "2026-12-08T21:37:57.431000+00:00"
+      "addedAt": "2026-12-08T21:37:57.431000+00:00",
+      "tags": [
+        "Exploration",
+        "Combat"
+      ]
     },
     {
       "title": "beastyen into senbei dokoro the republic",
@@ -18,27 +22,46 @@
       "url": "https://discord.com/channels/520761417889218561/1579657137368469545",
       "platform": "Discord",
       "addedAt": "2026-12-08T00:47:54.988000+00:00",
-      "summary": "The party arrives in a small village on an assignment from Seraphine."
+      "summary": "The party arrives in a small village on an assignment from Seraphine.",
+      "tags": [
+        "Closed",
+        "Every Other Day",
+        "Combat"
+      ]
     },
     {
       "title": "12 Princesses",
       "url": "https://discord.com/channels/520761417889218561/1579650027947827270",
       "platform": "Discord",
       "addedAt": "2026-12-08T00:29:20.565000+00:00",
-      "summary": "Seraphine’s assignment takes the party to the Rosenhart mansion."
+      "summary": "Seraphine’s assignment takes the party to the Rosenhart mansion.",
+      "tags": [
+        "Exploration",
+        "Every Other Day",
+        "Social"
+      ]
     },
     {
       "title": "Grim Hunters Guild Bar",
       "url": "https://discord.com/channels/520761417889218561/1579205152991215637",
       "platform": "Discord",
       "addedAt": "2026-12-06T18:48:59.605000+00:00",
-      "summary": "An in-character gathering spot for Grim Hunters Guild members between missions."
+      "summary": "An in-character gathering spot for Grim Hunters Guild members between missions.",
+      "tags": [
+        "Every Day",
+        "Tea Party",
+        "Recruiting",
+        "Social"
+      ]
     },
     {
       "title": "[IC] Into the Arena!",
       "url": "https://discord.com/channels/520761417889218561/1577473573650694164",
       "platform": "Discord",
-      "addedAt": "2026-12-01T23:58:55.796000+00:00"
+      "addedAt": "2026-12-01T23:58:55.796000+00:00",
+      "tags": [
+        "Closed"
+      ]
     },
     {
       "title": "The Deep:Deep Magic",
@@ -51,7 +74,13 @@
       "url": "https://discord.com/channels/520761417889218561/1568504103519264919",
       "platform": "Discord",
       "addedAt": "2026-11-30T16:12:41.648000+00:00",
-      "summary": "Travelers enter Aslan, a city of high bridges, hanging gardens, and airborne vessels."
+      "summary": "Travelers enter Aslan, a city of high bridges, hanging gardens, and airborne vessels.",
+      "tags": [
+        "Exploration",
+        "Every Other Day",
+        "Combat",
+        "Social"
+      ]
     },
     {
       "title": "the drying west empire",
@@ -63,7 +92,12 @@
       "title": "Wildfang Festival",
       "url": "https://discord.com/channels/520761417889218561/1572374978924646500",
       "platform": "Discord",
-      "addedAt": "2026-11-18T01:04:08.470000+00:00"
+      "addedAt": "2026-11-18T01:04:08.470000+00:00",
+      "tags": [
+        "Every Other Day",
+        "Combat",
+        "Social"
+      ]
     },
     {
       "title": "isekai hell west empire last bell run",
@@ -75,7 +109,10 @@
       "title": "[IC] Trouble at the Old Silvermine",
       "url": "https://discord.com/channels/520761417889218561/1567159959668391966",
       "platform": "Discord",
-      "addedAt": "2026-11-03T12:54:52.681000+00:00"
+      "addedAt": "2026-11-03T12:54:52.681000+00:00",
+      "tags": [
+        "Every 3 day"
+      ]
     },
     {
       "title": "ih republic beastyen into sakagura",
@@ -99,19 +136,37 @@
       "title": "a friend in need is a friend indeed widersia",
       "url": "https://www.roleplayerguild.com/topics/201345-a-friend-in-need-is-a-friend-indeed-widersia/ic",
       "platform": "Roleplayer Guild",
-      "addedAt": "2026-10-16T21:47:17.323000+00:00"
+      "addedAt": "2026-10-16T21:47:17.323000+00:00",
+      "tags": [
+        "Once A Week",
+        "Every 3 day"
+      ]
     },
     {
       "title": "Unfamiliar Quarry",
       "url": "https://www.roleplayerguild.com/topics/201312-isekai-hell-unfamiliar-quarry/ic",
       "platform": "Roleplayer Guild",
-      "addedAt": "2026-10-08T21:51:24.749000+00:00"
+      "addedAt": "2026-10-08T21:51:24.749000+00:00",
+      "tags": [
+        "Recruiting",
+        "Combat",
+        "Social",
+        "Once A Week",
+        "Exploration"
+      ]
     },
     {
       "title": "Kings of Scrap and Coin",
       "url": "https://discord.com/channels/520761417889218561/1550715128478048266",
       "platform": "Discord",
-      "addedAt": "2026-10-03T19:16:45.946000+00:00"
+      "addedAt": "2026-10-03T19:16:45.946000+00:00",
+      "tags": [
+        "Combat",
+        "Social",
+        "Exploration",
+        "Every 3 day",
+        "Closed"
+      ]
     },
     {
       "title": "ryke cult culling arc part 1 clearing cultist camp",
@@ -123,22 +178,35 @@
       "title": "ic republic breaking bones",
       "url": "https://www.roleplayerguild.com/topics/201248-ic-republic-breaking-bones/ic",
       "platform": "Roleplayer Guild",
-      "addedAt": "2026-10-03T14:28:32.239000+00:00"
+      "addedAt": "2026-10-03T14:28:32.239000+00:00",
+      "tags": [
+        "Every 3 day",
+        "Recruiting",
+        "Combat"
+      ]
     },
     {
       "title": "my friends are in the air",
       "url": "https://discord.com/channels/520761417889218561/1553760201369329684",
       "platform": "Discord",
-      "addedAt": "2026-10-01T03:25:58.814000+00:00"
+      "addedAt": "2026-10-01T03:25:58.814000+00:00",
+      "tags": [
+        "Exploration",
+        "Every Day",
+        "Recruiting"
+      ]
     },
     {
       "title": "Iron Bloom 4",
       "url": "https://discord.com/channels/520761417889218561/1554670563677704192",
       "platform": "Discord",
-      "addedAt": "2026-10-01T03:25:19.947000+00:00"
+      "addedAt": "2026-10-01T03:25:19.947000+00:00",
+      "tags": [
+        "Recruiting"
+      ]
     },
     {
-      "title": "RPoL RP",
+      "title": "[Ryke - Ryken/Territory] Ryken Roads",
       "url": "https://rpol.net/display.cgi?gi=79781&ti=14&date=1790824987#bottom",
       "platform": "RPoL",
       "addedAt": "2026-10-01T03:25:00.716000+00:00"
@@ -147,7 +215,11 @@
       "title": "Why Are You Running?",
       "url": "https://www.roleplayerguild.com/topics/200239-republic-why-are-you-running/ic#post-5676908",
       "platform": "Roleplayer Guild",
-      "addedAt": "2026-09-08T15:14:22.020000+00:00"
+      "addedAt": "2026-09-08T15:14:22.020000+00:00",
+      "tags": [
+        "Once A Week",
+        "Recruiting"
+      ]
     },
     {
       "title": "ih meeting in inazawa village",
@@ -165,25 +237,45 @@
       "title": "[Ryke]The Pilferer of Mitoba Village(IC)",
       "url": "https://discord.com/channels/520761417889218561/1538506750666473543",
       "platform": "Discord",
-      "addedAt": "2026-08-16T11:18:39.093000+00:00"
+      "addedAt": "2026-08-16T11:18:39.093000+00:00",
+      "tags": [
+        "Once A Week",
+        "Every Other Day",
+        "Combat",
+        "Social"
+      ]
     },
     {
       "title": "Paizu Punching Pals",
       "url": "https://discord.com/channels/520761417889218561/1532699285169373326",
       "platform": "Discord",
-      "addedAt": "2026-07-31T17:50:31.199000+00:00"
+      "addedAt": "2026-07-31T17:50:31.199000+00:00",
+      "tags": [
+        "Combat",
+        "Social",
+        "Exploration",
+        "Once A Week",
+        "Every 3 day"
+      ]
     },
     {
       "title": "[IC] Into the Underbelly",
       "url": "https://discord.com/channels/520761417889218561/1519840754720182302",
       "platform": "Discord",
-      "addedAt": "2026-06-25T23:12:16.804000+00:00"
+      "addedAt": "2026-06-25T23:12:16.804000+00:00",
+      "tags": [
+        "Every 3 day"
+      ]
     },
     {
       "title": "That Which is Gleaned In Shadows",
       "url": "https://www.iwakuroleplay.com/threads/that-which-is-gleaned-in-shadows-east-empire-underground.212071/#post-4467769",
       "platform": "IwakuRoleplay",
-      "addedAt": "2025-12-04T02:11:27.801000+00:00"
+      "addedAt": "2025-12-04T02:11:27.801000+00:00",
+      "tags": [
+        "Exploration",
+        "Social"
+      ]
     },
     {
       "title": "The Wardens Toys",
@@ -204,23 +296,10 @@
       "addedAt": "2025-09-23T20:50:29.640000+00:00"
     },
     {
-      "title": "OPEN SIGNUPS - [Ryke - Ryken] Those Pesky Pests!",
-      "url": "https://www.iwakuroleplay.com/threads/ryke-ryken-those-pesky-pests.211205",
-      "platform": "IwakuRoleplay",
-      "addedAt": "2025-08-27T22:48:07.311000+00:00",
-      "summary": "For signing up, please visit our interest check here: https://www.iwakuroleplay.com/threads/a-high-fantasy-anime-experience.211206 ! The main hall of the Ryken Adventurer's Guild is a cacophony of life. Voices in a dozen different accents haggle, boast, and conspire, creating a constant hum..."
-    },
-    {
       "title": "ryken ryke the first steps",
       "url": "https://www.roleplayerguild.com/topics/196755-ryken-ryke-the-first-steps/ic",
       "platform": "Roleplayer Guild",
       "addedAt": "2025-08-27T22:47:44.137000+00:00"
-    },
-    {
-      "title": "the republic through the guilds black ledger",
-      "url": "https://www.iwakuroleplay.com/threads/the-republic-through-the-guilds-black-ledger.211143",
-      "platform": "IwakuRoleplay",
-      "addedAt": "2025-08-25T15:40:13.559000+00:00"
     }
   ]
 }

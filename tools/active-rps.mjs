@@ -46,12 +46,13 @@ function clean(value, length) {
 export function rpLink(raw) {
   let url;
   try { url = new URL(raw.replace(/[.,;!?]+$/, '')); } catch { return null; }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port) return null;
+  url.protocol = 'https:';
   const host = url.hostname.replace(/^www\./, '');
   const path = url.pathname;
   const parts = path.split('/').filter(Boolean);
   const number = value => /^\d+$/.test(value || '') ? value : '';
-  if (['discord.com', 'discordapp.com'].includes(host)) {
+  if (['discord.com', 'discordapp.com', 'canary.discord.com', 'ptb.discord.com'].includes(host)) {
     if (parts[0] !== 'channels' || parts[1] !== rpGuild || !number(parts[2]) || Object.values(sources).includes(parts[2])) return null;
     return {key: 'discord:' + parts[2], url: 'https://discord.com/channels/' + rpGuild + '/' + parts[2], platform: 'Discord', channel: parts[2]};
   }
@@ -59,14 +60,18 @@ export function rpLink(raw) {
   let id;
   let post;
   let slug;
+  const postAnchor = /^#post[-_]?(\d+)$/i.exec(url.hash)?.[1];
   if (host === 'roleplayerguild.com') {
     id = /^\/topics\/(\d+)(?:[-/]|$)/.exec(path)?.[1];
-    post = /^\/posts\/(\d+)(?:\/|$)/.exec(path)?.[1] || /^#post-(\d+)$/.exec(url.hash)?.[1];
+    post = /^\/posts\/(\d+)(?:\/|$)/.exec(path)?.[1] || (id && postAnchor);
     slug = id ? parts[1]?.replace(/^\d+-/, '') : '';
   } else if (host === 'iwakuroleplay.com' || host === 'rpnation.com') {
     const match = /^\/threads\/(?:([^/]+)\.)?(\d+)(?:\/|$)/.exec(path);
     slug = match?.[1];
     id = match?.[2];
+    post = /^\/posts\/(\d+)(?:\/|$)/.exec(path)?.[1]
+      || (path.replace(/\/$/, '') === '/goto/post' && number(url.searchParams.get('id')))
+      || (id && (postAnchor || /\/post-(\d+)(?:\/|$)/.exec(path)?.[1]));
   } else if (host === 'isekaihell.freeforums.net') {
     id = /^\/thread\/(\d+)(?:\/|$)/.exec(path)?.[1];
     slug = parts[2];
@@ -82,14 +87,15 @@ export function rpLink(raw) {
   }
   if (!id && !post) return null;
   const topicKey = id ? host + ':' + id : null;
-  return {key: topicKey || 'roleplayerguild-post:' + post, postKey: post ? 'roleplayerguild-post:' + post : null, url: url.href, platform: hosts[host], slug};
+  const postKey = post ? (host === 'roleplayerguild.com' ? 'roleplayerguild' : host) + '-post:' + post : null;
+  return {key: topicKey || postKey, postKey, url: url.href, platform: hosts[host], slug};
 }
 
-function messageLinks(message) {
+export function messageLinks(message) {
   const content = message.content || '';
-  const labels = new Map([...content.matchAll(/\[([^\]\n]+)\]\(<?(https:\/\/[^\s<>)]*)>?\)/gi)].map(m => [m[2], m[1]]));
+  const labels = new Map([...content.matchAll(/\[([^\]\n]+)\]\(<?(https?:\/\/[^\s<>)]*)>?\)/gi)].map(m => [m[2], m[1]]));
   const urls = [...new Set([
-    ...(content.match(/https:\/\/[^\s<>()\[\]]+/gi) || []),
+    ...(content.match(/https?:\/\/[^\s<>()\[\]]+/gi) || []),
     ...(message.embeds || []).map(embed => embed.url).filter(Boolean)
   ])];
   return urls.map(raw => {
@@ -99,6 +105,29 @@ function messageLinks(message) {
     const title = clean(labels.get(raw), 150);
     return {...rp, title: /^https?:/i.test(title) ? '' : title, embed, timestamp: message.timestamp, postedBy: clean(message.author?.username, 80)};
   }).filter(Boolean);
+}
+
+export async function resolvePostTopic(link, request = fetch) {
+  if (!link?.postKey || link.key !== link.postKey) return null;
+  let url = new URL(link.url);
+  const host = url.hostname.replace(/^www\./, '');
+  const signal = AbortSignal.timeout(5000);
+  try {
+    for (let hop = 0; hop < 5; hop++) {
+      const response = await request(url, {redirect: 'manual', signal});
+      const location = response.headers.get('location');
+      await response.body?.cancel();
+      if (![301, 302, 303, 307, 308].includes(response.status) || !location) return null;
+      url = new URL(location, url);
+      if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+          url.hostname.replace(/^www\./, '') !== host) return null;
+      const thread = rpLink(url.href);
+      if (thread && thread.key !== thread.postKey) return thread.key;
+    }
+  } catch {
+    // Keep this post pending when a forum is unavailable.
+  }
+  return null;
 }
 
 function titleKey(title) {
@@ -143,8 +172,9 @@ export function buildActiveRps({active, completed, completedHashes = [], channel
   const canonical = key => postAliases.get(key) || key;
   const complete = new Set([...manuallyCompleted, ...completions.map(link => canonical(link.key))]);
   const hashes = new Set([...completedHashes, ...[...complete].map(fingerprint)]);
-  for (const link of listed) {
-    if (link.postKey && hashes.has(fingerprint(link.postKey))) hashes.add(fingerprint(canonical(link.key)));
+  // A post can be identified after its submission has aged out of the Discord refresh window.
+  for (const [postKey, topicKey] of postAliases) {
+    if (hashes.has(fingerprint(postKey))) hashes.add(fingerprint(topicKey));
   }
   const cards = new Map();
   for (const link of listed) {
@@ -175,7 +205,6 @@ export function buildActiveRps({active, completed, completedHashes = [], channel
   return {
     updatedAt: now,
     items: [...tagged.values()].sort((a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt)),
-    completedHashes: [...hashes].sort(),
-    unresolvedCompletionPosts: [...complete].filter(key => key.startsWith('roleplayerguild-post:')).length
+    completedHashes: [...hashes].sort()
   };
 }

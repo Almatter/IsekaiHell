@@ -223,5 +223,16 @@ async function fetchRegistry(params,signal){
   return response.json();
 }
 
-root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,fetchRegistry,fetchHistory,gradeRequest};
+function itemLine({name,quantity}){
+  return quantity==null?name:`${quantity} × ${name}`;
+}
+
+function itemListText(character){
+  if(typeof character.itemsText==='string')return character.itemsText.replace(/\r\n?/g,'\n');
+  return (Array.isArray(character.rewardItems)?character.rewardItems:[])
+    .filter(item=>typeof item?.name==='string'&&item.name.trim())
+    .map(itemLine).join('\n');
+}
+
+root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,fetchRegistry,fetchHistory,gradeRequest,itemLine,itemListText};
 })(typeof window==='undefined'?globalThis:window);

@@ -27,7 +27,7 @@ function defaultState(){return {
   identity:{name:'',player:'',raceTitle:'',imageUrl:'',gender:'',height:'',weight:'',languages:['Common','Terran'],features:'',backstory:'',currentLife:''},
   origin:{type:'isekai',size:'medium',scoopPoints:0,evolutionPath:'variant',evolutionTier:'mundane',tree:'prime',parents:[],perk:'Chosen Path',chosenPathSkill:'',chosenPathDetail:'',bornTargets:[],versatileItem:'melee',versatileStat:'Strength',raceId:'',raceOverrideReason:'',freeSkillDetail:''},
   stats:{Strength:'F',Precision:'F',Intelligence:'F',Vitality:'F',Speed:'F'},
-  skills:[], techniques:[], affinities:[], equipment:[], switchLinks:[], assets:[], abilities:[], titles:[], criminalTitles:[], classes:[], customRows:[], rewardItems:[],
+  skills:[], techniques:[], affinities:[], equipment:[], switchLinks:[], assets:[], abilities:[], titles:[], criminalTitles:[], classes:[], customRows:[], itemsText:'',
   skillGrants:{}, followers:{buddy:null,minions:{},companions:{}},
   ui:{sound:false,ambient:false,musicTrack:'wayfarer',skillPreview:'',raceFilterTree:'Prime'}
 };}
@@ -181,6 +181,7 @@ function bindGlobal(){
   $('#languageOne').on('input',function(){state.identity.languages=state.identity.languages||['Common',treeLanguage(state.origin.tree)];state.identity.languages[0]=this.value});
   $('#languageTwo').on('input',function(){state.identity.languages=state.identity.languages||['Common',treeLanguage(state.origin.tree)];state.identity.languages[1]=this.value});
   $('#featuresText').on('input',function(){state.identity.features=this.value});$('#backstory').on('input',function(){state.identity.backstory=this.value});$('#currentLife').on('input',function(){state.identity.currentLife=this.value});
+  $('#itemList').on('input',function(){if(!sharedCharacter&&!loadingShare)state.itemsText=this.value});
   $('#originChoices').on('click','.choice-card',function(){state.origin.type=$(this).data('origin');if(state.origin.evolutionPath==='variant')state.origin.perk='Chosen Path';renderAll()});
   $('#sizeSelect').on('change',function(){state.origin.size=this.value;renderAll()});
   $('#earnedPoints').on('input change',function(){state.earnedPoints=pointAmount(this.value);renderAll()});
@@ -225,7 +226,7 @@ function bindGlobal(){
   $(document).on('change','select,input[type="checkbox"],input[type="radio"]',function(){playUiSound('select')});
   $(document).on('mouseenter focusin','.ui-btn,.step,.choice-card,.site-link,.race-card summary,.class-card summary,.grant-section summary,.select2-selection',function(){if($(this).is(':disabled'))return;const now=performance.now();if(now-lastHoverSound>75){lastHoverSound=now;playUiSound('hover')}});
 }
-function showStep(step){$('.step').removeClass('active').filter(`[data-step="${step}"]`).addClass('active');$('.step-panel').removeClass('active').filter(`[data-panel="${step}"]`).addClass('active');$('#mobileStepSelect').val(step).trigger('change.select2');if(step==='review')renderReview();if(step==='crafting')renderCrafting();if(step==='history')loadHistory();if(step==='grades')renderGradeAccess();if(step==='gear')renderRewardItems();playUiSound('transition');window.scrollTo({top:0,behavior:'smooth'})}
+function showStep(step){$('.step').removeClass('active').filter(`[data-step="${step}"]`).addClass('active');$('.step-panel').removeClass('active').filter(`[data-panel="${step}"]`).addClass('active');$('#mobileStepSelect').val(step).trigger('change.select2');if(step==='review')renderReview();if(step==='crafting')renderCrafting();if(step==='history')loadHistory();if(step==='grades')renderGradeAccess();if(step==='gear')renderItemList();playUiSound('transition');window.scrollTo({top:0,behavior:'smooth'})}
 function renderOriginStatic(){
   $('#originChoices').html(Object.entries(M.origins).map(([id,o])=>`<div class="choice-card" data-origin="${id}"><strong>${esc(o.name)}</strong><span>${esc(o.freeSkillNote)}</span></div>`).join(''));
   $('#sizeSelect').html(M.sizes.map(s=>`<option value="${esc(s.id)}">${s.name}${s.pointDelta>0?' (+'+s.pointDelta+' pts)':s.pointDelta<0?' ('+s.pointDelta+' pts)':''}</option>`).join(''));
@@ -708,10 +709,10 @@ function editAsset(id){
 }
 function renderAssets(){let html=systemAssets().map(r=>`<div class="selected-row system-asset"><div><div class="row-title">${esc(r.name)} <span class="pill">SYSTEM F ASSET</span><span class="pill">FREE</span></div><div class="row-meta">${esc(r.notes)}</div></div></div>`).join('');html+=state.assets.map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">F ASSET</span>${r.createsTitle!==false?`<span class="pill">TITLE: ${esc(r.titleName||r.name)}</span>`:''}</div><div class="row-meta">${assetCost(r)} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-asset="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-asset="${esc(r.id)}">×</button></div></div>`).join('');html+=state.customRows.filter(r=>r.section==='Asset').map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">CUSTOM F</span></div><div class="row-meta">${Number(r.cost)||0} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small danger" data-remove-custom="${esc(r.id)}">×</button></div></div>`).join('');$('#assetList').html(html||'<div class="muted">No starting assets.</div>')}
 
-function renderRewardItems(){
-  const items=state.rewardItems||[];
-  $('#rewardInventory').toggleClass('hidden',!items.length);
-  $('#rewardItemList').html(items.map(item=>`<li>${esc(item.quantity)} × ${esc(item.name)}</li>`).join(''));
+function renderItemList(){
+  const readOnly=sharedCharacter;
+  $('#itemList').val(state.itemsText).prop('readOnly',readOnly);
+  $('#itemListHelp').prop('hidden',readOnly);
 }
 
 function componentPool(){
@@ -953,7 +954,7 @@ function generateSheet(){
   if(state.abilities.length){lines.push('');lines.push('Abilities:');state.abilities.forEach(r=>{const c=abilityCalc(r);const comps=c.pool.map(x=>`${x.label} ${x.grade}`).join(', ');let x=`${r.name} - ${comps||'Custom components'}`;if(r.description)x+=` - ${r.description}`;x+=` - Grade ${c.grade} - ${c.cooldown==null?'?':c.cooldown} Post Cooldown`;if(c.actions!==1)x+=` - ${c.actions} Actions`;if(r.notes)x+=` - ${r.notes}`;lines.push(x)})}
   const eqLines=state.equipment.map(r=>{const types=equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment',art=state.skills.find(s=>s.id===r.artisanDiscountSkillId);let x=`${r.name} ${r.grade} [${types}]`;if(r.material)x+=` [Material: ${r.material}]`;if(art&&artisanDiscount(r))x+=` [Artisan-crafted: ${artisanLabel(art)}]`;if(r.notes)x+=` - ${r.notes}`;return x});state.customRows.filter(r=>r.section==='Equipment').forEach(r=>eqLines.push(`${r.name}${r.grade?' '+r.grade:''} [Custom Equipment]${r.notes?' - '+r.notes:''}`));(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)eqLines.push(`Switch Equipment: ${a.name} ⇄ ${b.name} - only one active at a time; 1 action to switch${l.notes?' - '+l.notes:''}`)});if(eqLines.length){lines.push('');lines.push('Equipment:');lines.push(...eqLines)}
   const assetLines=systemAssets().map(r=>`${r.name} F - ${r.notes}`);state.assets.forEach(r=>assetLines.push(`${r.name} F${r.notes?' - '+r.notes:''}`));state.customRows.filter(r=>r.section==='Asset').forEach(r=>assetLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(assetLines.length){lines.push('');lines.push('Assets:');lines.push(...assetLines)}
-  if(state.rewardItems.length)lines.push('','Reward Items:',...state.rewardItems.map(item=>`${item.quantity} × ${item.name}`));
+  if(state.itemsText.trim())lines.push('','Items:',state.itemsText.trim());
   if(state.skills.some(s=>s.name==='Tamer')&&state.followers?.buddy){const b=state.followers.buddy;lines.push('');lines.push('Buddy:');let x=`${b.name||'Unnamed Buddy'} F [${b.type||'Buddy'}] - Stats F, no purchased skills`;if(b.movement)x+=` - Primary Movement: ${b.movement}`;if(b.appearance)x+=` - ${b.appearance}`;if(b.notes)x+=` - ${b.notes}`;lines.push(x)}
   const minionLines=[];followerSkillRows('Minions').forEach(skill=>{const m=state.followers.minions?.[skill.id];if(m)minionLines.push(`${m.name||'Minion Template'} - ${Number(m.count)||5} minion(s) - ${Number(m.pointsUsed)||0}/56 points documented${m.build?' - '+m.build:''}`)});if(minionLines.length){lines.push('');lines.push('Minions:');lines.push(...minionLines)}
   const companionLines=[];followerSkillRows('Companion').forEach(skill=>{const pool=state.followers.companions?.[skill.id];const budget=companionPoolBudget(skill);(pool?.records||[]).forEach(r=>{if(!r.name&&!r.build)return;companionLines.push(`${r.name||'Unnamed Companion'}${r.build?' - '+r.build:''}`)});if((pool?.records||[]).some(r=>r.name||r.build))companionLines.unshift(`Shared Companion Build Pool: ${budget} points`) });if(companionLines.length){lines.push('');lines.push('Companions:');lines.push(...companionLines)}
@@ -1042,6 +1043,7 @@ function loadCharacter(character,id=null,shared=false,share=null,hasLocalChanges
   pendingUpdate=Boolean(hasLocalChanges);
   localSaveFailed=false;
   markCharacterLoaded();
+  renderItemList();
   gradePreview=null;
   $('#gradeLink').val('');
   renderGradeAccess();
@@ -1463,6 +1465,7 @@ function bindCharacterData(){
 }
 
 function mergeState(o){
+  const {rewardItems,...stored}=o;
   const d=defaultState();
   const origin={...d.origin,...(o.origin||{})};
   const legacyScoop=Number(o.schema||5)<7?pointAmount(origin.scoopPoints):0;
@@ -1477,7 +1480,7 @@ function mergeState(o){
   const abilities=(Array.isArray(o.abilities)?o.abilities:[]).map(a=>({...a,components:Array.isArray(a.components)?a.components:[]}));
   const followers={...d.followers,...(o.followers||{}),minions:{...(o.followers?.minions||{})},companions:{...(o.followers?.companions||{})}};
   const classes=(Array.isArray(o.classes)?o.classes:[]).map(c=>({...c,overrideReason:c.overrideReason||''}));
-  return {...d,...o,schema:8,earnedPoints,appVersion:M.version,identity,origin,stats:{...d.stats,...(o.stats||{})},skills,techniques,affinities,equipment,switchLinks:Array.isArray(o.switchLinks)?o.switchLinks:[],assets,abilities,titles:Array.isArray(o.titles)?o.titles:[],criminalTitles:Array.isArray(o.criminalTitles)?o.criminalTitles:[],classes,customRows:Array.isArray(o.customRows)?o.customRows:[],skillGrants:(o.skillGrants&&typeof o.skillGrants==='object')?o.skillGrants:{},followers,ui:{...d.ui,...(o.ui||{}),ambient:false}};
+  return {...d,...stored,schema:8,earnedPoints,itemsText:DATA.itemListText({itemsText:stored.itemsText,rewardItems}),appVersion:M.version,identity,origin,stats:{...d.stats,...(o.stats||{})},skills,techniques,affinities,equipment,switchLinks:Array.isArray(o.switchLinks)?o.switchLinks:[],assets,abilities,titles:Array.isArray(o.titles)?o.titles:[],criminalTitles:Array.isArray(o.criminalTitles)?o.criminalTitles:[],classes,customRows:Array.isArray(o.customRows)?o.customRows:[],skillGrants:(o.skillGrants&&typeof o.skillGrants==='object')?o.skillGrants:{},followers,ui:{...d.ui,...(o.ui||{}),ambient:false}};
 }
 function openModal(title,body,onSave){$('#modalTitle').text(transformationEditor?'Form: '+title:title);$('#modalBody').off('.equipment').html(body);modalSaveHandler=transformationEditor?()=>{transformationEditor.saving=true;try{onSave()}finally{if(transformationEditor)transformationEditor.saving=false}}:onSave;$modal[0].showModal();setTimeout(refreshFancySelects,0)}
 function closeModal(){if(transformationEditor)restoreTransformationEditor(transformationEditor.saving);modalSaveHandler=null;$modal[0].close()}

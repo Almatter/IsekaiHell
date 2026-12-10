@@ -5,7 +5,7 @@ const personalFields = {player: 'Player', backstory: 'Backstory', currentLife: '
 const collections = {
   skills: 'Skill', techniques: 'Technique', affinities: 'Affinity', equipment: 'Equipment',
   assets: 'Asset', abilities: 'Ability', titles: 'Title', criminalTitles: 'Criminal title',
-  classes: 'Class', customRows: 'Custom entry', switchLinks: 'Switch equipment', rewardItems: 'Item'
+  classes: 'Class', customRows: 'Custom entry', switchLinks: 'Switch equipment'
 };
 
 function ordered(value) {
@@ -26,6 +26,15 @@ function rowLabel(row) {
 
 function rowMap(rows) {
   return new Map((Array.isArray(rows) ? rows : []).map((row, index) => [row?.id || index, row || {}]));
+}
+
+function itemLineCounts(sheet) {
+  const counts = new Map();
+  for (const text of globalThis.IH_CHARACTER_DATA.itemListText(sheet).split('\n')) {
+    const line = text.trim();
+    if (line) counts.set(line, (counts.get(line) || 0) + 1);
+  }
+  return counts;
 }
 
 export function sheetChanges(before, after) {
@@ -61,6 +70,14 @@ export function sheetChanges(before, after) {
         changes.push(oldLabel === newLabel ? [label, newLabel] : [label, oldLabel, newLabel]);
       }
     }
+  }
+  const oldItems = itemLineCounts(before);
+  const newItems = itemLineCounts(after);
+  for (const line of new Set([...oldItems.keys(), ...newItems.keys()])) {
+    const difference = (newItems.get(line) || 0) - (oldItems.get(line) || 0);
+    if (!difference) continue;
+    const summary = Math.abs(difference) === 1 ? display(line) : `${display(line)} (${Math.abs(difference)} entries)`;
+    changes.push(difference > 0 ? ['Item', '', summary] : ['Item', summary, '']);
   }
   for (const [key, label] of Object.entries({origin: 'Origin', followers: 'Followers', skillGrants: 'Skill grants'})) {
     if (!equal(before[key] || {}, after[key] || {})) changes.push([label]);

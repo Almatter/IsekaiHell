@@ -1,3 +1,5 @@
+import '../../js/character-data.js';
+
 const guild = '520761417889218561';
 const channel = '911276028020813875';
 const messagePattern = /^[0-9]{17,20}$/;
@@ -51,9 +53,13 @@ export function parseRewards(content, sheetId) {
     } else if (['asset', 'title'].includes(type) && value.trim().length <= 120) {
       rewards.push({type, name: value.trim()});
     } else if (type === 'item') {
-      const [, amount, name] = /^([1-9]\d{0,5})\s*[×x]\s*(\S.{0,119})$/i.exec(value) || [];
-      if (name) rewards.push({type, name: name.trim(), quantity: Number(amount)});
-      else warnings.push('Item needs a quantity and name.');
+      const item = value.trim();
+      const counted = /^(\d+)\s*[×x]\s*(.*)$/i.exec(item);
+      const name = counted ? counted[2].trim() : item;
+      const quantity = counted ? Number(counted[1]) : null;
+      if (name && name.length <= 120 && (quantity===null || quantity>0 && quantity<=999999)) {
+        rewards.push({type, name, quantity});
+      } else warnings.push('Item needs a name and a positive quantity if one is specified.');
     } else {
       warnings.push(type === 'earned points' ? 'Use one positive Earned Points line.' : 'A reward line uses an unsupported format.');
     }
@@ -75,7 +81,10 @@ export function applyRewards(sheet, rewards, messageId) {
     } else if (reward.type === 'title') {
       (next.titles ||= []).push({id, name: reward.name, equipped: false, notes: ''});
     } else {
-      (next.rewardItems ||= []).push({id, name: reward.name, quantity: reward.quantity});
+      const {itemListText,itemLine} = globalThis.IH_CHARACTER_DATA;
+      const items = itemListText(next);
+      next.itemsText = items + (items && !items.endsWith('\n') ? '\n' : '') + itemLine(reward);
+      delete next.rewardItems;
     }
   }
   return next;

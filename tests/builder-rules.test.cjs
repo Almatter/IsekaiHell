@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const root=path.resolve(__dirname,'..');
 function fixture(){
   const $=()=>({text(){return this},html(){return ''}}),ctx={window:{},jQuery:$,console};vm.createContext(ctx);
-  for(const file of ['data/meta.js','data/skills.js','data/techniques.js','data/affinities.js','data/races.js','js/builder-rules.js','js/transformation.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx,{filename:file});
+  for(const file of ['data/meta.js','data/skills.js','data/techniques.js','data/affinities.js','data/races.js','js/builder-rules.js','js/transformation.js','js/character-data.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx,{filename:file});
   const source=fs.readFileSync(path.join(root,'js/app.js'),'utf8').replace('$(init);','window.testApi={defaultState,setState:s=>state=s,validateSkill,ruleContext,validation,skillCost,techniqueCost,techniqueGrade,affinityCost,mergeState,generateSheet,skillRuleSummary,finalizeEducatedChoices,componentPool,abilityCalc,acquiredSkills,pointsEarned,pointsAtStart,availablePoints,standingGrade,statGradeOptions,classStatus,racialValidation,raceRequirementChecks,skillDisplayName,automaticTitles,totalSpent,transformationBuild,transformationCheck,transformationSheet,withCharacter};');
   vm.runInContext(source,ctx,{filename:'app.js'});
   const a=ctx.window.testApi,s=a.defaultState(),rules=ctx.window.IH_RULES;
@@ -24,6 +24,16 @@ test('Always Outnumbered and Villainous use fixed C Standing and structured crim
   f.standing('C');assert.equal(f.a.validateSkill(o).ok,true);assert.match(f.a.validateSkill(v).message,/criminal title/);
   for(const name of ['Thief','Murder','Vandal','Abuser']){f.s.criminalTitles=[{id:name,name,grade:'D'}];assert.equal(f.a.validateSkill(v).ok,false);f.s.criminalTitles[0].grade='C';assert.equal(f.a.validateSkill(v).ok,true)}
   f.s.criminalTitles=[{name:'Bandit',grade:'S'}];assert.equal(f.a.validateSkill(v).ok,false);
+});
+test('builder migrates recorded items and prints edited item text without requiring grades',()=>{
+  const {a,s}=fixture();
+  delete s.itemsText;
+  const character=a.mergeState({...s,rewardItems:[{name:'Iron Talisman',quantity:1}]});
+  assert.equal(character.itemsText,'1 × Iron Talisman');
+  assert.equal(Object.hasOwn(character,'rewardItems'),false);
+  character.itemsText='Travel journal\nMoonstone [C]\n2 lanterns';
+  a.setState(character);
+  assert.match(a.generateSheet(),/Items:\nTravel journal\nMoonstone \[C\]\n2 lanterns/);
 });
 test('Polymorph uses independent Character +2 and Intelligence +1 requirements',()=>{
   const f=fixture(),p=f.skill('Polymorph');f.s.stats={Strength:'B',Precision:'C',Intelligence:'E',Vitality:'D',Speed:'F'};assert.equal(f.a.validateSkill(p).ok,true);

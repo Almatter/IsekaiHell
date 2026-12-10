@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=character-history">
+  <link rel="stylesheet" href="css/app.css?v=editable-items">
 </head>
 <body>
   <div class="world-grid"></div>
@@ -183,7 +183,10 @@
             <div id="assetList" class="selected-list"></div>
           </div>
         </div>
-        <section id="rewardInventory" class="subpanel hidden"><h3>Reward Items</h3><ul id="rewardItemList"></ul></section>
+        <section id="itemInventory" class="subpanel">
+          <label>Items<textarea id="itemList" rows="6" aria-describedby="itemListHelp"></textarea></label>
+          <p id="itemListHelp" class="muted">Add one item per line. Quantities and grades are optional. Graded RP rewards are added to the end of the list.</p>
+        </section>
       </section>
 
       <section class="panel step-panel" data-panel="crafting">
@@ -351,8 +354,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=character-history"></script>
-  <script src="js/app.js?v=character-history"></script>
+  <script src="js/character-data.js?v=editable-items"></script>
+  <script src="js/app.js?v=editable-items"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

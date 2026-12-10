@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import worker from '../cloudflare/character-shares/worker.mjs';
-import {gradeUrl, parseRewards} from '../cloudflare/character-shares/grades.mjs';
+import {applyRewards, gradeUrl, parseRewards} from '../cloudflare/character-shares/grades.mjs';
 import {sheetChanges} from '../cloudflare/character-shares/history.mjs';
 
 const id = 'A'.repeat(22);
@@ -30,6 +30,18 @@ test('history leaves free text out and ignores local UI settings', () => {
   const before = {identity: {backstory: 'First version'}, ui: {sound: false}, stats: {Speed: 'F'}};
   const after = {identity: {backstory: 'Second version'}, ui: {sound: true}, stats: {Speed: 'E'}};
   assert.deepEqual(sheetChanges(before, after), [['Backstory'], ['Speed', 'F', 'E']]);
+});
+
+test('item rewards append to editable text and legacy item lists migrate without false history', () => {
+  const legacy = {rewardItems: [{name: 'Iron Talisman', quantity: 1}]};
+  assert.deepEqual(sheetChanges(legacy, {itemsText: '1 × Iron Talisman'}), []);
+  const original = {itemsText: '2 lanterns\r\nViolet ring [B]\n'};
+  const {rewards, warnings} = parseRewards(`Sheet: ${sheetLink(id)}\nItem: Silver charm\nItem: 2x Moonstone [C]`, id);
+  assert.deepEqual(warnings, []);
+  const updated = applyRewards(original, rewards, message);
+  assert.equal(updated.itemsText, '2 lanterns\nViolet ring [B]\nSilver charm\n2 × Moonstone [C]');
+  assert.deepEqual(sheetChanges(original, updated), [['Item', '', 'Silver charm'], ['Item', '', '2 × Moonstone [C]']]);
+  assert.deepEqual(sheetChanges(updated, {itemsText: 'Violet ring [B]\nSilver charm\n2 × Moonstone [C]'}), [['Item', '2 lanterns', '']]);
 });
 
 function storage() {
@@ -83,7 +95,7 @@ test('preview, publish, duplicate prevention and public history work against SQL
     {method, body, headers: {...(edit ? {Authorization: 'Bearer ' + key} : {}), ...(revision == null ? {} : {'X-IH-Revision': revision})}}
   ), env, ctx);
   const data = globalThis.IH_CHARACTER_DATA;
-  const character = {schema: 8, identity: {name: 'Nova'}, stats: {Speed: 'F'}, earnedPoints: 0};
+  const character = {schema: 8, identity: {name: 'Nova'}, stats: {Speed: 'F'}, earnedPoints: 0, itemsText: 'Travel journal'};
   const initial = await req('', 'PUT', await data.pack(character));
   assert.equal(initial.status, 204, await initial.text());
   const gradeBody = {url: gradeUrl(message)};
@@ -100,7 +112,7 @@ test('preview, publish, duplicate prevention and public history work against SQL
   assert.equal(claimed.status, 200);
   const {character: updated, revision} = await claimed.json();
   assert.equal(updated.earnedPoints, 7);
-  assert.equal(updated.rewardItems[0].quantity, 1);
+  assert.equal(updated.itemsText, 'Travel journal\n1 × Iron Talisman');
   assert.equal(updated.assets[0].cost, 0);
   assert.equal((await req('/grades/claim', 'POST', confirmBody)).status, 409);
   assert.equal((await req('', 'PUT', await data.pack(character), true, initial.headers.get('X-IH-Revision'))).status, 409);

@@ -816,3 +816,19 @@ select option:hover { background: #4f1720; color: #fff5e7; }
 .character-data-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .character-data-actions button { min-height: 44px; }
 .character-data-body [hidden] { display: none; }
+.character-history {
+  display: grid;
+  gap: .75rem;
+  max-height: min(34rem, 60vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.character-history .subpanel h3 {
+  margin-top: 0;
+}
+
+#moreHistory, #rewardInventory, #gradePreview {
+  margin-top: 1rem;
+}

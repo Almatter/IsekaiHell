@@ -149,11 +149,13 @@ function parseHostedLink(hash){
 async function requestShare(share,method,body){
   const headers=share.key?{Authorization:`Bearer ${share.key}`} : {};
   if(body)headers['Content-Type']='application/octet-stream';
+  if(method==='PUT'&&share.revision!=null)headers['X-IH-Revision']=share.revision;
   const response=await fetch(`${SHARE_API}/characters/${share.id}`,{method,headers,body,credentials:'omit',redirect:'error'});
   if(response.ok)return response;
   if(response.status===400)throw new Error('Could not publish this character. Check its registry details and sheet size.');
   if(response.status===403)throw new Error('This edit key is invalid. Open the view link or ask for the private edit link.');
   if(response.status===404)throw new Error('This shared character could not be found.');
+  if(response.status===409)throw new Error(await response.text());
   if(response.status===410)throw new Error('This published sheet was deleted. Its old links have expired.');
   if(response.status===429)throw new Error('Too many requests. Try again in a minute.');
   throw new Error('Character sharing is temporarily unavailable. Try again later.');
@@ -161,7 +163,7 @@ async function requestShare(share,method,body){
 
 async function fetchShareInfo(share){
   const response=await requestShare(share,'GET');
-  return {character:await unpack(new Uint8Array(await response.arrayBuffer())),listed:response.headers.get('X-IH-Registry')==='listed'};
+  return {character:await unpack(new Uint8Array(await response.arrayBuffer())),listed:response.headers.get('X-IH-Registry')==='listed',revision:response.headers.get('X-IH-Revision')};
 }
 
 async function publishShare(share,character,profile){
@@ -177,7 +179,25 @@ async function publishShare(share,character,profile){
     body.set(snapshot,5+details.length);
   }
   const response=await requestShare(share,'PUT',body);
-  return response.headers.get('X-IH-Registry')==='listed';
+  return {listed:response.headers.get('X-IH-Registry')==='listed',revision:response.headers.get('X-IH-Revision')};
+}
+
+async function fetchHistory(id,before){
+  const query=before?'?before='+encodeURIComponent(before):'';
+  const response=await fetch(`${SHARE_API}/characters/${id}/history${query}`,{credentials:'omit',redirect:'error'});
+  if(!response.ok)throw new Error('Could not load the change log. Try again later.');
+  return response.json();
+}
+
+async function gradeRequest(share,url,confirmation){
+  const action=confirmation?'claim':'preview';
+  const response=await fetch(`${SHARE_API}/characters/${share.id}/grades/${action}`,{
+    method:'POST',credentials:'omit',redirect:'error',
+    headers:{Authorization:`Bearer ${share.key}`,'Content-Type':'application/json'},
+    body:JSON.stringify({url,confirmation,revision:share.revision})
+  });
+  if(!response.ok)throw new Error(await response.text());
+  return response.json();
 }
 
 async function deleteShare(share){
@@ -203,5 +223,5 @@ async function fetchRegistry(params,signal){
   return response.json();
 }
 
-root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,fetchRegistry};
+root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,fetchRegistry,fetchHistory,gradeRequest};
 })(typeof window==='undefined'?globalThis:window);

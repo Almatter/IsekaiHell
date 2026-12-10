@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=registry-actions">
+  <link rel="stylesheet" href="css/app.css?v=character-history">
 </head>
 <body>
   <div class="world-grid"></div>
@@ -59,6 +59,8 @@
         <button data-step="abilities" class="step"><span>08</span>Abilities</button>
         <button data-step="titles" class="step"><span>09</span>Titles & Classes</button>
         <button data-step="review" class="step"><span>10</span>Review</button>
+        <button data-step="history" class="step"><span>11</span>Change Log</button>
+        <button data-step="grades" class="step"><span>12</span>Graded RPs</button>
       </nav>
     </aside>
 
@@ -180,6 +182,7 @@
             <div id="assetList" class="selected-list"></div>
           </div>
         </div>
+        <section id="rewardInventory" class="subpanel hidden"><h3>Reward Items</h3><ul id="rewardItemList"></ul></section>
       </section>
 
       <section class="panel step-panel" data-panel="crafting">
@@ -235,6 +238,30 @@
           <button class="ui-btn" id="btnGenerateSheet">Generate Sheet</button>
         </div>
         <textarea id="sheetOutput" class="sheet-output" rows="28" spellcheck="false" placeholder="Generated character sheet will appear here."></textarea>
+      </section>
+      <section class="panel step-panel" data-panel="history">
+        <div class="panel-head"><h2>Change Log</h2></div>
+        <p id="historyStatus" class="muted" role="status"></p>
+        <div id="historyEntries" class="character-history" aria-label="Published changes" tabindex="0"></div>
+        <button type="button" id="moreHistory" class="ui-btn ghost hidden">Load older updates</button>
+      </section>
+      <section class="panel step-panel" data-panel="grades">
+        <div class="panel-head"><h2>Graded RPs</h2></div>
+        <p id="gradeStatus" class="rule-callout" role="status"></p>
+        <form id="gradeForm" class="form-grid hidden">
+          <label>Discord #grades message link<input type="url" required maxlength="350" id="gradeLink" placeholder="https://discord.com/channels/…"></label>
+          <div class="review-actions"><button class="ui-btn" type="submit">Preview rewards</button></div>
+        </form>
+        <section id="gradePreview" class="subpanel hidden">
+          <h3>Rewards to apply</h3>
+          <p id="gradePostDate" class="muted"></p>
+          <ul id="gradeChanges"></ul>
+          <p id="gradeWarnings" class="muted"></p>
+          <div class="review-actions">
+            <button type="button" id="confirmGrade" class="ui-btn">Apply and publish</button>
+            <button type="button" id="cancelGrade" class="ui-btn ghost">Cancel</button>
+          </div>
+        </section>
       </section>
     </section>
 
@@ -323,8 +350,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=public-registry"></script>
-  <script src="js/app.js?v=registry-points"></script>
+  <script src="js/character-data.js?v=character-history"></script>
+  <script src="js/app.js?v=character-history"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

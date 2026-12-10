@@ -27,7 +27,7 @@ function defaultState(){return {
   identity:{name:'',player:'',raceTitle:'',imageUrl:'',gender:'',height:'',weight:'',languages:['Common','Terran'],features:'',backstory:'',currentLife:''},
   origin:{type:'isekai',size:'medium',scoopPoints:0,evolutionPath:'variant',evolutionTier:'mundane',tree:'prime',parents:[],perk:'Chosen Path',chosenPathSkill:'',chosenPathDetail:'',bornTargets:[],versatileItem:'melee',versatileStat:'Strength',raceId:'',raceOverrideReason:'',freeSkillDetail:''},
   stats:{Strength:'F',Precision:'F',Intelligence:'F',Vitality:'F',Speed:'F'},
-  skills:[], techniques:[], affinities:[], equipment:[], switchLinks:[], assets:[], abilities:[], titles:[], criminalTitles:[], classes:[], customRows:[],
+  skills:[], techniques:[], affinities:[], equipment:[], switchLinks:[], assets:[], abilities:[], titles:[], criminalTitles:[], classes:[], customRows:[], rewardItems:[],
   skillGrants:{}, followers:{buddy:null,minions:{},companions:{}},
   ui:{sound:false,ambient:false,musicTrack:'wayfarer',skillPreview:'',raceFilterTree:'Prime'}
 };}
@@ -225,7 +225,7 @@ function bindGlobal(){
   $(document).on('change','select,input[type="checkbox"],input[type="radio"]',function(){playUiSound('select')});
   $(document).on('mouseenter focusin','.ui-btn,.step,.choice-card,.site-link,.race-card summary,.class-card summary,.grant-section summary,.select2-selection',function(){if($(this).is(':disabled'))return;const now=performance.now();if(now-lastHoverSound>75){lastHoverSound=now;playUiSound('hover')}});
 }
-function showStep(step){$('.step').removeClass('active').filter(`[data-step="${step}"]`).addClass('active');$('.step-panel').removeClass('active').filter(`[data-panel="${step}"]`).addClass('active');$('#mobileStepSelect').val(step).trigger('change.select2');if(step==='review')renderReview();if(step==='crafting')renderCrafting();playUiSound('transition');window.scrollTo({top:0,behavior:'smooth'})}
+function showStep(step){$('.step').removeClass('active').filter(`[data-step="${step}"]`).addClass('active');$('.step-panel').removeClass('active').filter(`[data-panel="${step}"]`).addClass('active');$('#mobileStepSelect').val(step).trigger('change.select2');if(step==='review')renderReview();if(step==='crafting')renderCrafting();if(step==='history')loadHistory();if(step==='grades')renderGradeAccess();if(step==='gear')renderRewardItems();playUiSound('transition');window.scrollTo({top:0,behavior:'smooth'})}
 function renderOriginStatic(){
   $('#originChoices').html(Object.entries(M.origins).map(([id,o])=>`<div class="choice-card" data-origin="${id}"><strong>${esc(o.name)}</strong><span>${esc(o.freeSkillNote)}</span></div>`).join(''));
   $('#sizeSelect').html(M.sizes.map(s=>`<option value="${esc(s.id)}">${s.name}${s.pointDelta>0?' (+'+s.pointDelta+' pts)':s.pointDelta<0?' ('+s.pointDelta+' pts)':''}</option>`).join(''));
@@ -708,6 +708,12 @@ function editAsset(id){
 }
 function renderAssets(){let html=systemAssets().map(r=>`<div class="selected-row system-asset"><div><div class="row-title">${esc(r.name)} <span class="pill">SYSTEM F ASSET</span><span class="pill">FREE</span></div><div class="row-meta">${esc(r.notes)}</div></div></div>`).join('');html+=state.assets.map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">F ASSET</span>${r.createsTitle!==false?`<span class="pill">TITLE: ${esc(r.titleName||r.name)}</span>`:''}</div><div class="row-meta">${assetCost(r)} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-asset="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-asset="${esc(r.id)}">×</button></div></div>`).join('');html+=state.customRows.filter(r=>r.section==='Asset').map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">CUSTOM F</span></div><div class="row-meta">${Number(r.cost)||0} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small danger" data-remove-custom="${esc(r.id)}">×</button></div></div>`).join('');$('#assetList').html(html||'<div class="muted">No starting assets.</div>')}
 
+function renderRewardItems(){
+  const items=state.rewardItems||[];
+  $('#rewardInventory').toggleClass('hidden',!items.length);
+  $('#rewardItemList').html(items.map(item=>`<li>${esc(item.quantity)} × ${esc(item.name)}</li>`).join(''));
+}
+
 function componentPool(){
   const arr=[];
   const free=freeSkillDisplay();
@@ -947,6 +953,7 @@ function generateSheet(){
   if(state.abilities.length){lines.push('');lines.push('Abilities:');state.abilities.forEach(r=>{const c=abilityCalc(r);const comps=c.pool.map(x=>`${x.label} ${x.grade}`).join(', ');let x=`${r.name} - ${comps||'Custom components'}`;if(r.description)x+=` - ${r.description}`;x+=` - Grade ${c.grade} - ${c.cooldown==null?'?':c.cooldown} Post Cooldown`;if(c.actions!==1)x+=` - ${c.actions} Actions`;if(r.notes)x+=` - ${r.notes}`;lines.push(x)})}
   const eqLines=state.equipment.map(r=>{const types=equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment',art=state.skills.find(s=>s.id===r.artisanDiscountSkillId);let x=`${r.name} ${r.grade} [${types}]`;if(r.material)x+=` [Material: ${r.material}]`;if(art&&artisanDiscount(r))x+=` [Artisan-crafted: ${artisanLabel(art)}]`;if(r.notes)x+=` - ${r.notes}`;return x});state.customRows.filter(r=>r.section==='Equipment').forEach(r=>eqLines.push(`${r.name}${r.grade?' '+r.grade:''} [Custom Equipment]${r.notes?' - '+r.notes:''}`));(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)eqLines.push(`Switch Equipment: ${a.name} ⇄ ${b.name} - only one active at a time; 1 action to switch${l.notes?' - '+l.notes:''}`)});if(eqLines.length){lines.push('');lines.push('Equipment:');lines.push(...eqLines)}
   const assetLines=systemAssets().map(r=>`${r.name} F - ${r.notes}`);state.assets.forEach(r=>assetLines.push(`${r.name} F${r.notes?' - '+r.notes:''}`));state.customRows.filter(r=>r.section==='Asset').forEach(r=>assetLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(assetLines.length){lines.push('');lines.push('Assets:');lines.push(...assetLines)}
+  if(state.rewardItems.length)lines.push('','Reward Items:',...state.rewardItems.map(item=>`${item.quantity} × ${item.name}`));
   if(state.skills.some(s=>s.name==='Tamer')&&state.followers?.buddy){const b=state.followers.buddy;lines.push('');lines.push('Buddy:');let x=`${b.name||'Unnamed Buddy'} F [${b.type||'Buddy'}] - Stats F, no purchased skills`;if(b.movement)x+=` - Primary Movement: ${b.movement}`;if(b.appearance)x+=` - ${b.appearance}`;if(b.notes)x+=` - ${b.notes}`;lines.push(x)}
   const minionLines=[];followerSkillRows('Minions').forEach(skill=>{const m=state.followers.minions?.[skill.id];if(m)minionLines.push(`${m.name||'Minion Template'} - ${Number(m.count)||5} minion(s) - ${Number(m.pointsUsed)||0}/56 points documented${m.build?' - '+m.build:''}`)});if(minionLines.length){lines.push('');lines.push('Minions:');lines.push(...minionLines)}
   const companionLines=[];followerSkillRows('Companion').forEach(skill=>{const pool=state.followers.companions?.[skill.id];const budget=companionPoolBudget(skill);(pool?.records||[]).forEach(r=>{if(!r.name&&!r.build)return;companionLines.push(`${r.name||'Unnamed Companion'}${r.build?' - '+r.build:''}`)});if((pool?.records||[]).some(r=>r.name||r.build))companionLines.unshift(`Shared Companion Build Pool: ${budget} points`) });if(companionLines.length){lines.push('');lines.push('Companions:');lines.push(...companionLines)}
@@ -1035,6 +1042,9 @@ function loadCharacter(character,id=null,shared=false,share=null,hasLocalChanges
   pendingUpdate=Boolean(hasLocalChanges);
   localSaveFailed=false;
   markCharacterLoaded();
+  gradePreview=null;
+  $('#gradeLink').val('');
+  renderGradeAccess();
 }
 function changeCharacter(character,id=null,shared=false,share=null,hasLocalChanges=false){
   loadCharacter(character,id,shared,share,hasLocalChanges);
@@ -1204,13 +1214,14 @@ async function openSharedCharacter(confirmLeave){
     const hosted=share?await DATA.fetchShareInfo(share):null;
     const character=hosted?hosted.character:await DATA.decode(hash.slice('#character='.length));
     if(request!==shareRequest||location.hash!==hash)return;
-    const edit=share?.key?{...share,listed:hosted.listed}:null;
+    const edit=share?.key?{...share,listed:hosted.listed,revision:hosted.revision}:null;
     let localEntry;
     if(edit){
       try{localEntry=DATA.readLibrary(localStorage).entries.find(entry=>entry.share?.id===edit.id&&entry.share.key===edit.key)}
       catch(_){ /* An editor can still open the shared sheet when local storage is unavailable. */ }
     }
-    changeCharacter(localEntry?.pendingUpdate?localEntry.character:character,localEntry?.id,!edit,edit,localEntry?.pendingUpdate);
+    const loadedShare=localEntry?.pendingUpdate?localEntry.share:edit||share;
+    changeCharacter(localEntry?.pendingUpdate?localEntry.character:character,localEntry?.id,!edit,loadedShare,localEntry?.pendingUpdate);
     if(!edit&&new URL(location.href).searchParams.get('sheet')==='1')showStep('review');
   }catch(error){
     if(request===shareRequest&&location.hash===hash){
@@ -1278,8 +1289,8 @@ async function publishCharacter(){
     renderCharacterLibrarySafely();
     const share=activeShare;
     const publishedSnapshot=loadedCharacterSnapshot;
-    const listed=await DATA.publishShare(share,snapshot,profile);
-    const published={...share,published:true,listed};
+    const {listed,revision}=await DATA.publishShare(share,snapshot,profile);
+    const published={...share,published:true,listed,revision};
     if(state===currentState)pendingUpdate=false;
     rememberShare(id,published,publishedSnapshot);
     if(!listed)throw new Error('The sheet was saved, but its registry listing could not be confirmed.');
@@ -1324,6 +1335,105 @@ async function importCharacterLibrary(event){
   }catch(error){characterDataStatus(error.name==='QuotaExceededError'?'Browser storage is full. The library could not be imported.':error.message||'Could not import this library.')}
   finally{shareBusy=false;renderCharacterActions()}
 }
+let historyRequest=0;
+let historyBefore=null;
+let gradePreview=null;
+
+function changeText([label,before,after]){
+  if(after===undefined)return before===undefined?`${label} updated`:`${label} updated: ${before}`;
+  if(before==='')return `${label} added: ${after}`;
+  if(after==='')return `${label} removed: ${before}`;
+  return `${label}: ${before} → ${after}`;
+}
+function changeDate(seconds){
+  return new Date(seconds*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+}
+function changeList(changes){
+  return changes.map(change=>`<li>${esc(changeText(change))}</li>`).join('');
+}
+async function loadHistory(older=false){
+  const id=activeShare?.published&&activeShare.id;
+  const request=++historyRequest;
+  const cursor=older?historyBefore:null;
+  const $entries=$('#historyEntries');
+  if(!older){$entries.empty();historyBefore=null}
+  $('#moreHistory').addClass('hidden');
+  $('#historyStatus').text(id?'Loading changes…':'Publish this character to start keeping a change log.');
+  if(!id)return;
+  try{
+    const {entries,nextBefore}=await DATA.fetchHistory(id,cursor);
+    if(request!==historyRequest||activeShare?.id!==id)return;
+    $entries.append(entries.map(entry=>`<article class="subpanel"><h3><time datetime="${new Date(entry.savedAt*1000).toISOString()}">${esc(changeDate(entry.savedAt))}</time></h3><ul>${changeList(entry.changes)}</ul>${entry.grade?`<a href="${esc(entry.grade.url)}" target="_blank" rel="noopener noreferrer">Grades post</a> <span class="muted">· Posted ${esc(changeDate(entry.grade.postedAt))}</span>`:''}</article>`).join(''));
+    historyBefore=nextBefore;
+    $('#moreHistory').toggleClass('hidden',!nextBefore);
+    $('#historyStatus').text($entries.children().length?'':'No published changes have been recorded yet.');
+  }catch(error){
+    if(request===historyRequest&&activeShare?.id===id){
+      $('#historyStatus').text(error.message);
+      $('#moreHistory').toggleClass('hidden',!cursor);
+    }
+  }
+}
+function renderGradeAccess(){
+  const allowed=!sharedCharacter&&activeShare?.published&&activeShare.key;
+  $('#gradeForm').toggleClass('hidden',!allowed);
+  $('#gradePreview').toggleClass('hidden',!allowed||!gradePreview);
+  $('#gradeStatus').text(allowed?'':sharedCharacter?'Open the private edit link to add rewards.':'Publish this character before adding graded RP rewards.').toggleClass('hidden',Boolean(allowed));
+}
+function gradeStatus(message){
+  $('#gradeStatus').text(message).toggleClass('hidden',!message);
+}
+async function reviewGrade(event){
+  event.preventDefault();
+  if(sharedCharacter||shareBusy||!activeShare?.published||!activeShare.key)return;
+  gradePreview=null;
+  $('#gradePreview').addClass('hidden');
+  autosaveCharacter();
+  if(pendingUpdate)return gradeStatus('Publish your current edits before adding this grade.');
+  const share=activeShare;
+  const url=$('#gradeLink').val().trim();
+  shareBusy=true;
+  $('#gradeForm button').prop('disabled',true);
+  gradeStatus('Looking up the Grades post…');
+  try{
+    const preview=await DATA.gradeRequest(share,url);
+    if(activeShare!==share)return;
+    gradePreview=preview;
+    $('#gradePostDate').text('Grade posted '+changeDate(preview.postedAt));
+    $('#gradeChanges').html(changeList(preview.changes));
+    $('#gradeWarnings').text(preview.warnings.join(' '));
+    $('#confirmGrade').prop('disabled',!preview.changes.length);
+    $('#gradePreview').removeClass('hidden');
+    gradeStatus('');
+  }catch(error){gradeStatus(error.message)}
+  finally{shareBusy=false;$('#gradeForm button').prop('disabled',false)}
+}
+async function confirmGrade(){
+  if(sharedCharacter||shareBusy||!activeShare?.key||!gradePreview?.changes.length)return;
+  autosaveCharacter();
+  if(pendingUpdate)return gradeStatus('Publish your current edits and preview the grade again.');
+  const share=activeShare;
+  shareBusy=true;
+  $('main.app-shell').prop('inert',true);
+  gradeStatus('Applying rewards…');
+  try{
+    const result=await DATA.gradeRequest(share,gradePreview.url,gradePreview.confirmation);
+    const updatedShare={...share,listed:result.listed,revision:result.revision};
+    const id=activeCharacterId||uid('character');
+    let localError=false;
+    try{
+      const library=DATA.readLibrary(localStorage);
+      const entries=library.entries.filter(entry=>entry.id!==id);
+      entries.push({id,share:updatedShare,character:result.character});
+      DATA.writeLibrary(localStorage,{...library,entries,active:id});
+    }catch(_){localError=true}
+    loadCharacter(result.character,localError?null:id,false,updatedShare);
+    renderCharacterActions();
+    showStep('history');
+    characterNotice(localError?'Rewards published. Browser storage could not save a local copy.':'Grade applied and published.');
+  }catch(error){gradeStatus(error.message)}
+  finally{shareBusy=false;$('main.app-shell').prop('inert',false);renderCharacterActions()}
+}
 function bindCharacterData(){
   $('#btnDataManagement').on('click',openCharacterLibrary);
   $('#savedCharacters').on('change',openSavedCharacter);
@@ -1336,6 +1446,15 @@ function bindCharacterData(){
   $('#btnExport').on('click',exportCharacterLibrary);
   $('#btnImport').on('click',()=>$('#fileImport').trigger('click'));
   $('#fileImport').on('change',importCharacterLibrary);
+  $('#moreHistory').on('click',()=>loadHistory(true));
+  $('#gradeForm').on('submit',reviewGrade);
+  $('#confirmGrade').on('click',confirmGrade);
+  $('#cancelGrade,#gradeLink').on('click.ihGrade input.ihGrade',function(event){
+    if(event.type==='click'&&this.id!=='cancelGrade')return;
+    gradePreview=null;
+    $('#gradePreview').addClass('hidden');
+    gradeStatus('');
+  });
   for(const event of ['input','change','click'])document.addEventListener(event,queueAutosave,true);
   $(document).on('change',queueAutosave);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)autosaveCharacter()});

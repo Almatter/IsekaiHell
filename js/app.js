@@ -177,7 +177,7 @@ function bindGlobal(){
   $('#raceTitle').on('input',function(){state.identity.raceTitle=this.value;renderTitles();renderRaceTemplatePanel();}).on('blur change',function(){linkRecognizedRaceTitle();renderAll()});
   $('#characterImageUrl').on('input',function(){state.identity.imageUrl=this.value.trim();clearTimeout(portraitTimer);portraitTimer=setTimeout(renderPortraits,350)}).on('change blur',renderPortraits);
   $('#characterGender').on('input',function(){state.identity.gender=this.value});
-  $('#height').on('input',function(){state.identity.height=this.value}); $('#weight').on('input',function(){state.identity.weight=this.value});
+  $('#height,#weight').on('input',function(){state.identity[this.id]=this.value;renderMeasurements()});
   $('#languageOne').on('input',function(){state.identity.languages=state.identity.languages||['Common',treeLanguage(state.origin.tree)];state.identity.languages[0]=this.value});
   $('#languageTwo').on('input',function(){state.identity.languages=state.identity.languages||['Common',treeLanguage(state.origin.tree)];state.identity.languages[1]=this.value});
   $('#featuresText').on('input',function(){state.identity.features=this.value});$('#backstory').on('input',function(){state.identity.backstory=this.value});$('#currentLife').on('input',function(){state.identity.currentLife=this.value});
@@ -220,13 +220,13 @@ function bindGlobal(){
   $('#classChecks').on('click','button[data-equip-class]',function(){equipClass($(this).data('equip-class'))}).on('click','button[data-class-acquire]',function(){acquireClass($(this).data('class-acquire'))}).on('click','button[data-class-override]',function(){requestClassOverride($(this).data('class-override'))}).on('click','button[data-class-remove]',function(){removeClass($(this).data('class-remove'))});
   $('#jobTitleSuggestions').on('click','button[data-job-title]',function(){acceptJobTitleSuggestion($(this).data('job-title'))});
   $('#followerWorkspace').on('change','[data-follower-field]',handleFollowerField).on('click','button[data-add-companion]',function(){addCompanion($(this).data('add-companion'))}).on('click','button[data-remove-companion]',function(){removeCompanion($(this).data('pool'),$(this).data('remove-companion'))});
-  $('#btnGenerateSheet').on('click',()=>{$('#sheetOutput').val(generateSheet());playUiSound('confirm')});
+  $('#btnGenerateSheet').on('click',generateAndPublishSheet);
   $('#modalSave').on('click',function(){if(modalSaveHandler)modalSaveHandler()});
   $(document).on('pointerdown','.ui-btn,.step,.choice-card,.site-link,.race-card summary,.class-card summary,.grant-section summary',function(){if(this.id!=='btnSound')playUiSound('click')});
   $(document).on('change','select,input[type="checkbox"],input[type="radio"]',function(){playUiSound('select')});
   $(document).on('mouseenter focusin','.ui-btn,.step,.choice-card,.site-link,.race-card summary,.class-card summary,.grant-section summary,.select2-selection',function(){if($(this).is(':disabled'))return;const now=performance.now();if(now-lastHoverSound>75){lastHoverSound=now;playUiSound('hover')}});
 }
-function showStep(step){$('.step').removeClass('active').filter(`[data-step="${step}"]`).addClass('active');$('.step-panel').removeClass('active').filter(`[data-panel="${step}"]`).addClass('active');$('#mobileStepSelect').val(step).trigger('change.select2');if(step==='review')renderReview();if(step==='crafting')renderCrafting();if(step==='history')loadHistory();if(step==='grades')renderGradeAccess();if(step==='gear')renderItemList();playUiSound('transition');window.scrollTo({top:0,behavior:'smooth'})}
+function showStep(step){$('.step').removeClass('active').filter(`[data-step="${step}"]`).addClass('active');$('.step-panel').removeClass('active').filter(`[data-panel="${step}"]`).addClass('active');$('#mobileStepSelect').val(step).trigger('change.select2');if(step==='review')renderReview();if(step==='crafting')renderCrafting();if(step==='history'||step==='roleplays')loadHistory(step);if(step==='grades')renderGradeAccess();if(step==='gear')renderItemList();playUiSound('transition');window.scrollTo({top:0,behavior:'smooth'})}
 function renderOriginStatic(){
   $('#originChoices').html(Object.entries(M.origins).map(([id,o])=>`<div class="choice-card" data-origin="${id}"><strong>${esc(o.name)}</strong><span>${esc(o.freeSkillNote)}</span></div>`).join(''));
   $('#sizeSelect').html(M.sizes.map(s=>`<option value="${esc(s.id)}">${s.name}${s.pointDelta>0?' (+'+s.pointDelta+' pts)':s.pointDelta<0?' ('+s.pointDelta+' pts)':''}</option>`).join(''));
@@ -244,6 +244,15 @@ function syncIdentityFields(){
   state.identity.languages=Array.isArray(state.identity.languages)?state.identity.languages:['Common',treeLanguage(state.origin.tree)];
   if(document.activeElement!==document.getElementById('languageOne'))$('#languageOne').val(state.identity.languages[0]||'');
   if(document.activeElement!==document.getElementById('languageTwo'))$('#languageTwo').val(state.identity.languages[1]||'');
+  renderMeasurements();
+}
+function renderMeasurements(){
+  const {height,weight}=state.identity;
+  const measuredHeight=DATA.displayHeight(height),measuredWeight=DATA.displayWeight(weight);
+  $('#heightEquivalent').text(measuredHeight!==height.trim()?measuredHeight:'');
+  $('#weightEquivalent').text(measuredWeight!==weight.trim()?measuredWeight:'');
+  const summary=[measuredHeight,measuredWeight].filter(Boolean).join(' · ');
+  $('#summaryMeasurements').text(summary).prop('hidden',!summary);
 }
 function renderPortraits(){
   const url=String(state.identity.imageUrl||'').trim();const name=state.identity.name||'Character';
@@ -841,17 +850,21 @@ function addCustomRow(){
 function normalizedRaceName(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,'')}
 function raceById(id){return RACES.find(r=>r.id===id)||null}
 function recognizedRaceByName(name){const key=normalizedRaceName(name);if(!key)return null;return RACES.find(r=>[r.name,...(r.aliases||[])].some(a=>normalizedRaceName(a)===key))||null}
-function activeRaceTemplate(){return raceById(state.origin.raceId)||recognizedRaceByName(state.identity.raceTitle)}
+function activeRaceTemplate(){return state.origin.customRace?null:raceById(state.origin.raceId)||recognizedRaceByName(state.identity.raceTitle)}
 function raceParentTrees(race){if(!race)return[];const hay=(race.requirements||[]).join(' ');return ['Prime','Beast','Fae','Monster','Construct'].filter(t=>new RegExp('\\b'+t+'\\b','i').test(hay))}
 function selectRaceTemplate(id,updateTitle){
-  state.origin.raceId=id||'';state.origin.raceOverrideReason='';const r=raceById(id);if(!r){renderAll();return}
+  const r=raceById(id);
+  state.origin.raceId=r?.id||'';
+  state.origin.raceOverrideReason='';
+  if(!r){state.origin.customRace=true;renderAll();return}
+  delete state.origin.customRace;
   if(updateTitle)state.identity.raceTitle=r.name;
   if(r.tree==='Hybrid'){
     const parents=raceParentTrees(r);if(parents.length){state.origin.evolutionPath='hybrid';setPrimaryTree(parents[0].toLowerCase());state.origin.parents=parents.slice(1).map(x=>x.toLowerCase())}
   }else if(['Prime','Beast','Fae','Monster','Construct'].includes(r.tree))setPrimaryTree(r.tree.toLowerCase());
   state.ui.raceFilterTree=r.tree;renderAll();
 }
-function linkRecognizedRaceTitle(){const r=recognizedRaceByName(state.identity.raceTitle);if(r&&r.id!==state.origin.raceId)selectRaceTemplate(r.id,false);else if(!r&&state.origin.raceId)state.origin.raceId=''}
+function linkRecognizedRaceTitle(){if(state.origin.customRace)return;const r=recognizedRaceByName(state.identity.raceTitle);if(r&&r.id!==state.origin.raceId)selectRaceTemplate(r.id,false);else if(!r&&state.origin.raceId)state.origin.raceId=''}
 function raceAllowsEducated(race){return !!race&&(race.allowEducatedGrants===true||(race.requirements||[]).some(line=>/\bEducated\s+[FEDCBAS]\b/.test(line)))}
 function countCategory(cat){return state.skills.filter(s=>(getSkillDef(s.name)||{}).category===cat).length}
 function raceRequirementChecks(race){
@@ -870,7 +883,7 @@ function raceRequirementChecks(race){
 }
 function raceStatus(race){const r=raceRequirementChecks(race);return {passed:r.checks.filter(x=>x.pass).length,total:r.checks.length,failed:r.checks.filter(x=>!x.pass),manual:r.manual}}
 function renderRaceTemplatePanel(){
-  const race=activeRaceTemplate();if(!race){$('#raceTemplatePanel').html(`<div class="rule-callout"><strong>Custom race title.</strong> Write-ins are allowed. If the name exactly matches an established world race, the builder will link it to that race's template and check the requirements it can verify.</div>`);return}
+  const race=activeRaceTemplate();if(!race){$('#raceTemplatePanel').html(state.origin.customRace?'<div class="rule-callout"><strong>Custom race title.</strong> Choose a world race template to check its requirements.</div>':'<div class="rule-callout"><strong>Custom race title.</strong> Write-ins are allowed. An exact world race name links to its template automatically.</div>');return}
   if(!state.origin.raceId)state.origin.raceId=race.id;const st=raceStatus(race);const imgs=(race.images||[]).map(src=>`<img loading="lazy" src="${esc(src)}" alt="${esc(race.name)} reference art">`).join('');const profile=[race.lifespan&&`<div><b>Lifespan</b>${esc(race.lifespan)}</div>`,race.height&&`<div><b>Height</b>${esc(race.height)}</div>`,race.weight&&`<div><b>Weight</b>${esc(race.weight)}</div>`].filter(Boolean).join('');
   const checks=st.total?`<ul class="race-check-list">${raceRequirementChecks(race).checks.map(x=>`<li class="${x.pass?'status-good':'status-bad'}">${x.pass?'✓':'×'} ${esc(x.msg)}</li>`).join('')}</ul>`:'<div class="muted">This template has no machine-readable checks yet.</div>';
   const manual=st.manual.length?`<details class="manual-race-review"><summary>${st.manual.length} requirement note${st.manual.length===1?'':'s'} need human review</summary><ul>${st.manual.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`:'';
@@ -940,7 +953,7 @@ function generateSheet(){
   const feat=[];if(state.identity.features.trim())feat.push(state.identity.features.trim());if(state.origin.evolutionPath==='hybrid')feat.push(`Mixed Race (${[state.origin.tree,...state.origin.parents].map(id=>M.trees.find(t=>t.id===id)?.name).filter(Boolean).join(' / ')})`);if(feat.length)add('Features',feat.join('; '));
   add('Points At Start',pointsAtStart());add('Points Spent',totalSpent());add('Points Earned',pointsEarned());const rem=remainingPoints();add('Character Points Remaining',rem);
   Object.entries(state.stats).forEach(([k,g])=>add(k,g));add('Character Grade',characterGrade());add('Standing Grade',standingGrade());
-  add('Gender',state.identity.gender);if(state.identity.height)add('Height',state.identity.height);if(state.identity.weight)add('Weight',state.identity.weight);const languages=(state.identity.languages||[]).map(x=>String(x||'').trim()).filter(Boolean);if(languages.length)add('Languages',languages.join(', '));
+  add('Gender',state.identity.gender);if(state.identity.height)add('Height',DATA.displayHeight(state.identity.height));if(state.identity.weight)add('Weight',DATA.displayWeight(state.identity.weight));const languages=(state.identity.languages||[]).map(x=>String(x||'').trim()).filter(Boolean);if(languages.length)add('Languages',languages.join(', '));
 
   const free=freeSkillDisplay();const skillLines=[];if(free)skillLines.push(`${free.name} ${free.grade} (free: ${free.note})`);
   const usedTech=new Set();let affinitiesPlaced=false;
@@ -1043,6 +1056,7 @@ function loadCharacter(character,id=null,shared=false,share=null,hasLocalChanges
   pendingUpdate=Boolean(hasLocalChanges);
   localSaveFailed=false;
   markCharacterLoaded();
+  sheetPublishStatus('');
   renderItemList();
   gradePreview=null;
   $('#gradeLink').val('');
@@ -1078,6 +1092,7 @@ function renderCharacterActions(){
   $('#btnImport').prop('disabled',loadingShare||shareBusy);
   $('#btnRemoveCharacter').prop({hidden:!activeCharacterId,disabled:loadingShare||shareBusy});
   $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish to registry');
+  $('#btnGenerateSheet').prop('disabled',loadingShare||shareBusy).text(sharedCharacter?'Generate Sheet':published?'Generate & Update Sheet':'Generate & Publish Sheet');
   $('#publishedCharacterActions').prop('hidden',locked||!published);
   $('#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
   const status=loadingShare?'Opening link':sharedCharacter?'View only':localSaveFailed?'Browser save unavailable':published?'Listed in registry'+(pendingUpdate?' · Unpublished changes':''):activeCharacterId?'Saved in this browser':'Draft · Autosaves in this browser';
@@ -1256,11 +1271,11 @@ function shareCharacter(edit=false){
   return copyCharacterText(url.href,edit?'Private edit link copied.':'View link copied.',edit?'Private edit link':'View link');
 }
 function characterRegistryProfile(){
-  const {name,raceTitle,gender,height,imageUrl}=state.identity;
+  const {name,raceTitle,gender,height,weight,imageUrl}=state.identity;
   const originSkill=freeSkillDisplay();
   const skills=[...acquiredSkills(),...state.customRows.filter(row=>row.section==='Skill')].map(row=>skillDisplayName(row));
   if(originSkill)skills.push(originSkill.name);
-  return {name,race:raceTitle,gender,height,heightCm:DATA.heightInCm(height),image:imageUrl,grade:characterGrade(),standing:standingGrade(),power:powerGrade(),pointsEarned:Math.min(Number.MAX_SAFE_INTEGER,pointsEarned()),skills};
+  return {name,race:raceTitle,gender,height,heightCm:DATA.heightInCm(height),weight,image:imageUrl,grade:characterGrade(),standing:standingGrade(),power:powerGrade(),pointsEarned:Math.min(Number.MAX_SAFE_INTEGER,pointsEarned()),skills};
 }
 function rememberShare(id,share,clearPendingFor){
   if(activeCharacterId===id&&activeShare?.id===share.id)activeShare=share;
@@ -1273,15 +1288,29 @@ function rememberShare(id,share,clearPendingFor){
   });
   DATA.writeLibrary(localStorage,library);
 }
-async function publishCharacter(){
+function sheetPublishStatus(message){
+  $('#sheetPublishStatus').text(message).prop('hidden',!message);
+}
+async function generateAndPublishSheet(){
+  if(loadingShare||shareBusy)return;
+  $('#sheetOutput').val(generateSheet());
+  if(sharedCharacter){playUiSound('confirm');return}
+  autosaveCharacter();
+  await publishCharacter(sheetPublishStatus);
+}
+async function publishCharacter(report=characterDataStatus){
   if(sharedCharacter||loadingShare||shareBusy)return;
-  if(!state.identity.name.trim()){characterDataStatus('A character name is required for the registry.');return}
+  if(!state.identity.name.trim()){report('Enter a character name before publishing.');return}
   const profile=characterRegistryProfile();
-  if(!activeShare?.published&&!confirm('Publish the current sheet to the public registry? Anyone can open the full sheet, including notes and backstory.'))return;
+  if(!activeShare?.published&&!confirm('Publish the current sheet to the public registry? Anyone can open the full sheet, including notes and backstory.')){
+    report('Publication canceled.');
+    return;
+  }
   const currentState=state;
   const updating=activeShare?.published;
   shareBusy=true;
   renderCharacterActions();
+  report(updating?'Updating published sheet…':'Publishing sheet…');
   try{
     const snapshot=characterSnapshot();
     const id=persistCharacter(snapshot,true);
@@ -1296,8 +1325,8 @@ async function publishCharacter(){
     if(state===currentState)pendingUpdate=false;
     rememberShare(id,published,publishedSnapshot);
     if(!listed)throw new Error('The sheet was saved, but its registry listing could not be confirmed.');
-    if(state===currentState){characterDataStatus(updating?'Registry sheet updated.':'Character published to the registry.');playUiSound('confirm')}
-  }catch(error){if(state===currentState)characterDataStatus(error.message||'Could not publish this character.')}
+    if(state===currentState){report(updating?'Registry sheet updated.':'Character published to the registry.');playUiSound('confirm')}
+  }catch(error){if(state===currentState)report(error.message||'Could not publish this character.')}
   finally{shareBusy=false;renderCharacterActions();queueAutosave()}
 }
 function exportCharacterLibrary(){
@@ -1337,8 +1366,7 @@ async function importCharacterLibrary(event){
   }catch(error){characterDataStatus(error.name==='QuotaExceededError'?'Browser storage is full. The library could not be imported.':error.message||'Could not import this library.')}
   finally{shareBusy=false;renderCharacterActions()}
 }
-let historyRequest=0;
-let historyBefore=null;
+const historyPages={history:{request:0,before:null},roleplays:{request:0,before:null}};
 let gradePreview=null;
 
 function changeText([label,before,after]){
@@ -1353,26 +1381,40 @@ function changeDate(seconds){
 function changeList(changes){
   return changes.map(change=>`<li>${esc(changeText(change))}</li>`).join('');
 }
-async function loadHistory(older=false){
+function externalRpLink({url,title}){
+  return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`;
+}
+function historyEntry(entry){
+  const grade=entry.grade?`${externalRpLink({url:entry.grade.url,title:'Grades post'})} <span class="muted">· Posted ${esc(changeDate(entry.grade.postedAt))}</span>`:'';
+  return `<article class="subpanel"><h3><time datetime="${new Date(entry.savedAt*1000).toISOString()}">${esc(changeDate(entry.savedAt))}</time></h3><ul>${changeList(entry.changes)}</ul>${grade}${entry.rp?`<p>RP: ${externalRpLink(entry.rp)}</p>`:''}</article>`;
+}
+function roleplayEntry(entry){
+  return `<article class="subpanel"><h3>${externalRpLink(entry)}</h3><p>${externalRpLink({url:entry.gradeUrl,title:'Most recently linked grade'})} <span class="muted">· Posted ${esc(changeDate(entry.postedAt))} · ${entry.gradeCount} linked ${entry.gradeCount===1?'grade':'grades'}</span></p></article>`;
+}
+async function loadHistory(section,older=false){
+  const roleplays=section==='roleplays';
+  const page=historyPages[section];
   const id=activeShare?.published&&activeShare.id;
-  const request=++historyRequest;
-  const cursor=older?historyBefore:null;
-  const $entries=$('#historyEntries');
-  if(!older){$entries.empty();historyBefore=null}
-  $('#moreHistory').addClass('hidden');
-  $('#historyStatus').text(id?'Loading changes…':'Publish this character to start keeping a change log.');
+  const request=++page.request;
+  const cursor=older?page.before:null;
+  const $entries=$('#'+section+'Entries');
+  const $status=$('#'+section+'Status');
+  const $more=$(roleplays?'#moreRoleplays':'#moreHistory');
+  if(!older){$entries.empty();page.before=null}
+  $more.addClass('hidden');
+  $status.text(roleplays?(id?'Loading roleplays…':'Publish this character and claim a grade with an RP link.'):(id?'Loading changes…':'Publish this character to start keeping a change log.'));
   if(!id)return;
   try{
-    const {entries,nextBefore}=await DATA.fetchHistory(id,cursor);
-    if(request!==historyRequest||activeShare?.id!==id)return;
-    $entries.append(entries.map(entry=>`<article class="subpanel"><h3><time datetime="${new Date(entry.savedAt*1000).toISOString()}">${esc(changeDate(entry.savedAt))}</time></h3><ul>${changeList(entry.changes)}</ul>${entry.grade?`<a href="${esc(entry.grade.url)}" target="_blank" rel="noopener noreferrer">Grades post</a> <span class="muted">· Posted ${esc(changeDate(entry.grade.postedAt))}</span>`:''}</article>`).join(''));
-    historyBefore=nextBefore;
-    $('#moreHistory').toggleClass('hidden',!nextBefore);
-    $('#historyStatus').text($entries.children().length?'':'No published changes have been recorded yet.');
+    const {entries,nextBefore}=await DATA.fetchHistory(id,cursor,section);
+    if(request!==page.request||activeShare?.id!==id)return;
+    $entries.append(entries.map(roleplays?roleplayEntry:historyEntry).join(''));
+    page.before=nextBefore;
+    $more.toggleClass('hidden',!nextBefore);
+    $status.text($entries.children().length?'':roleplays?'No roleplays have been linked through Grades yet.':'No published changes have been recorded yet.');
   }catch(error){
-    if(request===historyRequest&&activeShare?.id===id){
-      $('#historyStatus').text(error.message);
-      $('#moreHistory').toggleClass('hidden',!cursor);
+    if(request===page.request&&activeShare?.id===id){
+      $status.text(error.message);
+      $more.toggleClass('hidden',!cursor);
     }
   }
 }
@@ -1402,6 +1444,7 @@ async function reviewGrade(event){
     if(activeShare!==share)return;
     gradePreview=preview;
     $('#gradePostDate').text('Grade posted '+changeDate(preview.postedAt));
+    $('#gradeRoleplay').html(preview.rp?`RP: ${externalRpLink(preview.rp)}`:'').prop('hidden',!preview.rp);
     $('#gradeChanges').html(changeList(preview.changes));
     $('#gradeWarnings').text(preview.warnings.join(' '));
     $('#confirmGrade').prop('disabled',!preview.changes.length);
@@ -1441,14 +1484,15 @@ function bindCharacterData(){
   $('#savedCharacters').on('change',openSavedCharacter);
   $('#btnRemoveCharacter').on('click',removeSavedCharacter);
   $('#btnNewCharacter').on('click',newCharacter);
-  $('#btnPublishCharacter').on('click',publishCharacter);
+  $('#btnPublishCharacter').on('click',()=>publishCharacter());
   $('#btnShareCharacter').on('click',()=>shareCharacter());
   $('#btnShareEdit').on('click',()=>shareCharacter(true));
   $('#btnDeletePublished').on('click',deletePublishedCharacter);
   $('#btnExport').on('click',exportCharacterLibrary);
   $('#btnImport').on('click',()=>$('#fileImport').trigger('click'));
   $('#fileImport').on('change',importCharacterLibrary);
-  $('#moreHistory').on('click',()=>loadHistory(true));
+  $('#moreHistory').on('click',()=>loadHistory('history',true));
+  $('#moreRoleplays').on('click',()=>loadHistory('roleplays',true));
   $('#gradeForm').on('submit',reviewGrade);
   $('#confirmGrade').on('click',confirmGrade);
   $('#cancelGrade,#gradeLink').on('click.ihGrade input.ihGrade',function(event){

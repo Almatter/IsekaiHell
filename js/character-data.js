@@ -182,10 +182,10 @@ async function publishShare(share,character,profile){
   return {listed:response.headers.get('X-IH-Registry')==='listed',revision:response.headers.get('X-IH-Revision')};
 }
 
-async function fetchHistory(id,before){
+async function fetchHistory(id,before,section='history'){
   const query=before?'?before='+encodeURIComponent(before):'';
-  const response=await fetch(`${SHARE_API}/characters/${id}/history${query}`,{credentials:'omit',redirect:'error'});
-  if(!response.ok)throw new Error('Could not load the change log. Try again later.');
+  const response=await fetch(`${SHARE_API}/characters/${id}/${section}${query}`,{credentials:'omit',redirect:'error'});
+  if(!response.ok)throw new Error(section==='history'?'Could not load the change log. Try again later.':'Could not load RP History. Try again later.');
   return response.json();
 }
 
@@ -205,8 +205,12 @@ async function deleteShare(share){
 }
 
 
-function heightInCm(value){
-  const input=value.trim().toLowerCase().replace(/[′’]/g,"'").replace(/[″”]/g,'"');
+function measurementInput(value){
+  return String(value??'').trim().toLowerCase().replace(/[′’]/g,"'").replace(/[″”]/g,'"').replace(/(\d),(\d)/g,'$1.$2');
+}
+
+function heightMeasurement(value){
+  const input=measurementInput(value);
   const metric=/^(\d+(?:\.\d+)?)\s*(cm|m|mm)$/.exec(input);
   const imperial=/^(\d+(?:\.\d+)?)\s*(?:'|ft\.?|feet|foot)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in\.?|inches?)?)?$/.exec(input);
   const inches=/^(\d+(?:\.\d+)?)\s*(?:"|in\.?|inches?)$/.exec(input);
@@ -214,7 +218,41 @@ function heightInCm(value){
   if(metric)cm=Number(metric[1])*({cm:1,m:100,mm:0.1}[metric[2]]);
   else if(imperial)cm=(Number(imperial[1])*12+Number(imperial[2]||0))*2.54;
   else if(inches)cm=Number(inches[1])*2.54;
-  return cm>0&&Number.isFinite(cm)?Math.round(cm*1000)/1000:null;
+  return cm>0&&Number.isFinite(cm)?{cm,metric:!!metric}:null;
+}
+
+function heightInCm(value){
+  const measurement=heightMeasurement(value);
+  return measurement?Math.round(measurement.cm*1000)/1000:null;
+}
+
+function roundMeasurement(value){return Math.round(value*10)/10}
+
+function displayHeight(value){
+  const original=String(value??'').trim();
+  const height=heightMeasurement(original);
+  if(!height)return original;
+  if(!height.metric)return `${original} (≈ ${roundMeasurement(height.cm)} cm)`;
+  const tenths=Math.round(height.cm/2.54*10);
+  const feet=Math.floor(tenths/120);
+  const inches=(tenths%120)/10;
+  return `${original} (≈ ${feet?`${feet}′ `:''}${inches}″)`;
+}
+
+function displayWeight(value){
+  const original=String(value??'').trim();
+  const match=/^(\d+(?:\.\d+)?)\s*(kg|kilograms?|kilos?|g|grams?|lb\.?|lbs\.?|pounds?|oz\.?|ounces?|st\.?|stones?)$/.exec(measurementInput(original));
+  if(!match)return original;
+  const amount=Number(match[1]);
+  if(!Number.isFinite(amount)||amount<=0)return original;
+  const unit=match[2];
+  const kgPerLb=0.45359237;
+  if(/^(?:kg|kilo|g)/.test(unit)){
+    const kg=unit.startsWith('g')?amount/1000:amount;
+    return `${original} (≈ ${roundMeasurement(kg/kgPerLb)} lb)`;
+  }
+  const pounds=unit.startsWith('st')?amount*14:/^(?:oz|ounce)/.test(unit)?amount/16:amount;
+  return `${original} (≈ ${roundMeasurement(pounds*kgPerLb)} kg)`;
 }
 
 async function fetchRegistry(params,signal){
@@ -234,5 +272,5 @@ function itemListText(character){
     .map(itemLine).join('\n');
 }
 
-root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,fetchRegistry,fetchHistory,gradeRequest,itemLine,itemListText};
+root.IH_CHARACTER_DATA={encode,decode,parse,readLibrary,writeLibrary,loadLibrary,exportLibrary,readTransfer,mergeLibraries,LIBRARY_KEY,MAX_LIBRARY_FILE_BYTES,pack,unpack,newShare,parseHostedLink,fetchShareInfo,publishShare,deleteShare,heightInCm,displayHeight,displayWeight,fetchRegistry,fetchHistory,gradeRequest,itemLine,itemListText};
 })(typeof window==='undefined'?globalThis:window);

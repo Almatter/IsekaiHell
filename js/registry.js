@@ -35,8 +35,10 @@
     }
     const details = element('div');
     details.append(element('h2', character.name));
-    const identity = [character.race, character.gender, character.height].filter(Boolean).join(' · ');
+    const identity = [character.race, character.gender].filter(Boolean).join(' · ');
     if (identity) details.append(element('p', identity));
+    const measurements = [data.displayHeight(character.height), data.displayWeight(character.weight)].filter(Boolean).join(' · ');
+    if (measurements) details.append(element('p', measurements));
     const grades = [['Grade', character.grade], ['Standing', character.standing], ['Power', character.power]]
       .filter(([, grade]) => grade).map(parts => parts.join(' ')).join(' · ');
     if (grades) details.append(element('p', grades));

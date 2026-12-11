@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=editable-items">
+  <link rel="stylesheet" href="css/app.css?v=rp-history">
 </head>
 <body>
   <div class="world-grid"></div>
@@ -62,6 +62,7 @@
         <button data-step="review" class="step"><span>10</span>Review</button>
         <button data-step="history" class="step"><span>11</span>Change Log</button>
         <button data-step="grades" class="step"><span>12</span>Graded RPs</button>
+        <button data-step="roleplays" class="step"><span>13</span>RP History</button>
       </nav>
     </aside>
 
@@ -80,8 +81,8 @@
             <div class="portrait-placeholder"><span>NO IMAGE LINKED</span></div>
           </div>
           <label>Gender<input id="characterGender" autocomplete="off" placeholder="Optional"></label>
-          <label>Height<input id="height" placeholder="6′ 2″ or 188 cm"></label>
-          <label>Weight<input id="weight" placeholder="Optional"></label>
+          <label>Height<input id="height" placeholder="6′ 2″ or 188 cm" aria-describedby="heightEquivalent"><small id="heightEquivalent"></small></label>
+          <label>Weight<input id="weight" placeholder="165 lb or 75 kg" aria-describedby="weightEquivalent"><small id="weightEquivalent"></small></label>
           <label>Free Language 1<input id="languageOne" autocomplete="off" placeholder="Common"><small>Characters begin with two free languages. These may be changed to appropriate write-ins.</small></label>
           <label>Free Language 2<input id="languageTwo" autocomplete="off" placeholder="Terran"><small>Defaults to the language associated with the primary racial tree, but may be changed.</small></label>
           <label class="wide">Visible Features<textarea id="featuresText" rows="3" placeholder="Only if the character has notable visible features"></textarea></label>
@@ -239,8 +240,9 @@
         <div class="panel-head"><div><div class="eyebrow">09 // Review</div><h2>Ready for approval?</h2></div></div>
         <div id="validationSummary"></div>
         <div class="review-actions">
-          <button class="ui-btn" id="btnGenerateSheet">Generate Sheet</button>
+          <button class="ui-btn" id="btnGenerateSheet">Generate &amp; Publish Sheet</button>
         </div>
+        <p id="sheetPublishStatus" class="muted" role="status" hidden></p>
         <textarea id="sheetOutput" class="sheet-output" rows="28" spellcheck="false" placeholder="Generated character sheet will appear here."></textarea>
       </section>
       <section class="panel step-panel" data-panel="history">
@@ -259,6 +261,7 @@
         <section id="gradePreview" class="subpanel hidden">
           <h3>Rewards to apply</h3>
           <p id="gradePostDate" class="muted"></p>
+          <p id="gradeRoleplay" hidden></p>
           <ul id="gradeChanges"></ul>
           <p id="gradeWarnings" class="muted"></p>
           <div class="review-actions">
@@ -266,6 +269,12 @@
             <button type="button" id="cancelGrade" class="ui-btn ghost">Cancel</button>
           </div>
         </section>
+      </section>
+      <section class="panel step-panel" data-panel="roleplays">
+        <div class="panel-head"><h2>RP History</h2></div>
+        <p id="roleplaysStatus" class="muted" role="status"></p>
+        <div id="roleplaysEntries" class="character-history" aria-label="Linked roleplays" tabindex="0"></div>
+        <button type="button" id="moreRoleplays" class="ui-btn ghost hidden">Load older RPs</button>
       </section>
     </section>
 
@@ -276,6 +285,7 @@
           <div class="portrait-placeholder"><span>CHARACTER IMAGE</span></div>
         </div>
         <div class="name" id="summaryName">Unnamed Character</div>
+        <div class="muted" id="summaryMeasurements" hidden></div>
         <div class="summary-titles" id="summaryTitles">No equipped titles yet</div>
         <div class="summary-grid">
           <div><span>Available</span><strong id="sumAvailable">105</strong></div>
@@ -354,8 +364,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=editable-items"></script>
-  <script src="js/app.js?v=editable-items"></script>
+  <script src="js/character-data.js?v=rp-history"></script>
+  <script src="js/app.js?v=rp-history"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

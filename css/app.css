@@ -829,6 +829,6 @@ select option:hover { background: #4f1720; color: #fff5e7; }
   margin-top: 0;
 }
 
-#moreHistory, #itemInventory, #gradePreview {
+#moreHistory, #moreRoleplays, #itemInventory, #gradePreview {
   margin-top: 1rem;
 }

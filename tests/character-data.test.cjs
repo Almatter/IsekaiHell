@@ -3,6 +3,14 @@ const assert=require('node:assert/strict');
 require('../js/character-data.js');
 const data=globalThis.IH_CHARACTER_DATA;
 
+test('sheets display both measurement systems and preserve unrecognized write-ins',()=>{
+  assert.equal(data.displayHeight('6′ 2″'),'6′ 2″ (≈ 188 cm)');
+  assert.equal(data.displayHeight('1,88 m'),'1,88 m (≈ 6′ 2″)');
+  assert.equal(data.heightInCm('6 ft 2 in'),187.96);
+  assert.equal(data.displayWeight('75 kg'),'75 kg (≈ 165.3 lb)');
+  assert.equal(data.displayWeight('165 lbs'),'165 lbs (≈ 74.8 kg)');
+  assert.equal(data.displayWeight('Varies by form'),'Varies by form');
+});
 test('share snapshots round-trip names, notes, and nested character data',async()=>{
   const character={identity:{name:'Dánae 🐉',backstory:'A "quoted" story\nwith a second line.'},stats:{Speed:'E'},skillGrants:{form:{name:'Mist'}},skills:[{id:'s1',name:'Transformation',grade:'F'}]};
   const token=await data.encode(character);

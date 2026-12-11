@@ -1,6 +1,6 @@
 import {MAX_PROFILE_BYTES, profileFromSnapshot, registryPage, registryProfile} from './registry.mjs';
 import {applyRewards, fetchGrade, gradeMessageId, gradeUrl} from './grades.mjs';
-import {currentSheet, historyPage, saveUpdate, sheetChanges} from './history.mjs';
+import {currentSheet, historyPage, rpHistoryPage, saveUpdate, sheetChanges} from './history.mjs';
 
 const SITE_ORIGIN = 'https://almatter.github.io';
 const MAX_PACKED_BYTES = 512 * 1024;
@@ -69,7 +69,11 @@ async function readSnapshot(request) {
   const bytes = snapshot.buffer.slice(offset, length);
   try {
     if (!profile) profile = await profileFromSnapshot(bytes);
-    else if (profile.pointsEarned === null) profile.pointsEarned = (await profileFromSnapshot(bytes)).pointsEarned;
+    else if (profile.pointsEarned === null || profile.weight === null) {
+      const derived = await profileFromSnapshot(bytes);
+      profile.pointsEarned ??= derived.pointsEarned;
+      profile.weight ??= derived.weight;
+    }
     return {snapshot: bytes, profile: JSON.stringify(profile)};
   }
   catch { return null; }
@@ -113,9 +117,10 @@ async function handleGrade(request, env, id, hash, action) {
   try { after = applyRewards(before, grade.rewards, messageId); }
   catch (error) { return respond(error.message, 422); }
   const changes = sheetChanges(before, after);
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([id, messageId, prior.revision, grade.rewards, grade.warnings])));
+  if (!changes.length && grade.rp) changes.push(['Roleplay', '', grade.rp.title]);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([id, messageId, prior.revision, grade.rewards, grade.warnings, grade.rp])));
   const confirmation = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-  if (action === 'preview') return json({url: gradeUrl(messageId), postedAt: grade.gradedAt, changes, warnings: grade.warnings, confirmation});
+  if (action === 'preview') return json({url: gradeUrl(messageId), postedAt: grade.gradedAt, changes, warnings: grade.warnings, rp: grade.rp, confirmation});
   if (confirmation !== input.confirmation) return respond('The rewards or published sheet changed. Preview again before confirming.', 409);
   if (!changes.length) return respond('This grade has no supported rewards to apply.', 422);
 
@@ -123,7 +128,7 @@ async function handleGrade(request, env, id, hash, action) {
   if (packed.byteLength > MAX_PACKED_BYTES) return respond('The resulting character sheet is too large.', 422);
   const snapshot = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength);
   const profile = await profileFromSnapshot(snapshot);
-  const saved = await saveUpdate(env.SHARES, id, hash, prior, {snapshot, profile: JSON.stringify(profile)}, changes, {id: messageId, gradedAt: grade.gradedAt});
+  const saved = await saveUpdate(env.SHARES, id, hash, prior, {snapshot, profile: JSON.stringify(profile)}, changes, {id: messageId, gradedAt: grade.gradedAt, rp: grade.rp});
   return saved ? json({character: after, listed: Boolean(saved.listed), revision: saved.revision}) : respond('The sheet changed or this grade was already claimed. Reload it and try again.', 409);
 }
 
@@ -139,7 +144,7 @@ export default {
         return page ? respond(JSON.stringify(page), 200, {'Content-Type': 'application/json'}) : respond('Invalid registry filters.', 400);
       } catch { return respond('The registry is temporarily unavailable.', 503); }
     }
-    const route = /^\/characters\/([A-Za-z0-9_-]{22})(?:\/(history|grades\/(?:preview|claim)))?$/.exec(url.pathname);
+    const route = /^\/characters\/([A-Za-z0-9_-]{22})(?:\/(history|roleplays|grades\/(?:preview|claim)))?$/.exec(url.pathname);
     if (!route) return respond('Character not found.', 404);
     if (request.method === 'OPTIONS') return respond(null, 204, {
       'Access-Control-Allow-Methods': 'GET, PUT, DELETE, POST, OPTIONS',
@@ -148,11 +153,12 @@ export default {
     });
     const [, id, subroute] = route;
     try {
-      if (subroute === 'history') {
+      if (subroute === 'history' || subroute === 'roleplays') {
         if (request.method !== 'GET') return respond('Method not allowed.', 405);
         const before = Number(url.searchParams.get('before') || Number.MAX_SAFE_INTEGER);
         if (!Number.isSafeInteger(before) || before < 1) return respond('Invalid history page.', 400);
-        const page = await historyPage(env.SHARES, id, before);
+        const list = subroute === 'history' ? historyPage : rpHistoryPage;
+        const page = await list(env.SHARES, id, before);
         return page ? json(page) : respond('Character not found.', 404);
       }
       if (subroute) {

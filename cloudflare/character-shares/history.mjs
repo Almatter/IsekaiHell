@@ -92,7 +92,7 @@ export async function currentSheet(db, id, hash) {
 export async function historyPage(db, id, before) {
   if (!await db.prepare('SELECT id FROM character_shares WHERE id = ?').bind(id).first()) return null;
   const {results} = await db.prepare(`
-    SELECT h.seq, h.saved_at, h.changes, g.message_id, g.graded_at
+    SELECT h.seq, h.saved_at, h.changes, g.message_id, g.graded_at, g.rp_url, g.rp_title
     FROM character_changes h LEFT JOIN character_grade_claims g ON g.change_seq = h.seq
     WHERE h.character_id = ? AND h.seq < ?
     ORDER BY h.seq DESC LIMIT 26
@@ -101,7 +101,31 @@ export async function historyPage(db, id, before) {
     entries: results.slice(0, 25).map(row => ({
       savedAt: row.saved_at,
       changes: JSON.parse(row.changes),
-      ...(row.message_id ? {grade: {url: gradeUrl(row.message_id), postedAt: row.graded_at}} : {})
+      ...(row.message_id ? {grade: {url: gradeUrl(row.message_id), postedAt: row.graded_at}} : {}),
+      ...(row.rp_url ? {rp: {url: row.rp_url, title: row.rp_title}} : {})
+    })),
+    nextBefore: results.length > 25 ? results[24].seq : null
+  };
+}
+
+export async function rpHistoryPage(db, id, before) {
+  if (!await db.prepare('SELECT id FROM character_shares WHERE id = ?').bind(id).first()) return null;
+  const {results} = await db.prepare(`
+    WITH roleplays AS (
+      SELECT MAX(change_seq) AS seq, COUNT(*) AS grades
+      FROM character_grade_claims
+      WHERE character_id = ?1 AND rp_key IS NOT NULL
+      GROUP BY rp_key
+      HAVING MAX(change_seq) < ?2
+      ORDER BY seq DESC LIMIT 26
+    )
+    SELECT r.seq, r.grades, g.rp_url, g.rp_title, g.message_id, g.graded_at
+    FROM roleplays r JOIN character_grade_claims g ON g.change_seq = r.seq
+    ORDER BY r.seq DESC
+  `).bind(id, before).all();
+  return {
+    entries: results.slice(0, 25).map(row => ({
+      url: row.rp_url, title: row.rp_title, gradeUrl: gradeUrl(row.message_id), postedAt: row.graded_at, gradeCount: row.grades
     })),
     nextBefore: results.length > 25 ? results[24].seq : null
   };
@@ -125,11 +149,11 @@ export async function saveUpdate(db, id, hash, prior, upload, changes, grade) {
   }
   if (grade) {
     statements.push(db.prepare(`
-      INSERT INTO character_grade_claims (character_id, message_id, change_seq, graded_at)
-      SELECT h.character_id, ?1, h.seq, ?2
+      INSERT INTO character_grade_claims (character_id, message_id, change_seq, graded_at, rp_key, rp_url, rp_title)
+      SELECT h.character_id, ?1, h.seq, ?2, ?5, ?6, ?7
       FROM character_changes h JOIN character_shares s ON s.id = h.character_id
       WHERE h.character_id = ?3 AND s.revision = ?4 ORDER BY h.seq DESC LIMIT 1
-    `).bind(grade.id, grade.gradedAt, id, revision));
+    `).bind(grade.id, grade.gradedAt, id, revision, grade.rp?.key || null, grade.rp?.url || null, grade.rp?.title || null));
   }
   const [saved] = await db.batch(statements);
   return saved.results.length ? {...saved.results[0], revision} : null;

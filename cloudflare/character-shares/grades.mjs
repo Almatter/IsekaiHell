@@ -1,7 +1,8 @@
 import '../../js/character-data.js';
+import {rpLink, resolvePostTopic, sources} from '../../js/rp-links.mjs';
 
 const guild = '520761417889218561';
-const channel = '911276028020813875';
+const channel = sources.grades;
 const messagePattern = /^[0-9]{17,20}$/;
 const gradeBase = `https://discord.com/channels/${guild}/${channel}/`;
 
@@ -25,26 +26,58 @@ function rewardSheetId(raw) {
   } catch { return null; }
 }
 
+const rpLabel = /^RP\s*:\s*/i;
+const rpUrls = /https?:\/\/[^\s<>()\[\]]+/gi;
+
+function namedRp(text) {
+  const markdown = /^\[([^\]\n]+)\]\(<?([^\s<>]+)>?\)$/.exec(text);
+  const raw = (markdown?.[2] || text).replace(/^<|>$/g, '');
+  if (raw.length > 1600 || /\s/.test(raw)) return null;
+  const link = rpLink(raw);
+  if (!link) return null;
+  const title = (markdown?.[1] || link.slug?.replace(/-/g, ' ') || '').trim().slice(0, 150);
+  return {key: link.key, url: link.url, title: title || link.platform + ' RP', postKey: link.postKey || null};
+}
+
+function findRp(preamble, block, warnings) {
+  const labels = lines => lines.filter(line => rpLabel.test(line));
+  const explicit = labels(block).length ? labels(block) : labels(preamble);
+  const candidates = explicit.length
+    ? explicit.map(line => namedRp(line.replace(rpLabel, '')))
+    : [...preamble, ...block.filter(line => /^<?https?:\/\//i.test(line))].flatMap(line => (line.match(rpUrls) || []).map(namedRp));
+  const links = [...new Map(candidates.filter(Boolean).map(link => [link.key, link])).values()];
+  if (explicit.length && candidates.some(link => !link)) warnings.push('Use a supported roleplay thread URL on the RP line.');
+  if (links.length > 1) warnings.push('This grade mentions multiple RPs. Add one RP line to identify the correct thread.');
+  return links.length === 1 && (!explicit.length || candidates.every(Boolean)) ? links[0] : null;
+}
+
 export function parseRewards(content, sheetId) {
   const blocks = [];
+  const preamble = [];
   let block;
+  let sawSheet = false;
   for (const raw of String(content ?? '').split(/\r?\n/)) {
     const line = raw.trim();
     if (/^Sheet\s*:/i.test(line)) {
+      sawSheet = true;
       block = rewardSheetId(line.replace(/^Sheet\s*:/i, '')) === sheetId ? [] : null;
       if (block) blocks.push(block);
     } else if (block && (!line || /^\x60{3}/.test(line))) {
       if (block.length) block = null;
     } else if (block) {
       block.push(line);
+    } else if (!sawSheet) {
+      preamble.push(line);
     }
   }
   if (!blocks.length) throw new Error('This Grades post does not include this character’s public sheet link.');
   if (blocks.length !== 1) throw new Error('This Grades post has more than one reward block for this character.');
   const rewards = [];
   const warnings = [];
+  const rp = findRp(preamble, blocks[0], warnings);
   let pointsSeen = false;
   for (const line of blocks[0]) {
+    if (rpLabel.test(line) || /^<?https?:\/\//i.test(line)) continue;
     const [, label, value] = /^([^:]+):\s*(.+)$/.exec(line) || [];
     const type = label?.trim().toLowerCase();
     if (type === 'earned points' && /^\+?[1-9]\d{0,6}$/.test(value) && !pointsSeen) {
@@ -64,8 +97,8 @@ export function parseRewards(content, sheetId) {
       warnings.push(type === 'earned points' ? 'Use one positive Earned Points line.' : 'A reward line uses an unsupported format.');
     }
   }
-  if (!rewards.length && !warnings.length) throw new Error('The reward block is empty.');
-  return {rewards, warnings};
+  if (!rewards.length && !rp && !warnings.length) throw new Error('The reward block is empty.');
+  return {rewards, warnings, rp};
 }
 
 export function applyRewards(sheet, rewards, messageId) {
@@ -119,7 +152,11 @@ export async function fetchGrade(env, id, sheetId) {
     return {error: 'The bot could not read the Grades post.', status: 422};
   }
   try {
-    return {...parseRewards(message.content, sheetId), gradedAt: Math.floor(Date.parse(message.timestamp) / 1000)};
+    const result = parseRewards(message.content, sheetId);
+    if (result.rp?.postKey === result.rp?.key && result.rp) {
+      result.rp.key = await resolvePostTopic(result.rp) || result.rp.key;
+    }
+    return {...result, gradedAt: Math.floor(Date.parse(message.timestamp) / 1000)};
   } catch (error) {
     return {error: error.message, status: 422};
   }

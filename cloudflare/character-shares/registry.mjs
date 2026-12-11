@@ -38,7 +38,7 @@ export function registryProfile(raw) {
   const name = text(raw.name, 120);
   return {
     name, nameSortKey: nameSortKey(name), race: text(raw.race, 120), gender: text(raw.gender, 40), genderKey: genderKey(raw.gender),
-    height: text(raw.height, 60), heightCm, image,
+    height: text(raw.height, 60), heightCm, weight: typeof raw.weight === 'string' ? text(raw.weight, 60) : null, image,
     grade: grade(raw.grade), standing: grade(raw.standing), power: grade(raw.power),
     pointsEarned: validPoints(raw.pointsEarned) ? raw.pointsEarned : null,
     skills: [...new Set(raw.skills.slice(0, 400).map(skill => text(skill, 120)).filter(Boolean))]
@@ -70,7 +70,7 @@ export async function profileFromSnapshot(bytes) {
   const power = Math.max(0, ...[...acquired, ...rows(sheet.techniques), ...rows(sheet.affinities)].map(row => grades.indexOf(row.grade)));
   return registryProfile({
     name: text(identity.name, 120) || 'Unnamed character', race: identity.raceTitle, gender: identity.gender,
-    height: identity.height, heightCm: heightInCm(text(identity.height, 60)), image: identity.imageUrl,
+    height: identity.height, heightCm: heightInCm(text(identity.height, 60)), weight: text(identity.weight, 60), image: identity.imageUrl,
     grade: grades[Math.min(6, Math.floor(Math.max(0, statTotal) / 5))],
     standing: standingThresholds.find(rank => earned >= rank.min).grade, power: grades[power], skills: skillNames,
     pointsEarned: Math.min(Number.MAX_SAFE_INTEGER, earned)

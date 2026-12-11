@@ -10,6 +10,8 @@ const id = 'A'.repeat(22);
 const key = 'B'.repeat(43);
 const other = 'C'.repeat(22);
 const message = '1580412518445359164';
+const secondMessage = '1580412518445359165';
+const rp = 'https://www.roleplayerguild.com/topics/200888-ih-meeting-in-inazawa-village/ic';
 const sheetLink = id => `https://almatter.github.io/IsekaiHell/create.html?sheet=1#share=${id}`;
 const example = `Sheet: <${sheetLink(id)}>
 Earned Points: +7
@@ -24,6 +26,16 @@ test('reward blocks match the published sheet even when a grade lists several ch
   assert.equal(warnings.length, 1);
   assert.throws(() => parseRewards(example, other), /does not include/);
   assert.throws(() => parseRewards(example + '\n' + example, id), /more than one/);
+});
+
+test('a labeled RP can apply to an entire grade or just one character', () => {
+  const post = `RP: [Meeting in Inazawa](${rp})\n${example}\nSheet: ${sheetLink(other)}\nRP: <https://www.iwakuroleplay.com/threads/the-wardens-toys.212072/>\nEarned Points: +3`;
+  assert.equal(parseRewards(post, id).rp.title, 'Meeting in Inazawa');
+  assert.equal(parseRewards(post, other).rp.key, 'iwakuroleplay.com:212072');
+  assert.equal(parseRewards(`Grading ${rp}\n${example}`, id).rp.key, 'roleplayerguild.com:200888');
+  const ambiguous = parseRewards(`Grading ${rp} and https://rpol.net/display.cgi?gi=79781&ti=14\n${example}`, id);
+  assert.equal(ambiguous.rp, null);
+  assert.match(ambiguous.warnings[0], /multiple RPs/);
 });
 
 test('history leaves free text out and ignores local UI settings', () => {
@@ -49,7 +61,7 @@ function storage() {
   const sql = name => readFileSync(new URL('../cloudflare/character-shares/' + name, import.meta.url), 'utf8');
   sqlite.exec('PRAGMA foreign_keys = ON');
   sqlite.exec(sql('schema.sql'));
-  for (const migration of ['0001_track_sheet_access','0002_deleted_share_ids','0003_character_registry','0004_character_history']) {
+  for (const migration of ['0001_track_sheet_access','0002_deleted_share_ids','0003_character_registry','0004_character_history','0005_character_rp_history']) {
     sqlite.exec(sql('migrations/' + migration + '.sql'));
   }
   return {
@@ -85,10 +97,13 @@ test('preview, publish, duplicate prevention and public history work against SQL
   const env = {SHARES: storage(), DISCORD_BOT_TOKEN: 'fixture', PUBLISH_LIMIT: {limit: async () => ({success: true})}};
   const jobs = [];
   const ctx = {waitUntil: job => jobs.push(job)};
-  let content = example;
+  const withRp = `RP: [Meeting in Inazawa](${rp})\n${example}`;
+  let content = withRp;
   t.mock.method(globalThis, 'fetch', async url => {
     assert.match(String(url), /discord\.com\/api\/v10\/channels\/911276028020813875\/messages/);
-    return Response.json({id: message, channel_id: '911276028020813875', timestamp: '2026-12-09T18:00:00Z', content});
+    const id = String(url).split('/').at(-1);
+    const text = id === secondMessage ? `RP: [Meeting in Inazawa](${rp}?page=3#post-123)\nSheet: ${sheetLink('A'.repeat(22))}` : content;
+    return Response.json({id, channel_id: '911276028020813875', timestamp: '2026-12-09T18:00:00Z', content:text});
   });
   const req = (segment, method = 'GET', body, edit = true, revision) => worker.fetch(new Request(
     `https://test.invalid/characters/${id}${segment}`,
@@ -104,10 +119,10 @@ test('preview, publish, duplicate prevention and public history work against SQL
   assert.equal(preview.status, 200);
   const {confirmation, changes} = await preview.json();
   assert.equal(changes.length, 4);
-  content = example.replace('+7', '+8');
+  content = withRp.replace('+7', '+8');
   const confirmBody = JSON.stringify({...gradeBody, confirmation});
   assert.equal((await req('/grades/claim', 'POST', confirmBody)).status, 409);
-  content = example;
+  content = withRp;
   const claimed = await req('/grades/claim', 'POST', confirmBody);
   assert.equal(claimed.status, 200);
   const {character: updated, revision} = await claimed.json();
@@ -121,8 +136,16 @@ test('preview, publish, duplicate prevention and public history work against SQL
   assert.equal(log.entries.length, 1);
   assert.deepEqual(log.entries[0].changes, changes);
   assert.equal(log.entries[0].grade.url, gradeUrl(message));
+  assert.equal(log.entries[0].rp.url, rp);
   assert.equal((await req('', 'PUT', await data.pack(updated), true, revision)).status, 204);
   assert.equal((await (await req('/history')).json()).entries.length, 1);
+  const second = {url:gradeUrl(secondMessage),revision};
+  const secondPreview = await (await req('/grades/preview','POST',JSON.stringify(second))).json();
+  assert.equal(secondPreview.rp.key,'roleplayerguild.com:200888');
+  const secondClaim = await req('/grades/claim','POST',JSON.stringify({...second,confirmation:secondPreview.confirmation}));
+  assert.equal(secondClaim.status,200,await secondClaim.text());
+  const roleplays = await (await req('/roleplays','GET',undefined,false)).json();
+  assert.deepEqual(roleplays.entries.map(entry=>[entry.title,entry.gradeCount,entry.gradeUrl]), [['Meeting in Inazawa',2,gradeUrl(secondMessage)]]);
   await Promise.all(jobs);
   assert.equal((await req('', 'DELETE')).status, 204);
   assert.equal((await req('/history', 'GET', undefined, false)).status, 404);

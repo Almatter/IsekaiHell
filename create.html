@@ -241,6 +241,7 @@
         <div id="validationSummary"></div>
         <div class="review-actions">
           <button class="ui-btn" id="btnGenerateSheet">Generate &amp; Publish Sheet</button>
+          <button type="button" class="ui-btn ghost" id="btnRefreshReview" hidden>Load latest published sheet</button>
         </div>
         <p id="sheetPublishStatus" class="muted" role="status" hidden></p>
         <textarea id="sheetOutput" class="sheet-output" rows="28" spellcheck="false" placeholder="Generated character sheet will appear here."></textarea>
@@ -327,6 +328,7 @@
           <button type="button" class="ui-btn ghost" id="btnRemoveCharacter" hidden>Remove from list</button>
         </div>
         <div class="character-data-actions" id="publishedCharacterActions" hidden>
+          <button type="button" class="ui-btn ghost" id="btnRefreshPublished">Load latest published sheet</button>
           <button type="button" class="ui-btn ghost" id="btnShareCharacter">Copy view link</button>
           <button type="button" class="ui-btn ghost" id="btnShareEdit">Copy private edit link</button>
           <button type="button" class="ui-btn danger" id="btnDeletePublished">Delete published sheet</button>
@@ -364,8 +366,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=rp-history"></script>
-  <script src="js/app.js?v=rp-history"></script>
+  <script src="js/character-data.js?v=share-refresh"></script>
+  <script src="js/app.js?v=share-refresh"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@ let shareBusy=false;
 let autosaveTimer;
 let localSaveFailed=false;
 let pendingUpdate=false;
+let shareConflict=false;
 
 function defaultState(){return {
   schema:8, appVersion:M.version, earnedPoints:0,
@@ -166,6 +167,7 @@ function init(){
     const raceParam=url.searchParams.get('race');
     if(raceParam&&raceById(raceParam)){selectRaceTemplate(raceParam,true);clearCharacterUrl();queueAutosave()}
     if(url.searchParams.get('registry')==='1')openCharacterLibrary();
+    if(!raceParam)refreshPublishedCharacter();
   }
 }
 function bindGlobal(){
@@ -1054,6 +1056,7 @@ function loadCharacter(character,id=null,shared=false,share=null,hasLocalChanges
   sharedCharacter=shared;
   activeShare=share||null;
   pendingUpdate=Boolean(hasLocalChanges);
+  shareConflict=false;
   localSaveFailed=false;
   markCharacterLoaded();
   sheetPublishStatus('');
@@ -1076,7 +1079,7 @@ function renderCharacterLibrary(){
   const entries=DATA.readLibrary(localStorage).entries;
   selector.add(new Option(entries.length?'Choose a saved character':'No saved characters',''));
   for(const entry of entries){
-    const label=entry.character?.identity?.name||'Unnamed character';
+    const label=(entry.character?.identity?.name||'Unnamed character')+(entry.conflictDraft?' (local draft)':'');
     selector.add(new Option(label,entry.id));
   }
   selector.options[0].disabled=true;
@@ -1094,7 +1097,8 @@ function renderCharacterActions(){
   $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish to registry');
   $('#btnGenerateSheet').prop('disabled',loadingShare||shareBusy).text(sharedCharacter?'Generate Sheet':published?'Generate & Update Sheet':'Generate & Publish Sheet');
   $('#publishedCharacterActions').prop('hidden',locked||!published);
-  $('#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
+  $('#btnRefreshReview').prop({hidden:sharedCharacter||!published||!shareConflict,disabled:loadingShare||shareBusy});
+  $('#btnRefreshPublished,#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
   const status=loadingShare?'Opening link':sharedCharacter?'View only':localSaveFailed?'Browser save unavailable':published?'Listed in registry'+(pendingUpdate?' · Unpublished changes':''):activeCharacterId?'Saved in this browser':'Draft · Autosaves in this browser';
   $('#characterDataCurrent').text((state.identity.name||'Unnamed character')+' · '+status);
 }
@@ -1116,9 +1120,9 @@ function persistCharacter(snapshot,forPublish=false){
   const current=library.entries.find(entry=>entry.id===activeCharacterId);
   if(activeCharacterId&&!current&&!forPublish)throw new Error('This character was removed in another tab.');
   const id=current?.id||uid('character');
-  const share=current?.share||activeShare||(forPublish?DATA.newShare():null);
+  const share=activeShare||(forPublish?DATA.newShare():null);
   const pending=Boolean(share?.published&&(pendingUpdate||loadedCharacterSnapshot!==JSON.stringify(snapshot)));
-  const entry={id,character:snapshot,...(share?{share}:{}),...(pending?{pendingUpdate:true}:{})};
+  const entry={id,character:snapshot,...(share?{share}:{}),...(pending?{pendingUpdate:true}:{}),...(current?.conflictDraft?{conflictDraft:true}:{})};
   library.entries=current?library.entries.map(row=>row.id===id?entry:row):[...library.entries,entry];
   library.active=id;
   DATA.writeLibrary(localStorage,library);
@@ -1159,6 +1163,7 @@ function openSavedCharacter(){
     clearCharacterUrl();
     try{DATA.writeLibrary(localStorage,{...library,active:selected.id})}
     catch(_){characterNotice('Character opened, but the browser could not remember this selection.')}
+    refreshPublishedCharacter();
   }catch(_){renderCharacterLibrarySafely();characterDataStatus('Could not open this saved character.')}
 }
 function finishRemoval(library,matches){
@@ -1174,6 +1179,7 @@ function finishRemoval(library,matches){
   $('#shareCharacterField').prop('hidden',true);
   $('#shareCharacterUrl').val('');
   renderCharacterLibrarySafely();
+  refreshPublishedCharacter();
 }
 function removeSavedCharacter(){
   if(loadingShare||shareBusy||!activeCharacterId)return;
@@ -1237,8 +1243,14 @@ async function openSharedCharacter(confirmLeave){
       try{localEntry=DATA.readLibrary(localStorage).entries.find(entry=>entry.share?.id===edit.id&&entry.share.key===edit.key)}
       catch(_){ /* An editor can still open the shared sheet when local storage is unavailable. */ }
     }
-    const loadedShare=localEntry?.pendingUpdate?localEntry.share:edit||share;
+    const keepDraft=Boolean(localEntry?.pendingUpdate);
+    const loadedShare=keepDraft?localEntry.share:edit||share;
+    if(edit&&localEntry&&!keepDraft){
+      try{storeLatestCharacter(localEntry.id,edit,normalizeCharacter(character))}
+      catch(_){ /* The verified edit link can still open when browser storage is unavailable. */ }
+    }
     changeCharacter(localEntry?.pendingUpdate?localEntry.character:character,localEntry?.id,!edit,loadedShare,localEntry?.pendingUpdate);
+    if(keepDraft&&localEntry.share.revision!==edit.revision)flagShareConflict(characterNotice);
     if(!edit&&new URL(location.href).searchParams.get('sheet')==='1')showStep('review');
   }catch(error){
     if(request===shareRequest&&location.hash===hash){
@@ -1247,6 +1259,68 @@ async function openSharedCharacter(confirmLeave){
     }
   }finally{
     if(request===shareRequest){loadingShare=false;renderCharacterActions()}
+  }
+}
+
+const shareConflictMessage='Load the latest published sheet before updating. Any unpublished edits will be kept as a local draft.';
+function flagShareConflict(report){
+  shareConflict=true;
+  report(shareConflictMessage);
+  renderCharacterActions();
+}
+
+function storeLatestCharacter(id,share,character,localDraft){
+  if(!id&&!localDraft)return null;
+  const library=DATA.readLibrary(localStorage);
+  const existing=library.entries.find(entry=>entry.id===id);
+  const latest=JSON.stringify(character);
+  const drafts=new Map();
+  for(const draft of [localDraft,existing?.pendingUpdate?existing.character:null]){
+    if(!draft)continue;
+    const snapshot=JSON.stringify(draft);
+    if(snapshot!==latest)drafts.set(snapshot,draft);
+  }
+  const savedId=id||uid('character');
+  const entry={id:savedId,character,share};
+  const entries=existing?library.entries.map(row=>row.id===savedId?entry:row):[...library.entries,entry];
+  for(const draft of drafts.values())entries.push({id:uid('character'),character:draft,conflictDraft:true});
+  DATA.writeLibrary(localStorage,{...library,active:savedId,entries});
+  return savedId;
+}
+
+async function refreshPublishedCharacter(report){
+  if(sharedCharacter||loadingShare||shareBusy||transformationEditor||!activeShare?.published||!activeShare.key)return;
+  const manual=Boolean(report);
+  const share=activeShare;
+  const request=++shareRequest;
+  loadingShare=true;
+  renderCharacterActions();
+  if(manual)report('Loading the latest published sheet…');
+  try{
+    const hosted=await DATA.fetchShareInfo(share);
+    if(request!==shareRequest||activeShare!==share)return;
+    const snapshot=characterSnapshot();
+    const dirty=pendingUpdate||loadedCharacterSnapshot!==JSON.stringify(snapshot);
+    const stale=share.revision!==hosted.revision;
+    if(!manual&&dirty){
+      if(stale)flagShareConflict(characterNotice);
+      return;
+    }
+    if(!manual&&!stale)return;
+    const character=normalizeCharacter(hosted.character);
+    const refreshedShare={...share,listed:hosted.listed,revision:hosted.revision};
+    const id=storeLatestCharacter(activeCharacterId,refreshedShare,character,dirty?snapshot:null);
+    loadCharacter(character,id,false,refreshedShare);
+    characterNotice('');
+    if(manual)report(dirty?'Latest sheet loaded. Your unpublished edits are in Saved characters as a local draft.':'Latest published sheet loaded.');
+  }catch(error){
+    if(request===shareRequest&&manual)report(error.message||'Could not refresh the published sheet.');
+  }finally{
+    if(request===shareRequest){
+      loadingShare=false;
+      if(document.getElementById('characterDataDialog').open)renderCharacterLibrarySafely();
+      else renderCharacterActions();
+    }
   }
 }
 async function copyCharacterText(text,success,label){
@@ -1300,6 +1374,7 @@ async function generateAndPublishSheet(){
 }
 async function publishCharacter(report=characterDataStatus){
   if(sharedCharacter||loadingShare||shareBusy)return;
+  if(activeShare?.published&&(shareConflict||activeShare.revision==null)){flagShareConflict(report);return}
   if(!state.identity.name.trim()){report('Enter a character name before publishing.');return}
   const profile=characterRegistryProfile();
   if(!activeShare?.published&&!confirm('Publish the current sheet to the public registry? Anyone can open the full sheet, including notes and backstory.')){
@@ -1326,7 +1401,12 @@ async function publishCharacter(report=characterDataStatus){
     rememberShare(id,published,publishedSnapshot);
     if(!listed)throw new Error('The sheet was saved, but its registry listing could not be confirmed.');
     if(state===currentState){report(updating?'Registry sheet updated.':'Character published to the registry.');playUiSound('confirm')}
-  }catch(error){if(state===currentState)report(error.message||'Could not publish this character.')}
+  }catch(error){
+    if(state===currentState){
+      if(error.status===409&&activeShare?.published)flagShareConflict(report);
+      else report(error.message||'Could not publish this character.');
+    }
+  }
   finally{shareBusy=false;renderCharacterActions();queueAutosave()}
 }
 function exportCharacterLibrary(){
@@ -1485,6 +1565,8 @@ function bindCharacterData(){
   $('#btnRemoveCharacter').on('click',removeSavedCharacter);
   $('#btnNewCharacter').on('click',newCharacter);
   $('#btnPublishCharacter').on('click',()=>publishCharacter());
+  $('#btnRefreshPublished').on('click',()=>refreshPublishedCharacter(characterDataStatus));
+  $('#btnRefreshReview').on('click',()=>refreshPublishedCharacter(sheetPublishStatus));
   $('#btnShareCharacter').on('click',()=>shareCharacter());
   $('#btnShareEdit').on('click',()=>shareCharacter(true));
   $('#btnDeletePublished').on('click',deletePublishedCharacter);

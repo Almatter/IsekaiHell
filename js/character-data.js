@@ -52,10 +52,11 @@ function readTransfer(text,normalize,newId){
   return data.entries.map(entry=>{
     if(typeof entry?.id!=='string'||!entry.id)throw new Error('Invalid library entry.');
     const character=normalize(entry.character);
-    if(!entry.share)return {id:entry.id,character};
+    if(!entry.share)return {id:entry.id,character,...(entry.conflictDraft===true?{conflictDraft:true}:{})};
     if(typeof entry.share.id!=='string'||typeof entry.share.key!=='string'||typeof entry.share.published!=='boolean')throw new Error('Invalid share details.');
     const share=parseHostedLink(`#share=${entry.share.id}.${entry.share.key}`);
-    return {id:entry.id,character,share:{...share,published:entry.share.published,listed:entry.share.listed===true},...(entry.pendingUpdate===true?{pendingUpdate:true}:{})};
+    return {id:entry.id,character,share:{...share,published:entry.share.published,listed:entry.share.listed===true,
+      ...(typeof entry.share.revision==='string'?{revision:entry.share.revision}:{})},...(entry.pendingUpdate===true?{pendingUpdate:true}:{})};
   });
 }
 
@@ -155,7 +156,7 @@ async function requestShare(share,method,body){
   if(response.status===400)throw new Error('Could not publish this character. Check its registry details and sheet size.');
   if(response.status===403)throw new Error('This edit key is invalid. Open the view link or ask for the private edit link.');
   if(response.status===404)throw new Error('This shared character could not be found.');
-  if(response.status===409)throw new Error(await response.text());
+  if(response.status===409)throw Object.assign(new Error(await response.text()),{status:409});
   if(response.status===410)throw new Error('This published sheet was deleted. Its old links have expired.');
   if(response.status===429)throw new Error('Too many requests. Try again in a minute.');
   throw new Error('Character sharing is temporarily unavailable. Try again later.');

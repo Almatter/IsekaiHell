@@ -5,6 +5,7 @@
   const form = document.getElementById('registryFilters');
   const results = document.getElementById('registryResults');
   const status = document.getElementById('registryStatus');
+  const bottomCount = document.getElementById('registryBottomCount');
   const more = document.getElementById('registryMore');
   const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
   const pointFormat = new Intl.NumberFormat();
@@ -35,6 +36,7 @@
     }
     const details = element('div');
     details.append(element('h2', character.name));
+    if (character.roleplayer) details.append(element('p', 'Played by ' + character.roleplayer));
     const identity = [character.race, character.gender].filter(Boolean).join(' · ');
     if (identity) details.append(element('p', identity));
     const measurements = [data.displayHeight(character.height), data.displayWeight(character.weight)].filter(Boolean).join(' · ');
@@ -68,6 +70,7 @@
     if (!offset) {
       results.replaceChildren();
       more.hidden = true;
+      bottomCount.hidden = true;
     }
     status.textContent = 'Loading characters…';
     const params = new URLSearchParams(filters);
@@ -79,8 +82,13 @@
       nextOffset = page.nextOffset;
       more.hidden = nextOffset === null;
       const count = results.childElementCount;
-      const hasFilters = [...filters.keys()].some(key => key !== 'sort');
-      status.textContent = count ? `${count} ${count === 1 ? 'character' : 'characters'} shown` : hasFilters ? 'No registered characters match these filters.' : 'No characters have been registered yet.';
+      const formattedCount = pointFormat.format(count);
+      const totalKnown = Number.isSafeInteger(page.total);
+      const message = totalKnown
+        ? `${formattedCount} out of ${pointFormat.format(page.total)} ${page.total === 1 ? 'character' : 'characters'} shown`
+        : `${formattedCount} ${count === 1 ? 'character' : 'characters'} shown`;
+      status.textContent = bottomCount.textContent = message;
+      bottomCount.hidden = false;
     } catch (error) {
       if (!request.signal.aborted) status.textContent = error.message || 'Could not load characters.';
     } finally {

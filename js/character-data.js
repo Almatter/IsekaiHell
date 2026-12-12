@@ -157,6 +157,7 @@ async function requestShare(share,method,body){
   if(response.status===403)throw new Error('This edit key is invalid. Open the view link or ask for the private edit link.');
   if(response.status===404)throw new Error('This shared character could not be found.');
   if(response.status===409)throw Object.assign(new Error(await response.text()),{status:409});
+  if(response.status===422)throw new Error(await response.text());
   if(response.status===410)throw new Error('This published sheet was deleted. Its old links have expired.');
   if(response.status===429)throw new Error('Too many requests. Try again in a minute.');
   throw new Error('Character sharing is temporarily unavailable. Try again later.');

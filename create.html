@@ -71,7 +71,7 @@
         <div class="panel-head"><div><div class="eyebrow">01 // Identity</div><h2>Who is entering Isekai Hell?</h2></div></div>
         <div class="form-grid two">
           <label>Character Name<input id="characterName" autocomplete="off" placeholder="Character name"></label>
-          <label>Player / RP'er Name<input id="playerName" autocomplete="off" placeholder="Optional"></label>
+          <label>Roleplayer Name<input id="playerName" autocomplete="off" maxlength="120" required><small>Required to publish. This name appears on the public registry card.</small></label>
           <label class="wide">Race Title<input id="raceTitle" autocomplete="off" placeholder="Elf, Human, Beastman, Construct..."><small>Your written race title is equipped alongside the selected racial tree title(s). When the world race catalog is added, recognized race names will also be checked against their template.</small></label>
           <label class="wide">Character Image URL
             <input id="characterImageUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://example.com/character.png">
@@ -366,8 +366,8 @@
   <script src="js/builder-rules.js?v=0.12.2"></script>
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
-  <script src="js/character-data.js?v=share-refresh"></script>
-  <script src="js/app.js?v=share-refresh"></script>
+  <script src="js/character-data.js?v=registry-roleplayer"></script>
+  <script src="js/app.js?v=registry-roleplayer"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

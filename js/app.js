@@ -947,7 +947,7 @@ function renderReview(force=true){if(!force&&$('[data-panel="review"]').is(':hid
 
 function generateSheet(){
   const lines=[];const add=(label,val)=>{if(val!==undefined&&val!==null&&String(val).trim()!=='')lines.push(`${label}: ${val}`)};const uniq=a=>[...new Set(a.filter(Boolean))];
-  add('Character Name',state.identity.name);add("Rp'er Name",state.identity.player);add('Character Image',state.identity.imageUrl);
+  add('Character Name',state.identity.name);add('Roleplayer Name',state.identity.player);add('Character Image',state.identity.imageUrl);
   const autoTitles=automaticTitles();const autoEquipped=autoTitles.filter(x=>x.equipped).map(x=>x.name);const customEquipped=state.titles.filter(x=>x.equipped).map(x=>x.name);const equipped=uniq([...autoEquipped,...customEquipped]);const acquiredAll=uniq([...autoTitles.filter(x=>!x.equipped).map(x=>x.name),...state.titles.filter(x=>!x.equipped).map(x=>x.name)]);const acquired=acquiredAll.filter(x=>!equipped.includes(x));if(equipped.length)add('Titles',equipped.join(', '));if(acquired.length)add('Acquired Titles',acquired.join(', '));
   add('Recorded Evolution Tier',state.origin.evolutionTier||'mundane');
   if((state.criminalTitles||[]).length){lines.push('Criminal Titles (mandatory equipped):');state.criminalTitles.forEach(t=>lines.push(`${t.name} ${t.grade}${t.notes?' - '+t.notes:''}`))}
@@ -1372,10 +1372,22 @@ async function generateAndPublishSheet(){
   autosaveCharacter();
   await publishCharacter(sheetPublishStatus);
 }
+function requireRoleplayer(){
+  if(state.identity.player.trim())return true;
+  const dialog=document.getElementById('characterDataDialog');
+  if(dialog.open)dialog.close();
+  showStep('identity');
+  characterNotice('Enter a roleplayer name before publishing this character.');
+  const field=document.getElementById('playerName');
+  field.focus();
+  field.reportValidity();
+  return false;
+}
 async function publishCharacter(report=characterDataStatus){
   if(sharedCharacter||loadingShare||shareBusy)return;
   if(activeShare?.published&&(shareConflict||activeShare.revision==null)){flagShareConflict(report);return}
   if(!state.identity.name.trim()){report('Enter a character name before publishing.');return}
+  if(!requireRoleplayer())return;
   const profile=characterRegistryProfile();
   if(!activeShare?.published&&!confirm('Publish the current sheet to the public registry? Anyone can open the full sheet, including notes and backstory.')){
     report('Publication canceled.');
@@ -1510,6 +1522,7 @@ function gradeStatus(message){
 async function reviewGrade(event){
   event.preventDefault();
   if(sharedCharacter||shareBusy||!activeShare?.published||!activeShare.key)return;
+  if(!requireRoleplayer())return;
   gradePreview=null;
   $('#gradePreview').addClass('hidden');
   autosaveCharacter();

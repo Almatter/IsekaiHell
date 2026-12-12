@@ -5,6 +5,7 @@ import '../../js/character-data.js';
 export const MAX_PROFILE_BYTES = 64 * 1024;
 
 const text = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
+export const roleplayerName = value => text(value, 120);
 const grade = value => /^[FEDCBAS]$/.test(value) ? value : '';
 
 export function nameSortKey(name) {
@@ -37,7 +38,7 @@ export function registryProfile(raw) {
   const heightCm = Number.isFinite(raw.heightCm) && raw.heightCm > 0 && raw.heightCm <= 100000 ? raw.heightCm : null;
   const name = text(raw.name, 120);
   return {
-    name, nameSortKey: nameSortKey(name), race: text(raw.race, 120), gender: text(raw.gender, 40), genderKey: genderKey(raw.gender),
+    name, nameSortKey: nameSortKey(name), roleplayer: roleplayerName(raw.roleplayer), race: text(raw.race, 120), gender: text(raw.gender, 40), genderKey: genderKey(raw.gender),
     height: text(raw.height, 60), heightCm, weight: typeof raw.weight === 'string' ? text(raw.weight, 60) : null, image,
     grade: grade(raw.grade), standing: grade(raw.standing), power: grade(raw.power),
     pointsEarned: validPoints(raw.pointsEarned) ? raw.pointsEarned : null,
@@ -69,7 +70,7 @@ export async function profileFromSnapshot(bytes) {
   const statTotal = Object.values(stats).reduce((sum, value) => sum + (Object.hasOwn(statStep, value) ? statStep[value] : 0), 0);
   const power = Math.max(0, ...[...acquired, ...rows(sheet.techniques), ...rows(sheet.affinities)].map(row => grades.indexOf(row.grade)));
   return registryProfile({
-    name: text(identity.name, 120) || 'Unnamed character', race: identity.raceTitle, gender: identity.gender,
+    name: text(identity.name, 120) || 'Unnamed character', roleplayer: identity.player, race: identity.raceTitle, gender: identity.gender,
     height: identity.height, heightCm: heightInCm(text(identity.height, 60)), weight: text(identity.weight, 60), image: identity.imageUrl,
     grade: grades[Math.min(6, Math.floor(Math.max(0, statTotal) / 5))],
     standing: standingThresholds.find(rank => earned >= rank.min).grade, power: grades[power], skills: skillNames,
@@ -94,7 +95,7 @@ export async function registryPage(db, params) {
   if (!Number.isSafeInteger(offset) || offset < 0) return null;
   const filters = [];
   const args = [];
-  for (const [key, column] of [['name', 'name'], ['race', 'race']]) {
+  for (const [key, column] of [['name', 'name'], ['race', 'race'], ['roleplayer', 'roleplayer']]) {
     const value = text(params.get(key), 120);
     if (value) {
       filters.push(`instr(lower(${column}), lower(?)) > 0`);
@@ -136,11 +137,12 @@ export async function registryPage(db, params) {
   if (pointsRange.minPoints > pointsRange.maxPoints) return null;
   const sort = params.get('sort');
   const order = Object.hasOwn(sorts, sort) ? sorts[sort] : sorts.name;
-  const {results} = await db.prepare(`
+  const listings = db.prepare(`
     WITH listings AS (
       SELECT id, updated_at, registry_profile AS profile,
         json_extract(registry_profile, '$.name') AS name,
         json_extract(registry_profile, '$.nameSortKey') AS name_sort_key,
+        json_extract(registry_profile, '$.roleplayer') AS roleplayer,
         json_extract(registry_profile, '$.race') AS race,
         json_extract(registry_profile, '$.heightCm') AS height_cm,
         json_extract(registry_profile, '$.pointsEarned') AS points_earned
@@ -149,12 +151,15 @@ export async function registryPage(db, params) {
     SELECT id, updated_at, profile FROM listings
     ${filters.length ? 'WHERE ' + filters.join(' AND ') : ''}
     ORDER BY ${order} LIMIT ? OFFSET ?
-  `).bind(...args, pageSize + 1, offset).all();
+  `).bind(...args, pageSize + 1, offset);
+  const totalQuery = db.prepare('SELECT COUNT(*) AS total FROM character_shares WHERE registry_profile IS NOT NULL');
+  const [{results}, {results: totals}] = await db.batch([listings, totalQuery]);
   return {
     characters: results.slice(0, pageSize).map(row => {
       const {nameSortKey, ...profile} = JSON.parse(row.profile);
       return {id: row.id, updatedAt: row.updated_at, ...profile};
     }),
-    nextOffset: results.length > pageSize ? offset + pageSize : null
+    nextOffset: results.length > pageSize ? offset + pageSize : null,
+    total: totals[0].total
   };
 }

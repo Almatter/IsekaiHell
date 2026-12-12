@@ -66,7 +66,7 @@ function storage() {
   }
   return {
     prepare(query) {
-      return {bind(...args) {
+      const prepare = (...args) => {
         const statement = sqlite.prepare(query);
         statement.setAllowBareNamedParameters(true);
         const positional = [...query.matchAll(/\?(\d+)/g)];
@@ -76,7 +76,8 @@ function storage() {
           all: async () => ({results: statement.columns().length ? statement.all(...bound) : (statement.run(...bound), [])}),
           run: async () => statement.run(...bound)
         };
-      }};
+      };
+      return {bind: prepare, all: () => prepare().all()};
     },
     async batch(statements) {
       sqlite.exec('BEGIN');
@@ -92,6 +93,24 @@ function storage() {
     }
   };
 }
+
+test('registry counts all listed characters while filtering by roleplayer', async () => {
+  const db = storage();
+  for (let i=0;i<26;i++) {
+    const id = 'A'.repeat(20) + String(i).padStart(2,'0');
+    await db.prepare('INSERT INTO character_shares (id, edit_key_hash, snapshot, registry_profile) VALUES (?, ?, ?, ?)')
+      .bind(id,'hash',new Uint8Array([0]),i===25?null:JSON.stringify({name:'Character '+i,roleplayer:i===1?'Nova':'Somebody'})).run();
+  }
+  const get = async query => (await worker.fetch(new Request('https://test.invalid/registry'+query),{SHARES:db})).json();
+  const first = await get('');
+  assert.equal(first.total,25);
+  assert.equal(first.characters.length,24);
+  assert.equal(first.nextOffset,24);
+  const filtered = await get('?roleplayer=nov');
+  assert.equal(filtered.total,25);
+  assert.deepEqual(filtered.characters.map(row=>row.roleplayer),['Nova']);
+  assert.deepEqual(await get('?roleplayer=no-match'),{characters:[],nextOffset:null,total:25});
+});
 
 test('preview, publish, duplicate prevention and public history work against SQLite', async t => {
   const env = {SHARES: storage(), DISCORD_BOT_TOKEN: 'fixture', PUBLISH_LIMIT: {limit: async () => ({success: true})}};
@@ -110,7 +129,8 @@ test('preview, publish, duplicate prevention and public history work against SQL
     {method, body, headers: {...(edit ? {Authorization: 'Bearer ' + key} : {}), ...(revision == null ? {} : {'X-IH-Revision': revision})}}
   ), env, ctx);
   const data = globalThis.IH_CHARACTER_DATA;
-  const character = {schema: 8, identity: {name: 'Nova'}, stats: {Speed: 'F'}, earnedPoints: 0, itemsText: 'Travel journal'};
+  const character = {schema: 8, identity: {name: 'Nova',player:'Player Nova'}, stats: {Speed: 'F'}, earnedPoints: 0, itemsText: 'Travel journal'};
+  assert.equal((await req('', 'PUT', await data.pack({...character,identity:{name:'Nova',player:'  '}}))).status,422);
   const initial = await req('', 'PUT', await data.pack(character));
   assert.equal(initial.status, 204, await initial.text());
   const gradeBody = {url: gradeUrl(message)};

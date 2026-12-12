@@ -1,4 +1,4 @@
-import {MAX_PROFILE_BYTES, profileFromSnapshot, registryPage, registryProfile} from './registry.mjs';
+import {MAX_PROFILE_BYTES, profileFromSnapshot, registryPage, registryProfile, roleplayerName} from './registry.mjs';
 import {applyRewards, fetchGrade, gradeMessageId, gradeUrl} from './grades.mjs';
 import {currentSheet, historyPage, rpHistoryPage, saveUpdate, sheetChanges} from './history.mjs';
 
@@ -110,9 +110,10 @@ async function handleGrade(request, env, id, hash, action) {
   const claimed = await env.SHARES.prepare('SELECT message_id FROM character_grade_claims WHERE character_id = ? AND message_id = ?').bind(id, messageId).first();
   if (claimed) return respond('This character has already claimed that grade.', 409);
 
+  const before = await unpack(prior.snapshot);
+  if (!roleplayerName(before.identity?.player)) return respond('Add a roleplayer name and publish the sheet before claiming a grade.', 422);
   const grade = await fetchGrade(env, messageId, id);
   if (grade.error) return respond(grade.error, grade.status);
-  const before = await unpack(prior.snapshot);
   let after;
   try { after = applyRewards(before, grade.rewards, messageId); }
   catch (error) { return respond(error.message, 422); }
@@ -208,6 +209,9 @@ export default {
       let incoming;
       try { incoming = await unpack(upload.snapshot); }
       catch { return respond('Unsupported character data.', 400); }
+      const roleplayer = roleplayerName(incoming.identity?.player);
+      if (!roleplayer) return respond('Enter a roleplayer name before publishing.', 422);
+      upload.profile = JSON.stringify({...JSON.parse(upload.profile), roleplayer});
       const prior = await currentSheet(env.SHARES, id, hash);
       const expected = request.headers.get('X-IH-Revision');
       if (prior && expected !== null && expected !== prior.revision) return respond('The published sheet changed. Reload it before trying to update it again.', 409);

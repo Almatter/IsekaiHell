@@ -37,6 +37,7 @@
   <main class="registry-shell">
     <form class="registry-filters" id="registryFilters" aria-label="Filter characters">
       <label>Name<input name="name" type="search" maxlength="120"></label>
+      <label>Roleplayer<input name="roleplayer" type="search" maxlength="120"></label>
       <label>Skill<input name="skill" type="search" maxlength="120" placeholder="Appraisal, Magic…"></label>
       <label>Race<input name="race" type="search" maxlength="120"></label>
       <label>Gender<input name="gender" type="search" maxlength="40"></label>
@@ -55,11 +56,12 @@
     <p><a class="ui-btn ghost" href="create.html?registry=1">Register a character</a></p>
     <section class="registry-grid" id="registryResults" aria-label="Registered characters"></section>
     <button class="ui-btn ghost" type="button" id="registryMore" hidden>Load more</button>
+    <p id="registryBottomCount" hidden></p>
   </main>
   <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
   <script src="js/music.js?v=audio-prefs"></script>
   <script src="js/site-shell.js?v=character-registry"></script>
   <script src="js/character-data.js?v=dual-measurements"></script>
-  <script src="js/registry.js?v=dual-measurements"></script>
+  <script src="js/registry.js?v=registry-counts"></script>
 </body>
 </html>

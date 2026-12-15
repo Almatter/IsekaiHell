@@ -44,16 +44,16 @@ function draw(){
  const s=scale(),d=devicePixelRatio
  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(w/2,mid());ctx.scale(s,s);ctx.translate(-cx,-cy)
  ctx.drawImage(land,0,0,918,848);if(mode)ctx.drawImage(layer(),0,0)
- ctx.fillStyle='#81a96a';ctx.beginPath();ctx.ellipse(540,70,10,6,-.4,0,7);ctx.fill();ctx.strokeStyle='#ffdf95';ctx.lineWidth=1/s;ctx.stroke()
+ drawIslands(ctx,s)
  function line(a,color,width,dash=[]){
  ctx.beginPath();for(const p of a)ctx.lineTo(...p);ctx.strokeStyle=color;ctx.lineWidth=width/s;ctx.setLineDash(dash.map(n=>n/s));ctx.stroke()}
  ctx.lineJoin='round'
  for(const a of rivers)line(a,'#3894b5',Math.min(7,s*.8+1))
  if(borders){
- ctx.strokeStyle='#411b32';ctx.lineWidth=2/s;ctx.stroke(edges)
- ctx.strokeStyle='#ffe5ab';ctx.lineWidth=.8/s;ctx.stroke(edges)
- for(const [z,a] of boundaries)if(k>=z){line(a,'#371c30',3,[7,4]);line(a,z===9?'#ffcc63':'#fff2cc',1.5,[7,4])}}
- if(k>=8)for(const a of roads){line(a,'#633e24',3);line(a,'#ffe8a8',1.6)}
+ ctx.lineCap='round';ctx.strokeStyle='#050507';ctx.lineWidth=3.2/s;ctx.stroke(edges)
+ ctx.strokeStyle='#ffe5ab';ctx.lineWidth=.65/s;ctx.stroke(edges);ctx.lineCap='butt'
+ for(const [z,a] of boundaries)if(k>=z){line(a,'#030305',4,[9,4]);line(a,z===9?'#ffcc63':'#fff2cc',1.2,[9,4])}}
+ if(k>=8)for(const a of roads){line(a,'#050507',4.2);line(a,'#ffe8a8',1.6)}
  drawLocal(ctx,s,k);ctx.restore();hits=[]
  const used=[]
  for(const p of [...points].reverse().sort((a,b)=>Number(b===selected?.[2])-Number(a===selected?.[2]))){
@@ -80,7 +80,7 @@ function zoom(f,x=w/2,y=mid()){
 function clamp(){cx=Math.max(0,Math.min(918,cx));cy=Math.max(0,Math.min(848,cy));if(k===1){cx=459;cy=424}draw()}
 function update(){
  const grad=mode===1?heights:temps
- $('#legend').innerHTML=mode?(mode===1?'0':'<0')+'<i style="background:linear-gradient(90deg,'+grad.join(',')+')"></i>'+(mode===1?'2600+ m':'40+ °C')+' · est.':''
+ $('#legend').innerHTML=mode?(mode===1?'0':'&lt;'+degrees(0))+'<i style="background:linear-gradient(90deg,'+grad.join(',')+')"></i>'+(mode===1?elevation(2600)+'+':degrees(40)+'+')+' · est.':''
  if(selected)weatherUpdate();draw()
 }
 async function start(){
@@ -97,7 +97,7 @@ async function start(){
  records.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(r=>places.add(new Option(r.name,r.key)))
  places.onchange=()=>{if(places.value!=='')openRecord(records.find(r=>r.key===places.value));places.value=''}
  $('#close').onclick=closePanel
- $('#info').onclick=()=>{selected=null;draw();panel.hidden=false;$('article').innerHTML='<small>FIELD NOTES / FIRST EDITION</small><h2>Map coverage</h2><p>Drag to pan. Pinch or scroll to zoom. Tap land for the selected season’s estimated mean temperature. Use Find a place to visit Caelia Barony.</p><p>Coasts and nations follow the <a href="../assets/lore/world-01.webp">builder map</a>. Dotted boundaries, routes, settlement positions and terrain are drafts. Temperatures use latitude, season, biome and elevation.</p><p>Still unmapped — most counties and baronies outside eastern Ryke, floating islands, minor roads, portals and city interiors.</p><a href="https://docs.google.com/document/d/181IiajpVkWnGqRkUgeKhGYo0gM7b-NB2CTfm7CaTfUE/edit?tab=t.s0y0xcwundae">Caelia source ↗</a>'}
+ $('#info').onclick=notes
  const modes=[...$('#modes').children]
  modes.forEach((b,i)=>b.onclick=()=>{mode=i;modes.forEach((a,j)=>a.classList.toggle('on',i===j));update()})
  season.onchange=()=>{modes[2].click();if($('#query'))directory(directoryMode)}

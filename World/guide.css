@@ -40,3 +40,7 @@ aside:has(#query){max-height:88%}
 aside{z-index:4}.scene img{margin:0}#close{background:#231218;box-shadow:0 2px 8px #0008}aside:has(.scene) #close{position:absolute;right:15px;top:15px} .scene{clear:both} .scene img{pointer-events:none}
 
 aside:has(.scene) #close{position:sticky;top:0;right:auto;margin:0 0 4px 6px}.scene{clear:both}#close{z-index:6}.filters select{padding:6px;font-size:15px}aside:has(.scene) article{padding-top:4px}
+
+.relief{border-top:1px solid #42605a;padding-top:9px;margin-top:9px}.relief b{color:#ffdf95}.relief span{color:#a6d7cc}#units{max-width:140px}@media(max-width:860px){nav{gap:4px}nav select,nav button{padding:0 6px}#units{max-width:116px}}@media(max-width:380px){#units,#season{max-width:31vw}nav select,nav button{font-size:13px}}
+
+@media(min-width:381px) and (max-width:860px){#units{max-width:134px}}

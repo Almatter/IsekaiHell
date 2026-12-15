@@ -32,13 +32,17 @@ function closePanel(){showing=null;selected=null;panel.hidden=true;history.repla
 function weatherUpdate(){
  if(!$('#weather')||!selected)return
  const [x,y]=selected,i=(Math.floor(y)*918+Math.floor(x))*4,t=temp(i),b=raw[i+2],z=raw[i+1]*18,q=season.selectedIndex
- const island=showing?.name==="Gala'Kraoth"
+ if(showing?.island){
+ $('#weather').innerHTML='<small>ISLAND · APPROXIMATE POSITION</small><h3>'+escapeHTML(showing.island.info)+'</h3>Local elevation and weather are undocumented.'
+ return
+ }
  let sky=b===3?'Dry air, clear skies and dusty gusts. Nights cool quickly.':b===1||t<=-4?'Frost and persistent snow cover are likely. Expect icy footing.':t<3?'Cold mornings with frost, sleet or wet snow.':b===5?'Low mist over the wetlands, humid air and frequent drizzle.':b===2?'Exposed ridges are windy. Cloud and fog can settle in the valleys.':b===6||b===7?['Rain showers and damp woodland paths.','Humid afternoons, dense shade and passing storms.','Cool morning mist, wet leaf litter and intermittent rain.','Damp, cloudy woodland with cold nights.'][q]:['Variable cloud and passing showers.','Warm afternoons with occasional thunderstorms.','Breezy days, cool nights and morning fog.','Short days, cool winds and overcast spells.'][q]
  if(b===0)sky=raw[i]===8?'Lake surface conditions may include drifting mist and wind chop. Underwater conditions are undocumented.':'Sea breezes, spray and patches of coastal fog are possible.'
- if(island)sky='Northern island · inland conditions remain undocumented.'
- $('#weather').innerHTML='<small>'+['SPRING','SUMMER','FALL','WINTER'][q]+' · SEASONAL ESTIMATE</small><h3>'+(b?biomes[b]+' · '+z.toLocaleString()+' m · '+t+' °C mean':island?'Offshore island':biomes[b]+' · surface')+'</h3>'+sky
+ $('#weather').innerHTML='<small>'+['SPRING','SUMMER','FALL','WINTER'][q]+' · SEASONAL ESTIMATE</small><h3>'+(b?biomes[b]+' · '+degrees(t)+' mean':biomes[b]+' · surface')+'</h3>'+sky+(b?relief(x,y,z):'')
 }
 function inspect(x,y){
+ const island=islands.find(a=>Math.hypot(x-a.x,(y-a.y)/.77)<=a.r)
+ if(island)return openRecord(get(island.name),false)
  if(x<0||y<0||x>=918||y>=848)return
  closePanel();selected=[x,y]
  const r=get(names[raw[4*(Math.floor(y)*918+Math.floor(x))]])
@@ -48,10 +52,11 @@ function inspect(x,y){
 function link(r,text=r.name){return '<button class="entry" data-key="'+r.key+'">'+escapeHTML(text)+'</button>'}
 function art(r){
  if(artwork[r.name])return gallery(r.name)
+ if(r.island)return ''
  if(artwork[r.parent]&&r.parent!==r.country&&!artwork[r.parent][0].person)return '<small>REGIONAL VIEW · '+escapeHTML(r.parent)+'</small>'+gallery(r.parent)
  let i=ids.indexOf(r.id)-1
  if(r.url.endsWith('s0y0xcwundae')||r.parent==='Caelia Barony')return '<div class="scene caelia"></div>'
- if(i<0)return ''
+ if(i<0||r.island&&!artwork[r.name])return ''
  return '<div class="scene"><img alt="" src="realms.webp" style="left:-'+(i%3*100)+'%;top:50%;transform:translateY(-'+(Math.floor(i/3)*100/3+16.667)+'%)"></div>'
 }
 function marked(s){
@@ -89,7 +94,7 @@ function openRecord(r,focus=true){
  (details[r.name]?'<p>'+escapeHTML(details[r.name])+'</p>':'')+
  (kids.length?'<details '+(kids.length<10?'open':'')+'><summary>Within '+escapeHTML(r.name)+' · '+kids.length+'</summary>'+kids.map(v=>link(v)).join('')+'</details>':'')+
  sections+section('RP archive · title matches',hist)+
- '<p><a href="../lore.html#'+r.id+'">More about '+escapeHTML(r.country)+' ↗</a></p>')
+ (r.id==='unknown'?'':'<p><a href="../lore.html#'+r.id+'">More about '+escapeHTML(r.country)+' ↗</a></p>'))
  placePortraits(r);weatherUpdate();draw()
  if(query.trim()&&$('article mark'))panel.scrollTop=Math.max(0,$('article mark').offsetTop-100)
 }
@@ -103,8 +108,8 @@ function directory(mode){
  backTo=records.filter(r=>{
  const p=r.p
  const t=p?temp(4*(Math.floor(p[2])*918+Math.floor(p[1]))):null
- const climate=t===null?'':t<=0?'Freezing':t<12?'Cool':t<25?'Mild':'Hot'
- return (!filters.people||r.people.includes(filters.people))&&(!filters.climate||filters.climate===climate)&&(!q||fold(r.text).includes(q))&&(!filters.type||filters.type===r.type)&&(!filters.topic||r.topics.includes(filters.topic))&&(!filters.country||r.country===filters.country)&&(!filters.terrain||p&&biomes[raw[(Math.floor(p[2])*918+Math.floor(p[1]))*4+2]]===filters.terrain)
+ const climate=r.island||t===null?'':t<=0?'Freezing':t<12?'Cool':t<25?'Mild':'Hot'
+ return (!filters.people||r.people.includes(filters.people))&&(!filters.climate||filters.climate===climate)&&(!q||fold(r.text).includes(q))&&(!filters.type||filters.type===r.type)&&(!filters.topic||r.topics.includes(filters.topic))&&(!filters.country||r.country===filters.country)&&(!filters.terrain||!r.island&&p&&biomes[raw[(Math.floor(p[2])*918+Math.floor(p[1]))*4+2]]===filters.terrain)
  }).sort((a,b)=>Number(fold(b.name).includes(q))-Number(fold(a.name).includes(q))||Number(b.type==='Country')-Number(a.type==='Country')||a.name.localeCompare(b.name))
  const world=research&&q?window.IH_LORE.intro.filter(b=>b.text&&fold(b.text).includes(q)).map(b=>b.text):[]
  const titles=research&&q?library.history.lines.filter(l=>fold(l).includes(q)):[]
@@ -120,5 +125,5 @@ function directory(mode){
 }
 function notes(){
  closePanel()
- show('<small>ATLAS / FIELD NOTES</small><h2>Map coverage</h2>'+gallery("World")+'<p>'+records.length+' entries. Drag or pinch to explore. Select land for seasonal conditions. Discover filters the directory, Research searches the text, and Origins highlights homelands.</p><p>Eastern US seasons follow calendar months. Spring begins March 1, summer June 1, fall September 1 and winter December 1. Change the season to plan a different scene.</p><p>Weather, biomes and elevations are estimates. Temperature uses latitude, height, season and terrain. Artwork is illustrative. Small boundaries and routes are drafts. Locations without precise coordinates are inferred or grouped at their parent.</p><p>Still incomplete — detailed borders, interiors, minor routes and the positions of moving islands. RP archive matches are by title.</p><a href="'+docBase+'t.v7vr3rzhqihu">World Lore ↗</a> · <a href="../lore.html">Builder lore ↗</a>')
+ show('<small>ATLAS / FIELD NOTES</small><h2>Map coverage</h2>'+gallery("World")+'<p>'+records.length+' entries. Drag or pinch to explore. Select land for seasonal conditions. Discover filters the directory, Research searches the text, and Origins highlights homelands.</p><p>Eastern US seasons follow calendar months. Spring begins March 1, summer June 1, fall September 1 and winter December 1. Change the season to plan a different scene.</p><p>Choose Metric or US standard for atlas readings. Source text keeps its original units. Weather, biomes and elevations are estimates. Terrain descriptions compare nearby elevations. Breathing notes assume a human traveler. Temperature uses latitude, height, season and terrain. Artwork is illustrative. Small boundaries and routes are drafts. Locations without precise coordinates are inferred or grouped at their parent.</p><p>Still incomplete — detailed borders, interiors, minor routes and the positions of moving islands. RP archive matches are by title.</p><a href="'+docBase+'t.v7vr3rzhqihu">World Lore ↗</a> · <a href="../lore.html">Builder lore ↗</a>')
 }

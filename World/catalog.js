@@ -59,6 +59,7 @@ function catalog(){
  const n=m[1].replace(/\[\d+\]/g,'').replace(/^The Holy City/,'Holy City')
  if(!get(renames[n]||n))register(n,c.id,c.blocks.slice(j+1).slice(0,3).filter(b=>b.type==='p').map(b=>b.text),{url:'../lore.html#'+c.id})
  }}
+ addIslands()
  for(const r of records){
  const i=ids.indexOf(r.id),base=get(r.parent)?.p
  if(!r.p&&i>0){
@@ -70,7 +71,7 @@ function catalog(){
  else{r.p=[r.name,...nations[i],99,4,i];r.shared=true}
  if(!r.shared)points.push(r.p)
  }
- if(r.p&&!offsets[r.name]&&!r.shared&&r.name!=="Gala'Kraoth"){
+ if(r.p&&!r.island&&!offsets[r.name]&&!r.shared&&r.name!=="Gala'Kraoth"){
  const p=r.p,[,x,y]=p
  let best=Infinity
  for(let dy=-28;dy<=28;dy++)for(let dx=-28;dx<=28;dx++){
@@ -79,7 +80,7 @@ function catalog(){
  let score=dx*dx+dy*dy
  if(score<best){best=score;p[1]=x+dx;p[2]=y+dy}
  }}
- r.text=[r.name,r.country,r.parent,...r.lines,...(r.tags||[]),r.type==='Country'?upbringing[r.id]:''].join(' ')
+ r.text=[r.island?'Island':'',r.name,r.country,r.parent,...r.lines,...(r.tags||[]),r.type==='Country'?upbringing[r.id]:''].join(' ')
  r.topics=[...new Set([...(r.tags||[]),...Object.keys(topics).filter(t=>topics[t].test(r.text))])]
  r.people=Object.entries({Human:/\bhumans?\b/i,Beastkin:/beastmen|beastman|beastkin|beast-folk/i,Fae:/\bfae\b/i,Construct:/\bconstructs?\b/i,Dwarf:/dwar(f|ves|ven)/i,Harpy:/harp(y|ies)/i,Elf:/\b(elf|elves|elven)\b/i}).filter(([,re])=>re.test(r.text)).map(([n])=>n)
  r.key=slug(r.name)

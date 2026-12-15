@@ -18,7 +18,7 @@ function drawLocal(c,s,k){
  }
  for(const r of records.filter(r=>r.parent===n&&offsets[r.name])){
  const [a,b]=offsets[r.name]
- c.beginPath();c.moveTo(0,0);c.lineTo(a*.6,b*.3);c.lineTo(a,b);c.strokeStyle='#714d35';c.lineWidth=.075;c.stroke();c.strokeStyle='#ffdd9d';c.lineWidth=.045;c.stroke()
+ c.beginPath();c.moveTo(0,0);c.lineTo(a*.6,b*.3);c.lineTo(a,b);c.strokeStyle='#080706';c.lineWidth=Math.max(3.6/s,.09);c.stroke();c.strokeStyle='#ffdd9d';c.lineWidth=Math.max(1.3/s,.038);c.stroke()
  if(/Road|Path|Street|Countryside|Tree|Hillside|Grounds|Maze/.test(r.name))continue
  c.save();c.translate(a,b);c.rotate(a*.35)
  c.fillStyle='#473435';c.fillRect(-.27,-.2,.54,.42);c.fillStyle='#f9dc9e';c.fillRect(-.24,-.18,.48,.35);c.fillStyle='#ae4230';c.fillRect(-.23,-.17,.46,.25);c.fillStyle='#f38852';c.fillRect(-.23,-.17,.46,.105)

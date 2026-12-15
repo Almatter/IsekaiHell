@@ -47,6 +47,8 @@ function inspect(x,y){
 }
 function link(r,text=r.name){return '<button class="entry" data-key="'+r.key+'">'+escapeHTML(text)+'</button>'}
 function art(r){
+ if(artwork[r.name])return gallery(r.name)
+ if(artwork[r.parent]&&r.parent!==r.country&&!artwork[r.parent][0].person)return '<small>REGIONAL VIEW · '+escapeHTML(r.parent)+'</small>'+gallery(r.parent)
  let i=ids.indexOf(r.id)-1
  if(r.url.endsWith('s0y0xcwundae')||r.parent==='Caelia Barony')return '<div class="scene caelia"></div>'
  if(i<0)return ''
@@ -88,7 +90,7 @@ function openRecord(r,focus=true){
  (kids.length?'<details '+(kids.length<10?'open':'')+'><summary>Within '+escapeHTML(r.name)+' · '+kids.length+'</summary>'+kids.map(v=>link(v)).join('')+'</details>':'')+
  sections+section('RP archive · title matches',hist)+
  '<p><a href="../lore.html#'+r.id+'">More about '+escapeHTML(r.country)+' ↗</a></p>')
- weatherUpdate();draw()
+ placePortraits(r);weatherUpdate();draw()
  if(query.trim()&&$('article mark'))panel.scrollTop=Math.max(0,$('article mark').offsetTop-100)
 }
 function directory(mode){
@@ -118,5 +120,5 @@ function directory(mode){
 }
 function notes(){
  closePanel()
- show('<small>ATLAS / FIELD NOTES</small><h2>Map coverage</h2><p>'+records.length+' entries. Drag or pinch to explore. Select land for seasonal conditions. Discover filters the directory, Research searches the text, and Origins highlights homelands.</p><p>Eastern US seasons follow calendar months. Spring begins March 1, summer June 1, fall September 1 and winter December 1. Change the season to plan a different scene.</p><p>Weather, biomes and elevations are estimates. Temperature uses latitude, height, season and terrain. Artwork is illustrative. Small boundaries and routes are drafts. Locations without precise coordinates are inferred or grouped at their parent.</p><p>Still incomplete — detailed borders, interiors, minor routes and the positions of moving islands. RP archive matches are by title.</p><a href="'+docBase+'t.v7vr3rzhqihu">World Lore ↗</a> · <a href="../lore.html">Builder lore ↗</a>')
+ show('<small>ATLAS / FIELD NOTES</small><h2>Map coverage</h2>'+gallery("World")+'<p>'+records.length+' entries. Drag or pinch to explore. Select land for seasonal conditions. Discover filters the directory, Research searches the text, and Origins highlights homelands.</p><p>Eastern US seasons follow calendar months. Spring begins March 1, summer June 1, fall September 1 and winter December 1. Change the season to plan a different scene.</p><p>Weather, biomes and elevations are estimates. Temperature uses latitude, height, season and terrain. Artwork is illustrative. Small boundaries and routes are drafts. Locations without precise coordinates are inferred or grouped at their parent.</p><p>Still incomplete — detailed borders, interiors, minor routes and the positions of moving islands. RP archive matches are by title.</p><a href="'+docBase+'t.v7vr3rzhqihu">World Lore ↗</a> · <a href="../lore.html">Builder lore ↗</a>')
 }

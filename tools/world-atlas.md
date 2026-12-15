@@ -22,3 +22,7 @@ Use a unique name. The map uses coordinates from the original 918 by 848 image, 
 
 Season defaults use New York calendar months. Temperatures, weather descriptions and terrain are estimates. The illustration sheet orders its nine scenes by the country IDs in atlas.js. All geographic placements remain provisional.
 
+
+## Illustrated galleries
+
+Export the public World Lore document as DOCX and extract its word/media folder. With sharp available to Node, run `node tools/import-art.cjs path/to/media` from the repository root. The reviewed associations in tools/world-art.json use SHA-256 hashes so renumbered files keep their captions. Review the importer report for new images, compare their surrounding paragraphs and credits in the source, and add associations under exact atlas names. Include a person field matching the biography heading for portraits. World holds the map notes gallery. Skip missing-image placeholders. Publish the generated World/art.js and World/art/ together.

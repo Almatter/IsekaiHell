@@ -1,16 +1,16 @@
 import {words} from './chronicle.mjs';
 import {driftGoal,driftLoot,guarded,landmark,floeRenderer,isDrift,makeFloes,marks,readRun,warden} from './floes.mjs';
-import {beat,techniques,gates as artRanks,maxGrade,choices,syncArts,turnArt,focusCost} from './arts.mjs';
+import {credits,available,train,nextTier,beat,techniques,gates as artRanks,maxGrade,choices,syncArts,turnArt,focusCost} from './arts.mjs?v=2';
 import {readWatch,plan,brief,watchOrders,watchGoal,nearbySeal,breakSeal,populate,completeWatch,sites,blessings,dial} from './watch.mjs?v=2';
 import {herald,isFinalist,summon,lastStand,epilogue} from './finale.mjs?v=2';
 import {assignment,readPatrol,patrolBrief,activeMode,groupOf,finishHunt,huntObjective} from './patrols.mjs?v=2';
 import {steps,readRelay,target as relayTarget,objective,journal,canSignal,camps,gates,cleared,activeCamps,campAt,sameCamp,clearedGroup,sideOrders} from './orders.mjs?v=5';
 import {createSoundscape} from './audio.mjs?v=10';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
-import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=18';
+import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=19';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {castTiming,crossbowBash,crossesContact,inArc,resolveGuard} from './combat.mjs?v=8';
-import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=10';
+import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=11';
 import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=12';
 import {zones} from './zones.mjs?v=11';
 import {activeStatuses,statusTime,learnRanks,powerTierCost,cyclePower} from './field-magic.mjs?v=10';
@@ -36,6 +36,7 @@ const zoneTerrain=new Map();
 
 const relicCharges=1,relicHealing=22;
 const scoutStrike = {prepare:.54,contact:.73,follow:.90,end:1.25,reach:88};
+const bombStrike={contact:.42,end:.94,recover:.35,fuse:.94};
 const hexStrike = {prepare:.38,contact:.85,follow:1.10,end:1.48,reach:380};
 const headings=[[0,1],[1,0],[0,-1],[-1,0]];
 const inRestArea=(x,y)=>!!campAt(player,{x,y});
@@ -86,7 +87,7 @@ const settings = {
 };
 function saveOptions() { write(settingsKey,settings); }
 function restSave(overrides) {
-  const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','slots','run','zone','cacheClaims','western','southern','hexers','relay','checkpoint','patrol','watch'].map(k=>[k,player[k]]));
+  const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','slots','lessons','run','zone','cacheClaims','western','southern','hexers','relay','checkpoint','patrol','watch'].map(k=>[k,player[k]]));
   const wasSaving=storageOk;
   storageOk=book.save(Object.assign(saved,overrides,guestSolo));
   if(wasSaving&&!storageOk)notify('Progress could not be saved. Check browser storage.',5);
@@ -226,6 +227,7 @@ function restore(saved,resetWorld=true) {
   player.charges=player.relic?relicCharges:0;
   player.relicHits=0;player.focusHits=0;
   player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;
+  player.lessons=saved?.lessons??[];
   player.slots=saved?.slots??[];syncArts(player);resetCombo();
   if(player.inventory.powers.includes('lance')&&player.cacheClaims.includes('beacon-tail')&&!player.inventory.powers.includes('well'))player.inventory.powers.push('well');
   if(player.southern&&!player.inventory.powers.includes('rime'))player.inventory.powers.push('rime');
@@ -319,7 +321,7 @@ function narrate(key){
   narrator.pause();
   if(!settings.voice||!key||document.hidden)return;
   const heroVoice=['orders','log','muster0','muster1'].includes(key);
-  narrator.src=key==='bell'?'./assets/voice/bell.mp3':'./assets/chronicle/'+key+(heroVoice?'-'+player.portrait:'')+'.mp3';
+  narrator.src=key==='bell'?'./assets/voice/bell.mp3':'./assets/chronicle/'+key+(heroVoice?'-'+player.portrait:'')+'.mp3'+(heroVoice?'':'?v=2');
   narrator.volume=settings.voice;
   narrator.play().catch(()=>{});
 }
@@ -358,8 +360,8 @@ function updateHud() {
   }
   $('chain').hidden=!chain&&now>=comboUntil;
   $('power-hud').textContent=player.spell?grades[player.powerTier]+' · '+powerNames[player.spell]:'';
-  $('next-power').hidden=player.inventory.powers.length===0;
-  $('next-power').textContent='Next · '+grades[(player.powerTier+1)%(maxGrade(player.rank)+1)];
+  $('next-power').hidden=nextTier(player,1)===player.powerTier;
+  $('next-power').textContent='Next · '+grades[nextTier(player,1)];
   const conditions=activeStatuses(player);
   $('status-badge').hidden=!conditions.length;
   $('status-badge').textContent=conditions.map(([,condition])=>condition.name).join(' · ');
@@ -697,7 +699,7 @@ $('character-form').addEventListener('submit',event=>{
       player.inventory.armor=['scoutLeather','watchPlate','valcoriCloth'];
     }
     player.powerRanks=learnRanks(null,player.inventory.powers);
-    player.powerTier=0;player.slots=[];syncArts(player);
+    player.powerTier=0;player.lessons=[];player.slots=[];syncArts(player);
     player.stats=trainedStats(chosen);
     player.field=fieldValues(player.stats,player.gear);
     player.hp=player.field.health;player.stamina=player.field.stamina;player.focus=player.field.focus;
@@ -733,16 +735,17 @@ function fillEquipment(id,items,active,allowEmpty=false){
 function restLabels(){
   fillEquipment('weapon',player.inventory.weapons,player.weapon);
   fillEquipment('gear',player.inventory.armor,player.gear);
+  syncArts(player);
   const selector=$('art-grade');
   selector.replaceChildren(...grades.map((grade,i)=>{
-    const label=player.slots[i]?powerNames[player.slots[i]]:'Unlock at rank '+artRanks[i];
+    const label=player.slots[i]?powerNames[player.slots[i]]:i<=maxGrade(player.rank)?'Learn an art in Character':'Unlock at rank '+artRanks[i];
     const option=new Option(grade+' · '+label,i);
-    option.disabled=i>maxGrade(player.rank);
+    option.disabled=!player.slots[i];
     return option;
   }));
   selector.value=player.powerTier;
   fillEquipment('spell',choices(player,player.powerTier),player.spell);
-  $('art-guide').textContent='One art per grade · Scroll or select 1–6, then Q or middle click to use. Train attributes with renown to unlock D / C / B / A at ranks 2 / 4 / 7 / 10. Train class arts to equip them in higher slots.';
+  $('art-guide').textContent='One art per grade · Raise attributes in Character to earn lessons. E / D / C / B / A open at ranks 2 / 3 / 4 / 7 / 10. Looted arts cost no lessons. Scroll or use 1–6 to select, Q to cast.';
   $('weapon-art').dataset.icon=player.weapon;
   $('spell-art').dataset.icon=player.spell||'none';
   $('spell-art').hidden=!!techniques[player.spell];
@@ -815,22 +818,39 @@ function drawSheet(){
       if(player.renown<cost||player.stats[name]!==grade||!$('rest').open)return;
       const before=player.field;
       player.stats[name]++;player.renown-=cost;player.rank++;
-      const gained=syncArts(player);
-      if(gained.length)notify('New art · '+powerNames[gained[0]],4);
+      syncArts(player);
       player.field=fieldValues(player.stats,player.gear);
       player.hp+=player.field.health-before.health;
       player.stamina+=player.field.stamina-before.stamina;
       player.focus+=player.field.focus-before.focus;
       restLabels();updateHud();drawSheet();restSave();sound.play('save');
+      if(available(player).length)$('academy').scrollIntoView({block:'nearest'});
     });
     row.append(title,desc,button);list.append(row);
   }
+  const options=available(player).reverse(),points=credits(player);
+  $('academy').hidden=!$('rest').open||!options.length||!points;
+  $('lesson-count').textContent=points+' lesson'+(points===1?'':'s')+' available. Choose an art to learn and equip, or save your lessons.';
+  $('lesson-options').replaceChildren(...options.map(id=>{
+    const [tier,name,description]=techniques[id];
+    const button=document.createElement('button'),title=document.createElement('b'),info=document.createElement('small');
+    button.dataset.lesson=id;
+    title.textContent=grades[tier]+' · '+name+' · '+focusCost(id,tier)+' focus';
+    info.textContent=description;
+    button.append(title,info);
+    button.onclick=()=>{
+      if(!$('rest').open||!train(player,id))return;
+      restSave();restLabels();updateHud();drawSheet();sound.play('save');
+      $('sheet-points').textContent='Learned '+name+' · Equipped at '+grades[tier]+' · '+player.renown+' renown';
+    };
+    return button;
+  }));
   const powerInfo=(techniques[player.spell]?.[2]??powerDesc[player.spell])+' · '+focusCost(player.spell,player.powerTier)+' focus';
   sheetDefinition('sheet-loadout',[
     [itemName(player.weapon),(kit[player.weapon].damage+(kit[player.weapon].ranged?values.ranged:values.melee))+' damage · '+beat(player.weapon).cost+' base stamina · '+beat(player.weapon).length+' hit chain'],
     [armor.name,armor.type+' · '+values.health+' max HP · Scales with '+armor.stat],
     [powerNames[player.spell]??'No power equipped',powerInfo],
-    ...grades.map((g,i)=>[g+' · '+(powerNames[player.slots[i]]??'Rank '+artRanks[i]),player.slots[i]?(techniques[player.slots[i]]?.[2]??powerDesc[player.slots[i]]):'Raise attributes at camp to unlock.'])
+    ...grades.map((g,i)=>[g+' · '+(powerNames[player.slots[i]]??'Rank '+artRanks[i]),player.slots[i]?(techniques[player.slots[i]]?.[2]??powerDesc[player.slots[i]]):i<=maxGrade(player.rank)?'Choose a lesson or recover an art from enemies.':'Raise attributes at camp to unlock.'])
   ]);
   const listItems=items=>items.map(itemName).join(' · ')||'None';
   sheetDefinition('sheet-inventory',[
@@ -956,11 +976,12 @@ function sealOrder(hero,peer){
   sound.play('save');updateHud();
   if(coopStarted)sendWorld();
 }
-function lightFuse(x,y,delay=1.45){
+function lightFuse(x,y,delay=1.45,origin=null){
   if(fires.length>=36||!Number.isFinite(x+y))return;
   const life=delay+(cursed(0)?1.3:0);
-  fires.push({x,y,left:life,life,delay,hit:new Set()});
-  if(coopStarted&&!isGuest())coop.send({kind:'fuse',x,y,delay});
+  const from=origin&&Number.isFinite(origin.x+origin.y)?{x:origin.x,y:origin.y}:null;
+  fires.push({x,y,left:life,life,delay,from,hit:new Set()});
+  if(coopStarted&&!isGuest())coop.send({kind:'fuse',x,y,delay,from});
 }
 function updateFires(dt){
   for(let i=fires.length-1;i>=0;i--){
@@ -981,6 +1002,12 @@ function updateFires(dt){
 function drawFires(){
   for(const f of fires){
     const progress=(f.life-f.left)/f.delay;
+    if(f.from&&progress<1){
+      const t=clamp(progress/.86,0,1);
+      const x=f.from.x+(f.x-f.from.x)*t;
+      const y=f.from.y+(f.y-f.from.y)*t-74*(1-t)-316*t*(1-t);
+      paintEffect('fire',x,y,62,now*5,1);
+    }
     ctx.save();ctx.translate(f.x,f.y);
     ctx.fillStyle=progress>=1?'#ff66157a':'#b1212038';
     ctx.beginPath();ctx.arc(0,0,86,0,2*Math.PI);ctx.fill();
@@ -1082,6 +1109,7 @@ function giveLoot(loot){
     if(!owned.includes(item)){owned.push(item);found=itemName(item);}
   }
   if(item==='lance'&&!player.inventory.powers.includes('well')){learnArt('well');found=[found,powerNames.well].filter(Boolean).join(' + ');}
+  if(category==='powers')syncArts(player);
   const message=[renown?renown+' renown':'',found].filter(Boolean).join(' · ');
   if(message){sound.play('panel');notify('Recovered '+message);updateHud();restSave();}
 }
@@ -1109,29 +1137,45 @@ function learnArt(id){
   }
 }
 function artEffect(hero,id){
-  const distanceAhead=id==='fire'?154:id==='well'?116:0;
+  const distanceAhead=id==='fire'?154:id==='well'?116:id==='sundering'?110:0;
   const x=hero.x+distanceAhead*hero.dx,y=hero.y+distanceAhead*hero.dy;
-  burst(id,x,y-18,id==='rush'?.28:.54,id==='rush'?Math.atan2(hero.dy,hero.dx):0);
+  const visual=({brace:'mercy',spiral:'rime',star:'fan',sundering:'rupture',tempest:'dawn'})[id]??id;
+  burst(visual,x,y-18,id==='rush'?.28:.54,id==='rush'?Math.atan2(hero.dy,hero.dx):0);
   if(id==='dawn'||id==='fire')sound.play('blast');
   else if(id!=='mercy')sound.play('shatter');
   if(isGuest())return;
+  if(id==='brace')return;
+  if(id==='star'||id==='tempest'){
+    const ring=id==='tempest',angle=Math.atan2(hero.dy,hero.dx);
+    for(let i=0;i<(ring?16:5);i++){
+      const a=angle+(ring?i*Math.PI/8:(i-2)*.15);
+      fireShot({...hero,dx:Math.cos(a),dy:Math.sin(a)},'lance',ring?5:3,ring?1.55:1);
+    }
+    return;
+  }
   if(id==='fan'){
     const angle=Math.atan2(hero.dy,hero.dx);
     for(const a of [angle-.29,angle,angle+.29])fireShot({...hero,dx:Math.cos(a),dy:Math.sin(a)},'lance',1,.8);
     return;
   }
   if(id==='mercy')return;
-  const radius={rush:110,rime:119,well:157,rupture:184,fire:140,dawn:290}[id];
-  const factor={rush:.93,rime:.9,well:1.3,rupture:1.84,fire:2.12,dawn:3.5}[id];
+  const radius={spiral:139,sundering:180,rush:110,rime:119,well:157,rupture:184,fire:140,dawn:290}[id];
+  const factor={spiral:.8,sundering:2.55,rush:.93,rime:.9,well:1.3,rupture:1.84,fire:2.12,dawn:3.5}[id];
   for(const e of [...encounters.values()]){
     if(!liveEnemy(e)||Math.hypot(e.x-x,e.y-y)>radius)continue;
+    if(id==='sundering'&&!inArc(hero,e,290,.16))continue;
     if(id==='rush'&&!inArc(hero,e,110,.08))continue;
-    strikeEnemy(e,hero.field.spellDamage*factor+(id==='rush'?hero.field.melee:0),{x,y},id==='rupture'||id==='dawn');
+    strikeEnemy(e,hero.field.spellDamage*factor+(id==='spiral'?hero.field.melee*1.5:id==='rush'||id==='sundering'?hero.field.melee:0),{x,y},id==='sundering'||id==='rupture'||id==='dawn');
     if(id==='well'&&e.hp>0){e.recoilX=(x-e.x)*7;e.recoilY=(y-e.y)*7;}
     if(id==='dawn')burst('judgment',e.x,e.y-45,.42);
   }
 }
 function castArt(hero,id){
+  if(id==='brace'){
+    hero.veilKind='ward';hero.veil=6;hero.wardPower=1;
+    hero.stamina=Math.min(hero.field.stamina,hero.stamina+30);
+  }
+  if(id==='tempest')hero.stamina=hero.field.stamina;
   if(id==='mercy'){
     hero.hp=Math.min(hero.field.health,hero.hp+38);hero.venom=hero.venomTick=0;
     hero.veilKind='ward';hero.veil=5;hero.wardPower=3;
@@ -1248,7 +1292,7 @@ function strikeEnemy(scout,amount,source,charged=false){
   if(!boss||!scout.hp||charged){scout.vx=scout.vy=0;scout.swing=-1;scout.recover=.14;}
   scout.alert=scout.hp>0;
   if(!scout.hp){
-    scout.drop=true;scout.loot=zone.groups?driftLoot(scout,player.run.depth):scout.id==='western-0'?{renown:7,item:'rush'}:rollLoot(scout);
+    scout.drop=true;scout.loot=zone.groups?driftLoot(scout,player.run.depth):scout.id==='western-0'?{renown:7,item:'ward'}:rollLoot(scout);
     if(zone.groups&&boss){
       player.run.complete=true;
       notify('Warden slain · East arch to Hornbach or southeast shrine to deeper ice',6);
@@ -1370,8 +1414,8 @@ function updateAction(dt){
         if(isGuest())coop.send({kind:'bolt',step:blade.step,dx:player.dx,dy:player.dy});
         else fireShot(player,'bolt',0,blade.mult);
       }else{
-        const effect=current.charged?'heavy':player.weapon;
-        if(!bash)burst(effect,player.x+player.dx*51,player.y-35+player.dy*51,current.charged||blade.final?.32:.185,angle+(blade.step%2?-.48:.29));
+        const effect=current.charged&&player.weapon==='sword'?'heavy':player.weapon;
+        if(!bash)burst(effect,player.x+player.dx*51,player.y-78+player.dy*51,current.charged||blade.final?.32:.185,angle+(blade.step%2?-.48:.29));
         if(coopStarted){
           if(!bash)coop.send({kind:'effect',effect,angle});
           if(isGuest())coop.send({kind:'strike',charged:current.charged===true,bash,step:blade.step,dx:player.dx,dy:player.dy});
@@ -1499,7 +1543,7 @@ function updateEnemy(scout,dt,targets) {
       if(distance(player,scout)<285){sound.play('alert');notify(scout.type==='horde'?'The Horde stalker noticed movement':scout.type==='cinder'?'Cinderkin · Watch the ice':scout.type==='hexer'?'The hexer spotted movement':'The bandit spotted movement');}
     }
   }
-  const caster=scout.type==='hexer'||scout.type==='cinder',attack=caster?hexStrike:scoutStrike;
+  const caster=scout.type==='hexer'||scout.type==='cinder',attack=scout.type==='cinder'?bombStrike:caster?hexStrike:scoutStrike;
   if(scout.alert&&gap>(caster?500:360)*(activeMode(player)===2?1.3:1))scout.alert=false;
   scout.recover=Math.max(0,scout.recover-dt);
   if(scout.swing>=0) {
@@ -1515,8 +1559,8 @@ function updateEnemy(scout,dt,targets) {
     if(crossesContact(before,scout.swing,attack.contact)){
       if(caster){
         if(scout.type==='cinder'){
-          lightFuse(scout.aimX,scout.aimY);
-          if(scout.id==='keeper-0')for(const sign of [-1,1])lightFuse(scout.aimX+sign*140*scout.dy,scout.aimY-sign*140*scout.dx);
+          lightFuse(scout.aimX,scout.aimY,bombStrike.fuse,scout);
+          if(scout.id==='keeper-0')for(const sign of [-1,1])lightFuse(scout.aimX+sign*140*scout.dy,scout.aimY-sign*140*scout.dx,bombStrike.fuse,scout);
           sound.play('spell');return;
         }
         fireShot(scout,'hex');
@@ -1540,7 +1584,7 @@ function updateEnemy(scout,dt,targets) {
         else coop.send({kind:'hit',damage,x:scout.x,y:scout.y},victim.id);
       }
     }
-    if(scout.swing>=attack.end){scout.swing=-1;scout.recover=caster?.65:.20;}
+    if(scout.swing>=attack.end){scout.swing=-1;scout.recover=attack.recover??(caster?.65:.20);}
     return;
   }
   if(scout.hurt>0 || scout.recover>0) return;
@@ -1771,8 +1815,9 @@ function enemy(scout){
     if((warden(scout)||scout.id===herald||scout.id==='keeper-0')&&scout.hp)paintEffect('marker',x,y-173,52+5*Math.sin(now*4),now*.7,.9);
     if(!scout.hp){actorFrame(art,1,d,x,y,height,{alpha:scout.drop?.76:.45,twist:1.35});return;}
     if(scout.swing>=0){
-      timedPoses(x,y,height,[[0,art,0,d],[.22,art,2,d],[hexStrike.contact,art,3,d],[1.25,art,0,d]],scout.swing);
-      if(scout.swing>.32&&scout.swing<hexStrike.contact)paintEffect('marker',x,y-110,36,0,.8);
+      const timing=scout.type==='cinder'?bombStrike:hexStrike;
+      timedPoses(x,y,height,[[0,art,0,d],[timing.contact*.3,art,2,d],[timing.contact,art,3,d],[timing.end*.86,art,0,d]],scout.swing);
+      if(scout.swing>timing.contact*.32&&scout.swing<timing.contact)paintEffect('marker',x,y-110,36,0,.8);
     }else if(scout.hurt>0)actorFrame(art,0,d,x,y,height,{twist:-.16});
     else if(Math.hypot(scout.vx,scout.vy)>15)cycle(art,[[0,d],[1,d]],scout.walk*3,x,y,height);
     else actorFrame(art,0,d,x,y,height);
@@ -2058,6 +2103,7 @@ window.addEventListener('keydown',event=>{
   if(/^Digit[1-6]$/.test(event.code)&&canAct()){
     const index=Number(event.code.at(-1))-1;
     if(player.slots[index]){player.powerTier=index;player.spell=player.slots[index];updateHud();}
+    else if(index<=maxGrade(player.rank))notify('Learn a '+grades[index]+' art at camp.');
     else notify('Unlock '+grades[index]+' arts at rank '+artRanks[index]);
     return;
   }
@@ -2173,7 +2219,7 @@ $('power-upgrade').addEventListener('click',()=>{
   if(!$('rest').open||watchfireOccupied()||!player.inventory.powers.includes(player.spell))return;
   const tier=player.powerRanks[player.spell]??0,cost=powerTierCost(tier);
   if(player.renown<cost||techniques[player.spell]||tier>=maxGrade(player.rank))return;
-  player.renown-=cost;player.powerRanks[player.spell]=tier+1;
+  player.renown-=cost;player.powerRanks[player.spell]=tier+1;syncArts(player);
   restLabels();updateHud();restSave();sound.play('save');
   notify(grades[tier+1]+' · '+powerNames[player.spell]+' unlocked');
 });
@@ -2512,7 +2558,7 @@ function receiveCoop(packet,peerId){
     if(packet.kind==='party-state'&&typeof packet.id==='string'&&packet.id!==guestId){setPartyHero(packet.id,packet.hero);return;}
     if(packet.kind==='party-left'){party.delete(packet.id);chatBubbles.delete(packet.id);return;}
     if(packet.kind==='guarded')notify(zone.groups?'Defeat both marked sentries to recover the log.':'Defeat the guards of this seal first.');
-    if(packet.kind==='fuse'&&[1,1.45].includes(packet.delay))lightFuse(packet.x,packet.y,packet.delay);
+    if(packet.kind==='fuse'&&[1,1.45,bombStrike.fuse].includes(packet.delay))lightFuse(packet.x,packet.y,packet.delay,packet.from);
     if(packet.kind==='scorch'&&state==='play'&&[packet.x,packet.y].every(Number.isFinite))hurtPlayer(enemyDamage(21),packet);
     if(packet.kind==='world'){receiveWorld(packet);return;}
   }else if(packet.kind==='state'){
@@ -2531,7 +2577,7 @@ function receiveCoop(packet,peerId){
     const strike=Object.hasOwn(kit,packet.effect);
     const angle=strike&&Number.isFinite(packet.angle)?packet.angle:0;
     if(strike&&distance(source,player)<350)sound.play(packet.effect);
-    burst(packet.effect,source.x+(strike?Math.cos(angle)*51:0),source.y-39+(strike?Math.sin(angle)*51:0),strike?.25:.6,angle);
+    burst(packet.effect,source.x+(strike?Math.cos(angle)*51:0),source.y-(strike?78:39)+(strike?Math.sin(angle)*51:0),strike?.25:.6,angle);
     if(!isGuest())coop.send({kind:'effect',effect:packet.effect,angle,id:peerId});
     return;
   }
@@ -2762,7 +2808,7 @@ async function loadCrossing(){
     progress.value=loadedArt.size;status();
     if(loadedArt.size===loadNames.length)$('loading').textContent='Fitting armor…';
   });
-  const equipment=import('./wardrobe.mjs?v=7').then(async module=>{
+  const equipment=import('./wardrobe.mjs?v=8').then(async module=>{
     await module.load();wardrobe=module;
   });
   const results=await Promise.allSettled([...field,equipment]);

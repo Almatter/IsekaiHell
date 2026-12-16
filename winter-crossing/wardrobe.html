@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./field-hud.css">
   <link rel="stylesheet" href="./survivor.css">
-  <link rel="stylesheet" href="./expedition.css?v=2">
+  <link rel="stylesheet" href="./expedition.css?v=3">
   <title>Wardrobe · Winter Crossing | Isekai Hell</title>
   <style>
     #save-list .save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
@@ -206,7 +206,8 @@
     <div class="chart-heading"><h2 id="sheet-name"></h2><button id="field-chart">Chart</button><button id="close-sheet">Close</button></div>
     <p id="sheet-rank"></p><h3>Company orders</h3><p id="company-orders"></p><h3>Optional orders</h3><ul id="side-orders"></ul><p id="camp-orders"></p>
     <div class="sheet-columns">
-      <section><h3>Active effects</h3><dl id="active-statuses"></dl><h3>Attributes</h3><p id="sheet-points"></p><div id="sheet-stats"></div></section>
+      <section><h3>Active effects</h3><dl id="active-statuses"></dl><h3>Attributes</h3><p id="sheet-points"></p><div id="sheet-stats"></div>
+        <section id="academy" hidden><h3>Kingdom arts</h3><p id="lesson-count"></p><div id="lesson-options"></div></section></section>
       <section><h3>Equipment and powers</h3><dl id="sheet-loadout"></dl><h3>Personal inventory</h3><dl id="sheet-inventory"></dl><h3>Field skills</h3><dl id="sheet-skills"></dl></section>
     </div>
     <small id="sheet-context"></small>
@@ -255,6 +256,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=28"></script>
+  <script type="module" src="./game.mjs?v=29"></script>
 </body>
 </html>

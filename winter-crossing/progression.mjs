@@ -1,4 +1,4 @@
-import {techniques} from './arts.mjs';
+import {techniques} from './arts.mjs?v=2';
 export const statNames=['Strength','Precision','Intelligence','Vitality','Speed'];
 export const grades=['F','E','D','C','B','A'];
 export const gradeCost=7;

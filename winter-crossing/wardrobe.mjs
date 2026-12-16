@@ -1,4 +1,4 @@
-import {beat} from './arts.mjs';
+import {beat} from './arts.mjs?v=2';
 import {loadArbalist,createRigVisual,sampleArbalist,savedMotion} from './arbalist-rig.mjs?v=11';
 import {loadImage} from './terrain.mjs?v=9';
 import {portraits,armorChoices,readArmor} from './saves.mjs?v=14';
@@ -181,11 +181,74 @@ function legs(c,v,side,north,shape,p){
     }
   }
 }
-const tools={sword:[0,26,106,.13],heavy:[1,32,143,.16],dirk:[2,19,46,.21],staff:[3,34,162,.60],crossbow:[4,50,60,.61]};
+// Grip keys in shoulder space. The blade passes through the contact key at full
+// speed. Use the same phase for the wrist, the supporting hand and the tip.
+const cuts={
+  sword:[
+    [[3,-56,-3.64],[47,-27,-1.57],[34,1,-.57]],
+    [[18,6,-.31],[48,-24,-1.59],[22,-53,-2.74]],
+    [[-9,-19,-1.88],[51,-29,-1.57],[48,-28,-1.55]],
+    [[-12,-54,-3.89],[48,-30,-1.65],[32,3,-.36]]],
+  heavy:[
+    [[7,-59,-3.65],[43,-30,-1.58],[29,-3,-.51]],
+    [[17,-1,-.22],[43,-21,-1.5],[22,-52,-2.74]],
+    [[4,-66,-3.38],[41,-33,-1.67],[24,0,-.43]]],
+  dirk:[
+    [[-8,-30,-2.1],[50,-31,-1.65],[45,-25,-1.34]],
+    [[15,6,-.15],[45,-21,-1.62],[23,-51,-2.69]],
+    [[6,-46,-2.52],[49,-34,-1.64],[32,-3,-.6]],
+    [[-6,-17,-1.04],[46,-18,-1.48],[41,-33,-1.97]],
+    [[-17,-32,-1.89],[53,-33,-1.57],[49,-31,-1.52]]],
+  staff:[
+    [[2,-24,.53],[46,-24,1.5],[38,-20,1.8]],
+    [[9,-5,2.42],[44,-23,1.62],[18,-47,.31]],
+    [[4,-60,-.38],[43,-33,1.53],[34,-4,2.34]]],
+  crossbow:[
+    [[24,-44,1.56],[26,-43,1.57],[14,-46,1.39]],
+    [[21,-38,1.66],[26,-40,1.57],[18,-43,1.46]],
+    [[19,-45,1.61],[30,-45,1.57],[11,-51,1.29]]]
+};
+function attackGrip(weapon,step,t,wind,end,held,side,north,rest){
+  const keys=cuts[weapon][step]??cuts[weapon][0];
+  const bow=weapon==='crossbow',staff=weapon==='staff',heavy=weapon==='heavy';
+  const sign=north?1:-1,reverse=step%2?-1:1;
+  const thrust=weapon==='sword'&&step===2||weapon==='dirk'&&step%2===0;
+  const duration=end-wind;
+  const start=wind*(bow?.86:.62),stop=wind+duration*(bow?.18:.29);
+  const load=smooth(t/start);
+  const phase=held?0:t<wind?.5*clamp((t-start)/(wind-start)):.5+.5*clamp((t-wind)/(stop-wind));
+  const settle=held?0:smooth((t-stop)/(end-stop));
+  const amount=load*(1-settle);
+  const pose=rest.slice();
+  for(let i=0;i<4;i++){
+    let a=keys[0][i],b=keys[1][i],d=keys[2][i];
+    if(i===3){a=b=d=1;}
+    if(!side){
+      if(bow){
+        a=b=d=[sign*7,-37,north?0:-Math.PI,.58][i];
+      }else{
+        const reach=heavy?17:32;
+        const axis=sign*reverse,up=north?-1:1;
+        const base=(staff?Math.PI:0)+(north?-Math.PI:0);
+        a=[thrust?sign*25:axis*reach,keys[0][1],base-up*axis*(thrust?.8:1.64),.91][i];
+        b=[sign*(north?22:heavy?5:11),-28+up*15,base-up*sign*.28,north?.67:.54][i];
+        d=[thrust?sign*7:-axis*reach,thrust?-27+up*18:keys[2][1],base+up*axis*(thrust?.13:1.39),thrust?.42:.92][i];
+      }
+    }
+    // One quadratic passes through the strike without a pause at the middle key.
+    const u=smooth(phase),target=a*(1-u)*(1-2*u)+4*b*u*(1-u)+d*u*(2*u-1);
+    // Unwrap each end against its adjacent key to avoid a reverse spin during recovery.
+    let ready=rest[i];
+    if(i===2)ready+=Math.round(((settle?d:a)-ready)/(2*Math.PI))*2*Math.PI;
+    pose[i]=ready+(target-ready)*amount;
+  }
+  return pose;
+}
+const tools={sword:[0,26,106,.13],heavy:[1,32,143,.195],dirk:[2,19,46,.21],staff:[3,34,162,.60],crossbow:[4,50,60,.61]};
 function arm(c,items,sx,sy,hx,hy,pole,weapon,angle,depth=1){
   const dx=hx-sx,dy=hy-sy,dist=Math.hypot(dx,dy)||1;
-  const bend=Math.sqrt(Math.max(0,25*25-dist*dist/4))*.68*pole;
-  const ex=sx+dx*.48-bend*dy/dist,ey=sy+dy*.48+bend*dx/dist;
+  const bend=Math.sqrt(Math.max(0,25*25-dist*dist/4));
+  const ex=sx+dx*.5-pole*bend*dy/dist,ey=sy+dy*.5+pole*bend*dx/dist;
   function segment(i,x,y,u,v,w){
     const h=Math.hypot(u-x,v-y);
     c.save();c.translate(x,y);c.rotate(Math.atan2(x-u,v-y));
@@ -193,12 +256,16 @@ function arm(c,items,sx,sy,hx,hy,pole,weapon,angle,depth=1){
     c.restore();
   }
   segment(5,sx,sy,ex,ey,16);segment(6,ex,ey,hx,hy,13);
-  if(!weapon)return;
+  if(!weapon){
+    c.drawImage(items[7],hx-5.5,hy-6,11,13);
+    return;
+  }
   const [i,w,h,grip]=tools[weapon];
   c.save();c.translate(hx,hy);c.rotate(angle);c.scale(1,depth);
   c.drawImage(items[i],-w*.5,-grip*h,w,h);
   c.restore();
-  c.drawImage(items[7],hx-5.6,hy-6,11.2,13);
+  c.save();c.translate(hx,hy);c.rotate(Math.atan2(hy-ey,hx-ex)-1.57);
+  c.drawImage(items[7],-6,-6,12,13);c.restore();
 }
 function body(c,who,v,view,large,now){
   const side=view===1,north=view===2;
@@ -213,8 +280,7 @@ function body(c,who,v,view,large,now){
   const strike=active&&!action.holding?smooth((t-wind*.73)/(wind*.33)):0;
   const recovery=(t-wind)/(end-wind);
   const finish=active?smooth((recovery-.09)/.91):0;
-  const trail=active&&!action.holding?Math.sin(Math.PI*clamp(recovery/.58)):0;
-  const lift=prep*(1-finish),push=strike*(1-finish)+(bow?0:trail*.13),brace=v.guardWeight;
+  const lift=prep*(1-finish),push=strike*(1-finish),brace=v.guardWeight;
   const cycle=v.stridePhase*2*Math.PI;
   const walk=v.walkWeight*(1-.85*lift)*Math.cos(cycle-.25);
   const follow=v.walkWeight*(1-.8*lift)*Math.sin(cycle-.45);
@@ -253,31 +319,12 @@ function body(c,who,v,view,large,now){
     hy=-6-22*lift+9*push;
     angle=side?-2.63-1.31*lift+2.47*push+.05*follow:hand*(2.5+.42*lift-2.02*push);
   }else if(weapon==='sword'&&!active&&!brace)angle=(side?-1:hand*-1)*1.04;
+  let depth=bow&&!side?1-.6*lift:1;
   if(kind==='attack'){
-    if(side&&!bow){
-      hx+=push*5-(lift-push)*(great?14:8);
-      hy+=trail*(sequence%2?-9:8);
-    }
-    const arc=hand*(side?1:.8),sweep=push*2-lift;
-    if(great){
-      if(sequence===1){angle+=arc*(2.05*lift-4.3*push);hy+=21*lift-38*push;}
-      if(sequence===2){hy-=19*lift-24*push;hx+=hand*7*push;angle+=arc*(1.2*lift-.72*push);}
-    }else if(weapon==='sword'){
-      if(sequence===1){angle+=arc*(4*lift-5*push);hy+=12*lift-21*push;}
-      if(sequence===2){hx+=hand*11*push;hy+=6*lift;angle+=arc*(1.95*lift-2.1*push);}
-      if(sequence===3){hy-=14*lift-18*push;angle+=arc*1.45*sweep;}
-    }else if(weapon==='dirk'){
-      hy+=backhand*8*lift;
-      hx+=hand*((sequence===4?14:6)*push-7*lift);
-      angle=hand*(-1+backhand*sweep*(sequence===4?1.93:1.06)-.51*lift);
-    }else if(staff){
-      angle+=arc*([-.83,1.48,-1.94][sequence])*sweep;
-      hy+=sequence===2?22*sweep:10*backhand*lift;
-    }else if(bow){
-      const kick=Math.max(0,Math.sin(Math.PI*Math.min(1,(t-wind)/(end-wind))));
-      hx-=hand*kick*(sequence===2?13:6);hy+=sequence===1?7*lift:-kick*6;
-      angle-=hand*kick*(sequence===2?.35:.17);
-    }
+    const idle=great?(side?-2.63:hand*2.5):weapon==='sword'?-hand*1.04:swing;
+    const rest=[side?(great?25:staff?27:14):hand*(great?9:29),great?-6:bow?(side?-10:1):10,idle,1];
+    [hx,hy,angle,depth]=attackGrip(weapon,sequence,t,wind,end,action.holding,side,north,rest);
+    angle-=tilt*lift;
   }
   // Bridge early combo cancels from the visible grip, taking the shorter angular path.
   if(!large){
@@ -286,27 +333,38 @@ function body(c,who,v,view,large,now){
     if(!link||t>wind*.64)v.bridge=null;
     if(v.bridge){
       const prior=v.bridge,mix=1-smooth(t/(wind*.64));
+      depth+=(prior.depth-depth)*mix;
       hx+=(prior.hx-hx)*mix;hy+=(prior.hy-hy)*mix;
       angle+=Math.atan2(Math.sin(prior.angle-angle),Math.cos(prior.angle-angle))*mix;
     }
-    v.grip={weapon,kind,view,sequence,now,hx,hy,angle};
+    v.grip={weapon,kind,view,sequence,now,hx,hy,angle,depth};
   }
   const shoulders=(side?6+backhand*(lift*4-push*9):19-4*lift)*width;
   const supportX=side?(bow?32:4+sway+lift*10-push*22):(-hand)*(bow?5:29);
   const items=shape.items;
   const supportY=side?(bow?-16+follow*2-run*8:10-run*11-follow*2):bow?-6+walk*4-run*6:12-walk*4-run*6;
-  function support(){arm(c,items,-hand*shoulders,-31,great?hx+14*Math.sin(angle):supportX,great?hy-14*Math.cos(angle):supportY-ready*20,hand,null,0);}
-  function primary(){arm(c,items,hand*shoulders,-31,hx,hy,-hand,large?null:weapon,angle,bow&&!side?1-.6*lift:1);}
-  const raised=!side&&!north&&(great||brace>.12||lift>.12);
-  if(!raised||(!great&&brace<=.12))support();
-  if(!side&&!raised)primary();
-  c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
-  if(side)primary();
-  // Hands cross the chest during guard and release, in front of the breastplate.
-  if(raised){
-    primary();
-    if(great||brace>.12)support();
+  const paired=great||bow||staff;
+  const spacing=(great?14:bow?16:21)*depth;
+  const secondX=supportX,secondY=supportY-ready*20;
+  // Keep both wrists within a two-link reach. Translate the shared handle as one.
+  for(let k=0;k<(paired?5:1);k++){
+    const back=k%2===1;
+    const dx=hx+(back?spacing*Math.sin(angle):0)-(back?-1:1)*hand*shoulders;
+    const dy=hy+31-(back?spacing*Math.cos(angle):0);
+    const r=Math.hypot(dx,dy);
+    if(r>49){hx-=dx*(1-49/r);hy-=dy*(1-49/r);}
   }
+  const offX=paired?hx+spacing*Math.sin(angle):secondX;
+  const offY=paired?hy-spacing*Math.cos(angle):secondY;
+  function support(){arm(c,items,-hand*shoulders,-31,offX,offY,side?1:-hand,null,0);}
+  function primary(){arm(c,items,hand*shoulders,-31,hx,hy,hand,weapon,angle,depth);}
+  const raised=!side&&!north&&(paired||brace>.12||active);
+  if(!raised||!paired)support();
+  if(north)primary();
+  c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
+  if(!north)primary();
+  if(raised&&paired)support();
+  if(side&&paired)c.drawImage(items[7],offX-5,offY-6,11,12);
   }else c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
   const index=Math.max(0,portraits.indexOf(who.portrait))*3+view,rect=rects.head[index];
   const h=[36,35,33][build],W=h*rect[2]/rect[3];

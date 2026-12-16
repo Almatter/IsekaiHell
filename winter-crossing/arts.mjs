@@ -14,6 +14,11 @@ export function beat(weapon,index=0,rank=1){
   return {name,step:k,windup:windup/tempo,link:link/tempo,end:end/tempo,cost,mult,travel,final:k===list.length-1,length:list.length};
 }
 export const techniques={
+  brace:[1,'Rotian Bulwark','Brace for a heavy blow and recover 30 stamina.'],
+  spiral:[2,'Fuller’s Wheel','Sweep a circle around you with a blow that scales with Strength.'],
+  star:[3,'Hornbach Star','Launch five bolts in a tight fan. Each hits harder than Volley.'],
+  sundering:[4,'Split the Floe','Crush enemies in a broad arc ahead with a staggering blow.'],
+  tempest:[5,'Sea of Arrows','Fire sixteen radiant bolts in a ring and recover all stamina.'],
   rush:[1,'Fuller’s Rush','Surge forward and cut through the line.'],
   rime:[1,'Rimecut Reversal','Frost burst around you. Recover 22 stamina.'],
   fan:[2,'Draegath Volley','Fire three radiant bolts in a fan.'],
@@ -23,35 +28,48 @@ export const techniques={
   mercy:[4,'Sylithia’s Grace','Purge venom, restore 38 health and raise a ward.'],
   dawn:[5,'Dawn of Rotia','Call down light on every enemy within 290 strides.']
 };
-export const gates=[1,1,2,4,7,10];
-export const gifts=['','rush','fan','rupture','mercy','dawn'];
+export const gates=[1,2,3,4,7,10];
+export const lessons=['rush','brace','fan','spiral','rupture','star','mercy','sundering','dawn','tempest'];
 export function maxGrade(rank){
   return gates.reduce((n,r,i)=>rank>=r?i:n,0);
 }
-export const focusCost=(id,tier)=>id==='dawn'?3:['mercy','rupture','fire','well'].includes(id)||tier>=4?2:1;
+export const focusCost=(id,tier)=>tier===5?3:['rupture','fire','well','star'].includes(id)||tier>=4?2:1;
 export function choices(p,tier){
   if(tier>maxGrade(p.rank))return [];
   return p.inventory.powers.filter(id=>techniques[id]?techniques[id][0]===tier:(p.powerRanks[id]??0)>=tier);
 }
+export function available(p){
+  const learned=p.lessons??[];
+  return lessons.filter(id=>techniques[id][0]<=maxGrade(p.rank)&&!p.inventory.powers.includes(id)&&!learned.includes(id));
+}
+export const credits=p=>Math.max(0,p.rank-1-(p.lessons?.length??0));
+export function train(p,id){
+  if(!credits(p)||!available(p).includes(id))return false;
+  (p.lessons??=[]).push(id);
+  p.inventory.powers.push(id);
+  p.slots[techniques[id][0]]=id;
+  syncArts(p);
+  return true;
+}
 export function syncArts(p){
-  const max=maxGrade(p.rank);
-  const unlocked=[];
-  for(let i=1;i<=max;i++){
-    if(!p.inventory.powers.includes(gifts[i])){p.inventory.powers.push(gifts[i]);unlocked.push(gifts[i]);}
-  }
-  const slots=Array.from({length:6},(_,tier)=>{
+  p.slots=Array.from({length:6},(_,tier)=>{
     const options=choices(p,tier);
     if(options.includes(p.slots?.[tier]))return p.slots[tier];
     if(tier===0&&options.includes(p.spell))return p.spell;
-    return options.includes(gifts[tier])?gifts[tier]:options[0]??null;
+    return options[0]??null;
   });
-  p.slots=slots;
-  if(!slots[p.powerTier])p.powerTier=0;
-  p.spell=slots[p.powerTier];
-  return unlocked;
+  if(!p.slots[p.powerTier])p.powerTier=0;
+  p.spell=p.slots[p.powerTier];
+}
+export function nextTier(p,dir){
+  const n=p.slots?.length??0;
+  for(let i=1;i<=n;i++){
+    const tier=(p.powerTier+Math.sign(dir)*i+n)%n;
+    if(p.slots[tier])return tier;
+  }
+  return 0;
 }
 export function turnArt(p,dir){
-  const n=maxGrade(p.rank)+1;
-  p.powerTier=(p.powerTier+dir+n)%n;
+  p.powerTier=nextTier(p,dir);
   p.spell=p.slots[p.powerTier];
 }

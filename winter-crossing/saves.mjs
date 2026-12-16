@@ -1,7 +1,7 @@
 import {readWatch} from './watch.mjs?v=2';
 import {readPatrol} from './patrols.mjs';
 import {readRelay} from './orders.mjs?v=5';
-import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=10';
+import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=11';
 import {learnRanks} from './field-magic.mjs?v=10';
 
 const key = 'ih-winter-crossing.campaigns.v2';
@@ -59,11 +59,14 @@ function validate(data) {
     if(Object.hasOwn(powerNames,data.spell))owned.powers.push(data.spell);
   }
   const inventory=readInventory(owned,kit);
+  // Remove the former automatic gifts when importing pre-training saves.
+  if(!Array.isArray(data.lessons))inventory.powers=inventory.powers.filter(id=>!['rush','fan','rupture','mercy','dawn'].includes(id));
+  const lessons=[...new Set(Array.isArray(data.lessons)?data.lessons:[])].filter(id=>inventory.powers.includes(id)).slice(0,rank-1);
   const oldPoints=previous?(Number.isFinite(data.points)?number(data.points,0,100):(rank-1)*gradeCost):0;
   return {
     id:data.id,name:cleanName(data.name)||'Rotian Survivor',
     face:/^[0-5]{3}$/.test(data.face)?String(data.face):'000',armor:readArmor(data.armor),portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
-    economy:1,rank,renown:Math.min(9999,number(data.renown,0,9999)+oldPoints),
+    economy:1,rank,lessons,renown:Math.min(9999,number(data.renown,0,9999)+oldPoints),
     kit,stats:readStats(data.stats??startingKits[kit].stats),inventory,
     weapon:inventory.weapons.includes(data.weapon)?data.weapon:startingKits[kit].weapon,
     gear:inventory.armor.includes(data.gear)?data.gear:startingKits[kit].gear,

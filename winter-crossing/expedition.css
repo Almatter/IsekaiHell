@@ -65,4 +65,9 @@
 #hud #chain{color:#a5f5ff;letter-spacing:.105em;font-weight:700;text-transform:uppercase}
 #hud #chain[data-final="true"]{color:#ffdc8b;text-shadow:0 0 8px #ff9e52aa}
 #art-grade{font-weight:600;color:#ffe0a2}
+#academy{margin-top:1rem;border-top:1px solid #66889966}
+#lesson-options{display:grid;gap:.48rem}
+#lesson-options button{display:grid;gap:.3rem;text-align:left;padding:.75rem;white-space:normal;line-height:1.35;height:auto}
+#lesson-options b{color:#ffe1a1}
+#lesson-options small{color:#c3dfec;text-transform:none;letter-spacing:normal;font:normal .86rem/1.35 system-ui}
 #art-guide{font-size:.84rem;line-height:1.4;color:#a6c8da}

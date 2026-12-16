@@ -1,0 +1,63 @@
+#rest{width:min(900px,96vw);max-height:94dvh;padding:clamp(12px,2.1vw,25px);background:linear-gradient(135deg,#182e41f7,#0b1726fa 60%,#152737f9);border:1px solid #bb9c70;scrollbar-color:#688791 #0d1723}
+#rest h2{margin:0;font-family:Cinzel,Georgia,serif;color:#fada9e}
+#camp-district{color:#90cddd;letter-spacing:.15em;text-transform:uppercase;font-size:11px;margin:.3rem 0 .9rem}
+.camp-sections{display:grid;gap:1.1rem;grid-template-columns:1fr 1fr}
+.camp-sections>div{min-width:0}
+#rest .rest-grid{align-items:start}
+#camp-assignments{display:flex;flex-direction:column;gap:.8rem}
+#camp-assignments section{padding:16px;background:#0e1c2e;border:1px solid #587887;border-left:3px solid #d4b77f}
+#camp-assignments h3{margin:0;font-family:Cinzel,Georgia,serif;color:#ffe0a6;font-size:1.12rem}
+#camp-assignments p{font-size:.91rem;line-height:1.47;margin:.65rem 0}
+#camp-assignments #watch-menu{background:linear-gradient(108deg,#071420fa 9%,#081827dd 70%,#13233eb8),url('./assets/astrolabe.webp') 50% 42%/cover}
+#blessing{max-width:100%;width:100%}
+#rest .camp-footer{position:sticky;bottom:-1px;background:#0c1c2bed;border-top:1px solid #5f8491;padding:.6rem 0 .15rem}
+.camp-footer .dialog-actions{margin:0;gap:6px}
+.camp-footer .dialog-actions button{flex:auto}
+#rest-info{margin:.25rem 0 .7rem}
+#watch-track{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;margin:.9rem 0}
+#watch-track i{height:6px;background:#527386}
+#watch-track .held{background:#f0cf96}
+#watch-track .current{background:#b2ffff;box-shadow:0 0 7px #85e6ff}
+#chart .chart-art{width:min(100%,max(340px,calc((100dvh - 225px)*1.5)))}
+#chart-surface{position:relative}
+#chart-image{min-height:0}
+#chart-symbols{position:absolute;inset:0;pointer-events:none}
+#chart-symbols span{position:absolute;transform:translate(-50%,-50%);padding:2px 5px;color:#ffdfa6;background:#091925ef;border:1px solid #caa477;font:600 clamp(10px,1.3vw,14px) system-ui}
+#chart-symbols .you{border-radius:50%;width:16px;height:16px;padding:0;z-index:2;border:3px solid white;background:#13d5f4;box-shadow:0 0 0 2px #152036,0 0 12px #69edff}
+#chart-symbols .optional{color:#bcf7ff;border-color:#7aaebe}
+#chart .chart-heading{flex-wrap:wrap;gap:.35rem}
+#chart-mode{margin-left:auto}
+@media(max-width:720px){
+  .camp-sections{grid-template-columns:1fr}
+  #rest .camp-footer{padding:.4rem 0}
+  #rest .camp-footer button{font-size:.81rem;padding:6px 8px}
+  #rest .item-detail{overflow-wrap:anywhere}
+  #camp-assignments section{padding:12px}
+  #rest-info{font-size:.8rem}
+  #chart .chart-heading h2{width:100%}
+  #chart-mode{margin-left:0}
+}
+
+#rest .rest-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.45rem .75rem}
+#rest select{width:100%;min-width:0;max-width:100%;font-size:.94rem}
+#rest .rest-grid .item-detail{align-self:start;align-items:center;min-height:50px;margin:0 0 .6rem}
+#rest #power-upgrade{grid-area:3/1/4/3;margin:0 0 .85rem}
+#rest .item-detail{font-size:.88rem;line-height:1.45}
+#rest .rest-grid .item-detail:nth-of-type(1){grid-area:2/1}
+#rest .rest-grid .item-detail:nth-of-type(2){grid-area:2/2}
+#rest .item-art[data-icon="crossbow"],#rest .item-art[data-icon="rally"]{display:none}
+@media(max-width:720px){
+  #rest .rest-grid{display:flex;flex-direction:column;align-items:stretch}
+  #rest .rest-grid label:nth-child(2){order:2}
+  #rest .rest-grid .item-detail:nth-of-type(2){order:3}
+  #rest #power-upgrade{order:4}
+  #rest .camp-footer .dialog-actions{display:grid;grid-template-columns:1fr 1fr}
+  #rest .camp-footer .dialog-actions button{min-height:39px}
+  #rest .camp-footer{background:#0d1c2c}
+  #rest .item-detail{min-height:0;margin:.15rem 0 .4rem}
+}
+
+#camp-jump{display:none}
+@media(max-width:720px){
+  #camp-jump:not([hidden]){display:block;width:100%;margin-bottom:1rem;color:#f9d8a0;border-color:#b59568}
+}

@@ -12,13 +12,15 @@ export const steps=[
 ];
 export const readRelay=value=>Number.isInteger(value)&&value>=0&&value<=steps.length?value:0;
 export const camps={
+  quay:{id:'quay',zone:'dial',name:'Lantern Quay',x:250,y:820,radius:112},
+  stair:{id:'stair',zone:'dial',name:'East Stair',x:2315,y:862,radius:112},
   start:{id:'start',zone:'watchfire',name:'Fallen Company',x:350,y:460,radius:105},
   watchfire:{id:'watchfire',zone:'watchfire',name:'Last Watchfire',x:1266,y:368,radius:122},
   beacon:{id:'beacon',zone:'beacon',name:'Western Landing',x:244,y:876,radius:108},
   hornbach:{id:'hornbach',zone:'beacon',name:'Hornbach Signal',x:466,y:224,radius:105}
 };
-export const gates={watchfire:['start','watchfire'],beacon:['beacon','hornbach']};
-export const cleared=w=>w.zone==='watchfire'?w.scavenged&&w.western:w.hexers&&w.relay===steps.length;
+export const gates={dial:['quay','stair'],watchfire:['start','watchfire'],beacon:['beacon','hornbach']};
+export const cleared=w=>w.zone==='dial'?w.watch?.finished===true:w.zone==='watchfire'?w.scavenged&&w.western:w.hexers&&w.relay===steps.length;
 export function activeCamps(w){
   const [first,last]=gates[w.zone];
   return cleared(w)?[camps[first],camps[last]]:[camps[first]];

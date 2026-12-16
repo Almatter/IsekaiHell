@@ -1,14 +1,15 @@
+import {readWatch,plan,brief,watchOrders,watchGoal,nearbySeal,breakSeal,populate,completeWatch,sites,blessings,dial} from './watch.mjs';
 import {herald,isFinalist,summon,lastStand,epilogue} from './finale.mjs';
-import {readPatrol,patrolBrief,activeMode,groupOf,finishHunt,huntObjective} from './patrols.mjs';
-import {steps,readRelay,target as relayTarget,objective,journal,canSignal,camps,gates,cleared,activeCamps,campAt,sameCamp,clearedGroup,sideOrders} from './orders.mjs?v=2';
-import {createSoundscape} from './audio.mjs?v=8';
+import {assignment,readPatrol,patrolBrief,activeMode,groupOf,finishHunt,huntObjective} from './patrols.mjs';
+import {steps,readRelay,target as relayTarget,objective,journal,canSignal,camps,gates,cleared,activeCamps,campAt,sameCamp,clearedGroup,sideOrders} from './orders.mjs?v=3';
+import {createSoundscape} from './audio.mjs?v=9';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
-import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=15';
+import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=16';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {castTiming,crossbowBash,crossesContact,inArc,resolveGuard} from './combat.mjs?v=7';
 import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=9';
-import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=10';
-import {zones} from './zones.mjs?v=9';
+import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=11';
+import {zones} from './zones.mjs?v=10';
 import {activeStatuses,statusTime,learnRanks,powerTierCost,cyclePower} from './field-magic.mjs?v=9';
 import {createIceDrift} from './ice-drift.mjs?v=1';
 
@@ -81,11 +82,12 @@ const settings = {
   quality:initial?.quality === 'low' ? 'low' : 'auto',
   music:Number.isFinite(initial?.music) ? clamp(initial.music,0,1) : .65,
   sound:Number.isFinite(initial?.sound) ? clamp(initial.sound,0,1) : .75,
+  voice:Number.isFinite(initial?.voice)?clamp(initial.voice,0,1):.85,
   fps:initial?.fps===true
 };
 function saveOptions() { write(settingsKey,settings); }
 function restSave(overrides) {
-  const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims','western','southern','hexers','relay','checkpoint','patrol'].map(k=>[k,player[k]]));
+  const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims','western','southern','hexers','relay','checkpoint','patrol','watch'].map(k=>[k,player[k]]));
   const wasSaving=storageOk;
   storageOk=book.save(Object.assign(saved,overrides,guestSolo));
   if(wasSaving&&!storageOk)notify('Progress could not be saved. Check browser storage.',5);
@@ -146,6 +148,7 @@ function setZone(id){
   drawTerrain=terrain;
 }
 function travelTo(id){
+  fires.length=0;
   player.patrol.active=false;
   setZone(id);player.zone=id;
   Object.assign(player,zone.arrival,{action:null,vx:0,vy:0,guard:false});
@@ -163,6 +166,7 @@ function crossGate(){
     notify('Gather the party at the crossing.');return;
   }
   const destination=zone.destination;
+  if(onIce()){notify('Use Lantern Quay to sail back to Hornbach.');return;}
   player.checkpoint=destination==='beacon'?'beacon':'watchfire';
   travelTo(destination);
   if(coopStarted){coop.send({kind:'travel',zone:destination});sendWorld();}
@@ -213,8 +217,9 @@ function restore(saved,resetWorld=true) {
   player.charges=player.relic?relicCharges:0;
   player.relicHits=0;player.focusHits=0;
   player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;
+  player.watch=readWatch(saved?.watch);
   player.patrol=readPatrol(saved?.patrol);
-  if(!cleared(player))player.patrol.active=false;
+  if(!cleared(player)||onIce())player.patrol.active=false;
   if(resetWorld)resetEncounters();
   effects.length = 0;shots.clear();hitPause=0;
 
@@ -222,8 +227,15 @@ function restore(saved,resetWorld=true) {
 }
 function isGuest(){return coopStarted&&coop?.role==='guest';}
 function readyTeammates(){return [...party.values()].filter(member=>member.hero).map(member=>member.hero);}
-function resetEncounters(){encounters=prepareEncounters(encounters,1+readyTeammates().length,true,player.zone);}
-function scaleEncounters(){prepareEncounters(encounters,1+readyTeammates().length,false,player.zone);}
+function resetEncounters(){
+  fires.length=0;
+  if(onIce()){
+    if(!player.watch.finished)player.watch.marks=0;
+    encounters=populate(encounters,player.watch,1+readyTeammates().length,true);
+    return;
+  }
+  encounters=prepareEncounters(encounters,1+readyTeammates().length,true,player.zone);}
+function scaleEncounters(){if(onIce()){populate(encounters,player.watch,1+readyTeammates().length);return;}prepareEncounters(encounters,1+readyTeammates().length,false,player.zone);}
 function threatened(){return [...encounters.values()].some(enemy=>liveEnemy(enemy)&&enemy.alert);}
 function watchfireOccupied(){
   const camp=campAt(player,player);
@@ -257,6 +269,7 @@ function clearInputs() {
   $('stick').firstElementChild.style.transform='';
 }
 function display(next) {
+  narrator.pause();
   state = next;
   const cover=next==='start'||next==='title';
   $('cover').hidden = !cover;
@@ -282,7 +295,22 @@ function begin(saved) {
   if(trial&&!saved){display('customization');openCharacter('new');}
   else display(saved ? 'play' : 'waking');
 }
+const narrator=new Audio();
+narrator.preload='none';
+function narrate(key){
+  narrator.pause();
+  if(!settings.voice||!key||document.hidden)return;
+  narrator.src='./assets/voice/'+key+'.mp3';
+  narrator.volume=settings.voice;
+  narrator.play().catch(()=>{});
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)narrator.pause();});
+window.addEventListener('pagehide',()=>narrator.pause());
 function showLine(speaker,words,label='Continue') {
+  const voices={'Dispatch to Hornbach':'orders','Three white flashes':'signal','Hornbach · Dawn':'dawn',
+    'Winter Crossing · The End':'end'+(Number(player.southern)+2*Number(player.cacheClaims.length===2)),
+    'The Hornbach watch':'watch','The last crossing':'last','The ice claims another':'rise'};
+  narrate(!speaker?'wake'+story.indexOf(words):speaker.endsWith('Last of the watch')?'muster'+Number(player.relic):voices[speaker]);
   $('speaker').textContent = speaker;
   $('speaker').hidden = !speaker;
   $('line').textContent = words;
@@ -301,7 +329,7 @@ function updateHud() {
     bar.setAttribute('aria-valuenow',String(value));
     bar.firstElementChild.style.transform = 'scaleX(' + value/100 + ')';
   }
-  const currentOrder=lastStand(encounters)||(player.patrol?.active?huntObjective(player,encounters.values()):objective(player,encounters.values()));
+  const currentOrder=onIce()?watchGoal(player.watch,encounters):lastStand(encounters)||(player.patrol?.active?huntObjective(player,encounters.values()):objective(player,encounters.values()));
   if($('objective').textContent!==currentOrder)$('objective').textContent=currentOrder;
   $('hero-name').textContent=player.name;
   $('power-hud').textContent=player.spell?grades[player.powerTier]+' · '+powerNames[player.spell]:'';
@@ -310,13 +338,13 @@ function updateHud() {
   $('status-badge').hidden=!conditions.length;
   $('status-badge').textContent=conditions.map(([,condition])=>condition.name).join(' · ');
   $('resources').textContent = 'Rank ' + player.rank + ' · ' + player.focus + ' focus'
-    +(player.focus<player.field.focus&&player.focusHits?' ('+player.focusHits+'/3)':'')+' · '+player.renown+' renown'
+    +(player.focus<player.field.focus&&player.focusHits?' ('+player.focusHits+(blessed(2)?'/2)':'/3)'):'')+' · '+player.renown+' renown'
     +(coopStarted?' · Party '+(1+readyTeammates().length):'');
   $('relic-hud').hidden=!player.relic;
-  $('relic-hud').textContent=player.charges?'Heal ready · H':player.relicHits+'/4 hits to heal · H';
+  $('relic-hud').textContent=player.charges?'Heal ready · H':player.relicHits+(blessed(0)?'/2':'/4')+' hits to heal · H';
   const heal=document.querySelector('[data-action=heal]'),spell=document.querySelector('[data-action=cast]');
   heal.dataset.unavailable=String(!player.relic||!player.charges);
-  heal.textContent=!player.relic?'Heal · find relic':player.charges?'Heal · ready':'Heal · '+player.relicHits+'/4';
+  heal.textContent=!player.relic?'Heal · find relic':player.charges?'Heal · ready':'Heal · '+player.relicHits+(blessed(0)?'/2':'/4');
   spell.dataset.unavailable=String(!player.spell||player.focus<1);
   spell.textContent=!player.spell?'Spell · none':'Spell · '+player.focus;
   const bash=document.querySelector('[data-action=bash]');
@@ -699,8 +727,9 @@ function restLabels(){
   }
   const next=Math.min(...statNames.map(name=>upgradeCost(player.stats[name])));
   $('camp-name').textContent=campAt(player,player)?.name??zone.name;
-  $('hunt').hidden=!cleared(player);
-  if(cleared(player)){
+  watchLabels();
+  $('hunt').hidden=onIce()||!cleared(player);
+  if(!onIce()&&cleared(player)){
     $('hunt-info').textContent=patrolBrief(player);
     $('hunt-toggle').disabled=isGuest();
     $('hunt-toggle').textContent=isGuest()?'Host leads the hunt':player.patrol.active?'Stand down':'Rest and start hunt';
@@ -709,6 +738,7 @@ function restLabels(){
 }
 function drawStatusList(){
   const descriptions=activeStatuses(player).map(([id,status])=>[status.name,status.detail+' · '+Math.ceil(statusTime(player,id))+' s']);
+  if(onIce()){const [name,description]=blessings[player.watch.blessing];descriptions.push([name,description],[plan(player.watch).name,plan(player.watch).rule]);}
   sheetDefinition('active-statuses',descriptions.length?descriptions:[['None','Your hero has no active buffs or banes.']]);
 }
 function sheetDefinition(id,entries){
@@ -721,8 +751,8 @@ function sheetDefinition(id,entries){
 function drawSheet(){
   drawStatusList();
   const values=player.field,armor=protection[player.gear];
-  $('company-orders').textContent=player.patrol.active?patrolBrief(player):journal(player);
-  $('side-orders').replaceChildren(...sideOrders(player).map(([done,label])=>{
+  $('company-orders').textContent=onIce()?brief(player.watch):player.patrol.active?patrolBrief(player):journal(player);
+  $('side-orders').replaceChildren(...(onIce()?watchOrders(player.watch):sideOrders(player)).map(([done,label])=>{
     const li=document.createElement('li');li.textContent=(done?'✓ ':'○ ')+label;return li;
   }));
   const [,end]=gates[player.zone];
@@ -768,7 +798,7 @@ function drawSheet(){
   const listItems=items=>items.map(itemName).join(' · ')||'None';
   sheetDefinition('sheet-inventory',[
     ['Weapons',listItems(player.inventory.weapons)],['Armor',listItems(player.inventory.armor)],
-    ['Powers',player.inventory.powers.map(id=>powerNames[id]+' · '+grades[player.powerRanks[id]??0]).join(' / ')||'None'],['Sylithia’s field reliquary',player.relic?player.charges+'/'+relicCharges+' charge · '+relicHealing+' HP · Refill with four landed strikes or rest':'Look for Church supplies near the fallen company or the watchfire.']
+    ['Powers',player.inventory.powers.map(id=>powerNames[id]+' · '+grades[player.powerRanks[id]??0]).join(' / ')||'None'],['Sylithia’s field reliquary',player.relic?player.charges+'/'+relicCharges+' charge · '+relicHealing+' HP · Refill with '+(blessed(0)?'two':'four')+' landed strikes or rest':'Look for Church supplies near the fallen company or the watchfire.']
   ]);
   sheetDefinition('sheet-skills',[
     ['Weapon training · '+grades[player.stats.Strength],'Time the windup and face your target.'],
@@ -799,6 +829,121 @@ function claimCache(cache,peer){
   else giveLoot(loot);
   restSave();
 }
+const fires=[];
+const onIce=()=>player.zone==='dial';
+const cursed=n=>onIce()&&!player.watch.finished&&(player.watch.night-1)%5===n;
+const blessed=n=>onIce()&&player.watch.blessing===n;
+for(const [i,[name,detail]] of blessings.entries())$('blessing').add(new Option(name+' · '+detail,i));
+function watchLabels(){
+  $('camp-district').textContent='Kingdom watch · '+zone.name;
+  $('camp-story').hidden=player.relay===3;
+  $('camp-story-text').textContent=player.patrol.active?patrolBrief(player):journal(player);
+  $('camp-jump').hidden=player.relay!==3;
+  $('camp-jump').textContent=onIce()?'Night orders · Return to Hornbach ↓':'Thirty nights on the ice ↓';
+  $('watch-menu').hidden=player.relay!==3;
+  if(player.relay!==3)return;
+  const w=player.watch,here=onIce(),next=w.finished?w.night%30+1:w.night;
+  $('watch-track').replaceChildren(...Array.from({length:30},(_,i)=>{
+    const mark=document.createElement('i');
+    mark.className=i<w.night-1+Number(w.finished)?'held':i===w.night-1?'current':'';
+    return mark;
+  }));
+  $('watch-brief').textContent=(w.finished?'Night '+w.night+' held. ':'')+(here&&!w.finished?brief(w):brief({...w,night:next,marks:0}));
+  $('blessing').value=w.blessing;
+  $('blessing-label').hidden=isGuest()||here&&!w.finished;
+  $('embark').hidden=isGuest()||here&&!w.finished;
+  $('embark').textContent='Begin night '+next+' · Astrolabe';
+  $('ashore').hidden=!here||isGuest();
+}
+function departWatch(returning){
+  if(isGuest()||player.relay!==3||returning&&!onIce()||!returning&&onIce()&&!player.watch.finished)return;
+  if(!canRestTogether()){
+    if($('rest').open)$('watch-brief').textContent='Gather everyone at a clear camp first.';
+    else notify('Return to the quay camp to sail back.');
+    return;
+  }
+  if($('rest').open)$('rest').close();
+  const w=player.watch;
+  if(!returning)player.watch=readWatch({night:w.finished?w.night%30+1:w.night,blessing:Number($('blessing').value)});
+  else if(!w.finished)w.marks=0;
+  const destination=returning?'beacon':'dial';
+  player.checkpoint=returning?'hornbach':'quay';
+  travelTo(destination);
+  if(returning)Object.assign(player,checkpointPoint('hornbach'));
+  restAtWatchfire();
+  if(coopStarted){
+    coop.send({kind:'travel',zone:destination,landing:player.checkpoint});
+    sendWorld();coop.send({kind:'rest'});
+  }
+  if(!returning){
+    if(player.watch.night===1){
+      display('dispatch');
+      showLine('The Hornbach watch','Thirty nights, soldier. That is how long we need to get the last families off the ice. Each night the Hag moves her marks. Break two, then bring the light back to the great dial.');
+    }else notify(brief(player.watch),7);
+  }
+}
+$('camp-jump').onclick=()=>$('watch-menu').scrollIntoView({block:'start'});
+$('embark').onclick=()=>departWatch(false);
+$('ashore').onclick=()=>departWatch(true);
+function watchVictory(){
+  fires.length=0;
+  sound.play('save');
+  if(player.watch.night===30){
+    for(const id of ['rest','options','character','hero-sheet','chart','coop'])if($(id).open)$(id).close();
+    player.venom=0;shots.clear();player.action=null;
+    display('dispatch');sound.state('rest');
+    showLine('The last crossing','All boats accounted for. All families ashore. For the first time in thirty nights, the bells of Hornbach are ringing for the living.','Return to the watch');
+  }else notify('The convoy is through. Take the bounty and rest at the East Stair.',6);
+}
+function sealOrder(hero,peer){
+  if(!onIce()||isGuest())return;
+  const w=player.watch;
+  if(!breakSeal(w,hero,encounters)){
+    if(peer)coop.send({kind:'guarded'},peer);
+    else notify('Defeat the guards of this seal first.');
+    return;
+  }
+  const p=plan(w);
+  populate(encounters,w,1+readyTeammates().length);
+  notify(p.unlocked?'The keeper waits at the central dial.':'The seal breaks. Follow the next light.',4);
+  sound.play('save');updateHud();
+  if(coopStarted)sendWorld();
+}
+function lightFuse(x,y,delay=1.45){
+  if(fires.length>=36||!Number.isFinite(x+y))return;
+  const life=delay+(cursed(0)?1.3:0);
+  fires.push({x,y,left:life,life,delay,hit:new Set()});
+  if(coopStarted&&!isGuest())coop.send({kind:'fuse',x,y,delay});
+}
+function updateFires(dt){
+  for(let i=fires.length-1;i>=0;i--){
+    const f=fires[i],before=f.life-f.left;
+    f.left-=dt;
+    if(before+dt>=f.delay){
+      if(before<f.delay){burst('impact',f.x,f.y-18,.48);sound.play('strike');}
+      if(!isGuest())for(const h of [player,...readyTeammates()]){
+        if(f.hit.has(h.id)||h.hp===0||h.alive===false||distance(f,h)>86)continue;
+        f.hit.add(h.id);
+        if(h===player)hurtPlayer(21,f);
+        else coop.send({kind:'scorch',x:f.x,y:f.y},h.id);
+      }
+    }
+    if(f.left<=0)fires.splice(i,1);
+  }
+}
+function drawFires(){
+  for(const f of fires){
+    const progress=(f.life-f.left)/f.delay;
+    ctx.save();ctx.translate(f.x,f.y);
+    ctx.fillStyle=progress>=1?'#ff66157a':'#b1212038';
+    ctx.beginPath();ctx.arc(0,0,86,0,2*Math.PI);ctx.fill();
+    ctx.strokeStyle='#ffd999';ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(0,0,86,-Math.PI/2,2*Math.PI*Math.min(1,progress)-Math.PI/2);ctx.stroke();
+    ctx.restore();
+    paintEffect(progress>=1?'impact':'marker',f.x,f.y,progress>=1?182:45+progress*45,now*2,.94);
+  }
+}
+
 let endingPages=[];
 function endStory(){
   if(state!=='play')return;
@@ -817,7 +962,7 @@ function signal(hero,stage){
   if(stage===2){
     if(!encounters.has(herald)){
       summon(encounters,1+readyTeammates().length);
-      notify('The Hag’s Bellwether answers the false light. Silence her before you signal.',5);
+      narrate('bell');notify('Bellwether · “You called for your company, little soldier. Shall I call them back?”',5);
       sound.play('alert');updateHud();if(coopStarted)sendWorld();
       return;
     }
@@ -830,8 +975,10 @@ function signal(hero,stage){
   if(stage===2)endStory();
 }
 function interaction() {
+  if(onIce()&&nearestDrop(player))return 'drop';
+  if(onIce()&&nearbySeal(player.watch,player)>=0)return 'seal';
   if(!lastStand(encounters)&&canSignal(player,player,player.relay))return 'signal';
-  if(distance(player,zone.gate)<76)return 'gate';
+  if(!onIce()&&distance(player,zone.gate)<76)return 'gate';
   if(nearbyCache(player))return 'cache';
   if(!player.relic&&player.zone==='watchfire'&&distance(player,relicSupply)<59)return 'relic';
   if(campAt(player,player,84)) return 'watchfire';
@@ -842,6 +989,7 @@ function interaction() {
 function interact() {
   if (state!=='play'||$('rest').open||$('options').open) return;
   const kind=interaction();
+  if(kind==='seal'){if(isGuest())coop.send({kind:'seal'});else sealOrder(player);return;}
   if(kind==='signal'){
     if(isGuest())coop.send({kind:'signal',stage:player.relay});
     else signal(player,player.relay);
@@ -927,9 +1075,9 @@ function action(kind) {
   if(!canAct())return;
   if(kind==='bash'&&player.weapon!=='crossbow')return;
   if(kind==='cast'&&!player.spell){notify('This hero has no power equipped.');return;}
-  if(kind==='cast'&&player.focus<1){notify('Out of focus · Land three basic strikes to refill one.');return;}
+  if(kind==='cast'&&player.focus<1){notify(blessed(2)?'Land two basic strikes to restore focus.':'Out of focus · Land three basic strikes to refill one.');return;}
   if(kind==='heal'&&(!player.relic||!player.charges||player.hp>=maxHealth())){
-    notify(!player.relic?'Recover Sylithia’s reliquary to heal.':!player.charges?'Heal is empty · Land four basic strikes to refill it.':'Health is full.');
+    notify(!player.relic?'Recover Sylithia’s reliquary to heal.':!player.charges?(blessed(0)?'Land two strikes to refill the reliquary.':'Heal is empty · Land four basic strikes to refill it.'):'Health is full.');
     return;
   }
   if(player.action||player.hurt>.11||player.block>0){
@@ -985,8 +1133,14 @@ function applyRecoil(who,dt){
 function strikeEnemy(scout,amount,source,charged=false){
   if(scout.hp<=0) return;
   scout.hp=Math.max(0,scout.hp-Math.max(1,Math.round(amount*(1-(scout.defense??0)))));
-  const boss=scout.id===herald;
-  if(boss&&scout.hp<=scout.maxHP/2&&!scout.enraged){
+  const boss=scout.id===herald||scout.id==='keeper-0';
+  if(scout.id==='keeper-0'&&scout.hp>0&&scout.hp<=scout.maxHP/2&&!scout.enraged){
+    scout.enraged=true;
+    lightFuse(scout.x,scout.y);
+    for(const h of [player,...readyTeammates()])if(h.hp!==0&&h.alive!==false)lightFuse(h.x,h.y);
+    notify('The dial fractures · Leave the marked ice',3);
+  }
+  if(scout.id===herald&&scout.hp<=scout.maxHP/2&&!scout.enraged){
     scout.enraged=true;
     summon(encounters,1+readyTeammates().length,true);
     notify('The second bell · Stalkers on the southern ice',4);
@@ -998,6 +1152,11 @@ function strikeEnemy(scout,amount,source,charged=false){
   if(!scout.hp){
     scout.drop=true;scout.loot=rollLoot(scout);scout.dead=.31;scout.recover=0;
     if(isFinalist(scout)&&!lastStand(encounters))notify('The bell falls silent. Send the signal at the northwest arch.',6);
+    if(cursed(2))lightFuse(scout.x,scout.y,1);
+    if(onIce()&&!isGuest()&&completeWatch(player.watch,scout,encounters)){
+      player.checkpoint='stair';player.fire=true;
+      restSave();watchVictory();if(coopStarted)sendWorld();
+    }
     const all=[...encounters.values()];
     const won=!isGuest()&&finishHunt(player,scout,all);
     const advanced=!isGuest()&&clearedGroup(player,scout,all);
@@ -1015,7 +1174,7 @@ function strikeEnemy(scout,amount,source,charged=false){
   sound.play('hit');
 }
 function hexHit(source){
-  if(hurtPlayer(11,source))player.venom=Math.max(player.venom,5);
+  if(hurtPlayer(11,source))player.venom=Math.max(player.venom,cursed(1)?10:5);
 }
 function hurtPlayer(amount,source,pierce=false){
   if(!pierce&&player.action?.kind==='dodge'&&player.action.t<player.field.dodgeWindow) return;
@@ -1059,7 +1218,7 @@ function updateAction(dt){
   const bash=current.kind==='bash';
   const blade=bash?crossbowBash:kit[player.weapon];
   if(current.holding){
-    current.held+=dt;current.t=Math.min(blade.windup-.035,current.t+dt);return;
+    current.held+=dt;current.t=Math.min(blade.windup*.73,current.t+dt);return;
   }
   const before=current.t;
   current.t+=dt;
@@ -1170,10 +1329,10 @@ function hitFrom(who,charged=false,blade=kit[who.weapon]){
   return landed;
 }
 function recoverOnStrike(){
-  if(player.focus<player.field.focus&&++player.focusHits>=3){
+  if(player.focus<player.field.focus&&++player.focusHits>=(blessed(2)?2:3)){
     player.focus++;player.focusHits=0;
   }
-  if(player.relic&&!player.charges&&++player.relicHits>=4){
+  if(player.relic&&!player.charges&&++player.relicHits>=(blessed(0)?2:4)){
     player.charges=1;player.relicHits=0;
   }
   updateHud();
@@ -1189,16 +1348,16 @@ function updateEnemy(scout,dt,targets) {
   }
   if(target&&!scout.alert){
     const dot=(target.x-scout.x)*scout.dx+(target.y-scout.y)*scout.dy;
-    const sight=(activeMode(player)===1?1.5:1)*(target.crouch?94:scout.type==='hexer'?310:183)*target.field.sight;
+    const sight=(cursed(3)||activeMode(player)===1?1.5:1)*(target.crouch?94:['cinder','hexer'].includes(scout.type)?310:183)*target.field.sight;
     if(gap<58||(gap<sight&&dot>gap*.18)){
       scout.alert=true;
       if(activeMode(player)===0){
         for(const ally of encounters.values())if(liveEnemy(ally)&&groupOf(ally)===groupOf(scout))ally.alert=true;
       }
-      if(distance(player,scout)<285){sound.play('alert');notify(scout.type==='horde'?'The Horde stalker noticed movement':'The bandit spotted movement');}
+      if(distance(player,scout)<285){sound.play('alert');notify(scout.type==='horde'?'The Horde stalker noticed movement':scout.type==='cinder'?'Cinderkin · Watch the ice':scout.type==='hexer'?'The hexer spotted movement':'The bandit spotted movement');}
     }
   }
-  const caster=scout.type==='hexer',attack=caster?hexStrike:scoutStrike;
+  const caster=scout.type==='hexer'||scout.type==='cinder',attack=caster?hexStrike:scoutStrike;
   if(scout.alert&&gap>(caster?500:360)*(activeMode(player)===2?1.3:1))scout.alert=false;
   scout.recover=Math.max(0,scout.recover-dt);
   if(scout.swing>=0) {
@@ -1210,8 +1369,14 @@ function updateEnemy(scout,dt,targets) {
     }
     if(crossesContact(before,scout.swing,attack.contact)){
       if(caster){
+        if(scout.type==='cinder'){
+          lightFuse(scout.aimX,scout.aimY);
+          if(scout.id==='keeper-0')for(const sign of [-1,1])lightFuse(scout.aimX+sign*140*scout.dy,scout.aimY-sign*140*scout.dx);
+          sound.play('spell');return;
+        }
         fireShot(scout,'hex');
-        if(scout.id===herald){
+        if(scout.id==='keeper-0'&&player.watch.night===30)lightFuse(scout.aimX,scout.aimY);
+        if(scout.id===herald||scout.id==='keeper-0'||cursed(4)){
           const angle=Math.atan2(scout.dy,scout.dx);
           for(const offset of scout.enraged?[-.56,-.28,.28,.56]:[-.32,.32]){
             fireShot({...scout,dx:Math.cos(angle+offset),dy:Math.sin(angle+offset)},'hex');
@@ -1235,6 +1400,7 @@ function updateEnemy(scout,dt,targets) {
   if(scout.hurt>0 || scout.recover>0) return;
   if(scout.alert && target && gap<(caster?350:81) && gap>1) {
     scout.dx=(target.x-scout.x)/gap;scout.dy=(target.y-scout.y)/gap;
+    scout.aimX=target.x;scout.aimY=target.y;
     scout.vx=scout.vy=0;scout.swing=0;sound.play('alert');return;
   }
   const route=scout.route;
@@ -1242,7 +1408,7 @@ function updateEnemy(scout,dt,targets) {
   const d=distance(scout,goal);
   if(d<8 && !scout.alert){scout.patrol=(scout.patrol+1)%route.length;return;}
   if(d<1) return;
-  const rate=scout.alert?(activeMode(player)===2?181:139):(activeMode(player)===0?106:71);
+  const rate=scout.alert?(cursed(3)||activeMode(player)===2?181:139):(activeMode(player)===0?106:71);
   const damping=1-Math.exp(-10*dt);
   scout.vx+=((goal.x-scout.x)/d*rate-scout.vx)*damping;
   scout.vy+=((goal.y-scout.y)/d*rate-scout.vy)*damping;
@@ -1258,7 +1424,7 @@ function updateEnemies(dt){
   const nearby=targets.includes(player)?targets:[player,...targets];
   for(const enemy of encounters.values()){
     if(liveEnemy(enemy)){
-      if(player.zone==='beacon'&&!enemy.alert&&enemy.swing<0&&!enemy.hurt&&
+      if(player.zone!=='watchfire'&&!enemy.alert&&enemy.swing<0&&!enemy.hurt&&
          !nearby.some(hero=>Math.abs(hero.x-enemy.x)<740&&Math.abs(hero.y-enemy.y)<570))continue;
       updateEnemy(enemy,dt,targets);
     }
@@ -1332,12 +1498,13 @@ function tick(dt){
     player.staminaDelay=.46;
     if(player.stamina<8){player.exhausted=true;player.sprint=false;}
   }
-  if(!player.sprint&&!player.action&&!player.block&&player.hurt<=0&&!player.staminaDelay) player.stamina=Math.min(player.field.stamina,player.stamina+(player.guard?8:32)*(player.rally>0?1.55:1)*dt);
+  if(!player.sprint&&!player.action&&!player.block&&player.hurt<=0&&!player.staminaDelay) player.stamina=Math.min(player.field.stamina,player.stamina+(player.guard?8:32)*(blessed(1)?1.55:1)*(player.rally>0?1.55:1)*dt);
   updateAction(dt);
   if(bufferedAction&&!player.action&&player.hurt<=.11&&!player.block){
     const {kind,expires}=bufferedAction;bufferedAction=null;
     if(now<=expires)action(kind);
   }
+  updateFires(dt);
   updateLances(dt);
   updateEnemies(dt);
   for(let i=effects.length-1;i>=0;i--){
@@ -1349,8 +1516,8 @@ function tick(dt){
     updateHud();
     const kind=interaction();
     $('interact').hidden=!kind;
-    if(kind) $('interact').textContent={signal:player.relay===2&&!encounters.has(herald)?'Challenge the Bellwether':relayTarget(player)?.label,watchfire:watchfireOccupied()?'Watchfire occupied':campAt(player,player)?.name,gate:'Travel to '+zones[zone.destination].name,cache:'Open supply cache',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
-    sound.state(lastStand(encounters)?'boss':threatened()?'battle':'crossing');
+    if(kind) $('interact').textContent={seal:'Break seal',signal:player.relay===2&&!encounters.has(herald)?'Challenge the Bellwether':relayTarget(player)?.label,watchfire:watchfireOccupied()?'Watchfire occupied':campAt(player,player)?.name,gate:'Travel to '+zones[zone.destination].name,cache:'Open supply cache',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
+    sound.state(lastStand(encounters)||encounters.get('keeper-0')?.alert?'boss':threatened()?'battle':onIce()?'dial':'crossing');
   }
 }
 
@@ -1443,10 +1610,10 @@ function hero(who=player){
   }
 }
 function enemy(scout){
-  if(scout.type==='hexer'){
-    const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y,d=direction(scout),art=enemyArt.hexer;
-    const height=scout.id===herald?184:136;
-    if(scout.id===herald&&scout.hp)paintEffect('marker',x,y-173,52+5*Math.sin(now*4),now*.7,.9);
+  if(scout.type==='hexer'||scout.type==='cinder'){
+    const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y,d=direction(scout),art=scout.id===herald||scout.id==='keeper-0'&&player.watch.night===30?enemyArt.bell:enemyArt[scout.type];
+    const height=scout.id===herald||scout.id==='keeper-0'?184:scout.type==='cinder'?109:136;
+    if((scout.id===herald||scout.id==='keeper-0')&&scout.hp)paintEffect('marker',x,y-173,52+5*Math.sin(now*4),now*.7,.9);
     if(!scout.hp){actorFrame(art,1,d,x,y,height,{alpha:scout.drop?.76:.45,twist:1.35});return;}
     if(scout.swing>=0){
       timedPoses(x,y,height,[[0,art,0,d],[.22,art,2,d],[hexStrike.contact,art,3,d],[1.25,art,0,d]],scout.swing);
@@ -1620,7 +1787,13 @@ function draw(){
       ctx.strokeStyle='#041323';ctx.fillStyle='#ffe2a5';
       ctx.strokeText(camp.name,camp.x,camp.y-59);ctx.fillText(camp.name,camp.x,camp.y-59);ctx.restore();
     }
-    if(onCamera(zone.gate.x,zone.gate.y,50,50,30,70))drawGlint(zone.gate.x,zone.gate.y-22,1);
+    if(!onIce()&&onCamera(zone.gate.x,zone.gate.y,50,50,30,70))drawGlint(zone.gate.x,zone.gate.y-22,1);
+    drawFires();
+    if(onIce()&&!player.watch.finished){
+      const p=plan(player.watch);
+      for(const [index,s] of sites.entries())if(!(player.watch.marks&(1<<index)))drawGlint(s.x,s.y,p.required.includes(index)?2:1);
+      if(p.unlocked)drawGlint(dial.x,dial.y,1.6);
+    }
     const relay=!lastStand(encounters)&&relayTarget(player);
     if(relay&&onCamera(relay.x,relay.y,64,64,64,64))drawGlint(relay.x,relay.y-24,1.7);
     for(const cache of zone.caches){
@@ -1825,6 +1998,7 @@ function restAtWatchfire(){
   if(!camp)return;
   player.checkpoint=camp.id;
   player.fire=true;player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;player.action=null;player.veil=0;player.reveal=0;player.rally=0;player.venom=0;player.venomTick=0;
+  fires.length=0;shots.clear();
   if(!isGuest())resetEncounters();
   player.charges=player.relic?relicCharges:0;
   player.relicHits=0;player.focusHits=0;
@@ -1835,7 +2009,7 @@ function restAtWatchfire(){
   notify(storageOk?'Rested · Progress saved':'Rested · This browser could not save');
 }
 $('hunt-toggle').addEventListener('click',()=>{
-  if(isGuest()||!cleared(player)||!campAt(player,player))return;
+  if(isGuest()||onIce()||!cleared(player)||!campAt(player,player))return;
   if(!canRestTogether()){
     $('hunt-info').textContent='Gather the party at this camp and clear nearby enemies first.';
     return;
@@ -1862,15 +2036,53 @@ $('heal').addEventListener('click',()=>{
 $('leave').addEventListener('click',()=>$('rest').close());
 $('change-armor').addEventListener('click',()=>openCharacter('refit'));
 $('rest').addEventListener('close',()=>{sound.state('crossing');clearInputs();canvas.focus({preventScroll:true});});
-function openChart(){
-  const image=$('chart-image');
-  if(!image.hasAttribute('src')) image.src=new URL('./assets/crossing-chart.webp',import.meta.url);
-  const [left,top]=zone.marker;
-  $('chart-marker').style.left=left+'%';$('chart-marker').style.top=top+'%';
-  $('chart-marker').dataset.zone=player.zone;
-  $('chart-marker').textContent='◆ '+zone.name+' · You are here';
-  $('chart').showModal();
+function survey(local){
+  const image=$('chart-image'),marks=$('chart-symbols'),pin=$('chart-marker');
+  $('chart-mode').textContent=local?'World chart':'Field map';
+  $('chart-mode').setAttribute('aria-pressed',String(local));
+  image.src='./assets/'+(local?zone.art:'crossing-chart')+'.webp';
+  image.alt=local?zone.name+' field survey':'The frozen sea between the Kingdom watch line and Hornbach';
+  marks.replaceChildren();pin.hidden=local;
+  if(!local){
+    const [left,top]=zone.marker;
+    pin.style.left=left+'%';pin.style.top=top+'%';
+    pin.dataset.zone=player.zone;pin.textContent='◆ '+zone.name;
+    $('chart-key').textContent='Rotia’s western watch line begins at the Last Watchfire. The relay towers lead east to Hornbach. Beyond the beacon, the Drowned Astrolabe guards the evacuation route.';
+    return;
+  }
+  function mark(p,text,kind=''){
+    const el=document.createElement('span');
+    el.textContent=text;el.className=kind;
+    el.style.left=100*p.x/zone.width+'%';el.style.top=100*p.y/zone.height+'%';
+    marks.append(el);
+  }
+  for(const camp of activeCamps(player))mark(camp,'✦');
+  if(onIce()){
+    const p=plan(player.watch);
+    if(!player.watch.finished){
+      for(const [i,s] of sites.entries())if(!(player.watch.marks&(1<<i)))mark(s,s.dir,p.required.includes(i)?'':'optional');
+      if(p.unlocked)mark(dial,'◆');
+    }
+  }else{
+    mark(zone.gate,'⇄');
+    if(player.patrol.active){
+      const ids=assignment(player).groups.map(([id])=>id);
+      for(const e of encounters.values())if(liveEnemy(e)&&ids.includes(groupOf(e)))mark(e,'◆');
+    }else if(player.zone==='watchfire'){
+      if(!player.scavenged)mark(startPoint,'◆');
+      else if(!player.western)mark({x:822,y:414},'◆');
+      if(!player.relic)mark(relicSupply,'+','optional');
+    }else if(!cleared(player))mark(relayTarget(player)??{x:1510,y:510},'◆');
+    for(const cache of zone.caches)if(!player.cacheClaims.includes(cache.id))mark(cache,'+','optional');
+  }
+  for(const peer of readyTeammates())if(peer.alive)mark(peer,'●','optional');
+  mark(player,'','you');
+  $('chart-key').textContent=zone.name+' · Cyan dot marks your position. Stars mark open camps. Gold marks orders and blue marks optional stops. '+$('objective').textContent;
 }
+function openChart(){
+  survey(true);$('chart').showModal();
+}
+$('chart-mode').onclick=()=>survey(!$('chart-marker').hidden);
 $('chart-button').addEventListener('click',openChart);
 $('field-chart').addEventListener('click',openChart);
 $('close-chart').addEventListener('click',()=>$('chart').close());
@@ -1951,7 +2163,7 @@ function setPartyHero(id,data){
   return member;
 }
 function worldFlags(){
-  return {patrol:player.patrol,western:player.western,southern:player.southern,hexers:player.hexers,relay:player.relay,fire:player.fire,scavenged:player.scavenged,zone:player.zone,cacheClaims:player.cacheClaims,checkpoint:player.checkpoint};
+  return {watch:player.watch,patrol:player.patrol,western:player.western,southern:player.southern,hexers:player.hexers,relay:player.relay,fire:player.fire,scavenged:player.scavenged,zone:player.zone,cacheClaims:player.cacheClaims,checkpoint:player.checkpoint};
 }
 function sendWorld(peer){
   const rows=encodeEnemies(encounters);
@@ -1968,8 +2180,9 @@ function receiveWorld(packet){
   if(packet.part===0)worldFrame={frame:packet.frame,seen:new Set(),next:0};
   if(worldFrame?.frame!==packet.frame||worldFrame.next!==packet.part)return;
   worldFrame.next++;
+  const night=readWatch(packet.flags?.watch).night;
   for(const row of packet.rows){
-    readEnemy(encounters,row);
+    readEnemy(encounters,row,night);
     if(Array.isArray(row))worldFrame.seen.add(row[0]);
   }
   if(packet.part===packet.total-1){
@@ -1985,6 +2198,13 @@ function applyWorldFlags(flags){
   for(const key of ['western','southern','hexers'])player[key]=flags[key]===true;
   const finaleReached=player.relay===2&&stage===3;
   player.relay=stage;
+  const priorWatch=player.watch;
+  player.watch=readWatch(flags.watch,true);
+  if(onIce()&&priorWatch.night!==player.watch.night&&priorWatch.finished){
+    Object.assign(player,zone.arrival);clearInputs();shots.clear();fires.length=0;
+    if($('rest').open)$('rest').close();
+  }
+  if(onIce()&&player.watch.finished&&!priorWatch.finished&&state==='play')watchVictory();
   const previousMode=activeMode(player);
   const previousCount=player.patrol[player.zone];
   player.patrol=readPatrol(flags.patrol);
@@ -2000,6 +2220,12 @@ function applyWorldFlags(flags){
   if(finaleReached)endStory();
 }
 function hostSpawn(){
+  const camp=campAt(player,player);
+  if(camp){
+    const angle=readyTeammates().length*2.4;
+    const x=camp.x+54*Math.cos(angle),y=camp.y+54*Math.sin(angle);
+    if(!insideWall(x,y))return {x,y};
+  }
   for(const [dx,dy] of [[-54,36],[54,36],[0,57],[-65,0],[65,0]]){
     const x=clamp(player.x+dx,55,world.width-55),y=clamp(player.y+dy,76,world.height-70);
     if(!insideWall(x,y))return {x,y};
@@ -2033,7 +2259,7 @@ function arriveInHostWorld(packet){
   guestId=packet.id;
   const reserved=Array.isArray(packet.reserved)?packet.reserved:[];
   const saved=book.all().find(entry=>!reserved.includes(entry.id))??null;
-  guestSolo={patrol:readPatrol(saved?.patrol),western:!!saved?.western,southern:!!saved?.southern,hexers:!!saved?.hexers,relay:readRelay(saved?.relay),fire:saved?.fire===true,scavenged:saved?.scavenged===true,zone:saved?.zone??'watchfire',cacheClaims:saved?.cacheClaims??[],checkpoint:readCheckpoint(saved)};
+  guestSolo={watch:readWatch(saved?.watch),patrol:readPatrol(saved?.patrol),western:!!saved?.western,southern:!!saved?.southern,hexers:!!saved?.hexers,relay:readRelay(saved?.relay),fire:saved?.fire===true,scavenged:saved?.scavenged===true,zone:saved?.zone??'watchfire',cacheClaims:saved?.cacheClaims??[],checkpoint:readCheckpoint(saved)};
   restore(saved);
   player.relay=0;
   if(Object.hasOwn(zones,packet.flags?.zone))travelTo(packet.flags.zone);
@@ -2054,7 +2280,12 @@ function receiveCoop(packet,peerId){
   if(isGuest()&&packet.kind==='respawn'&&state==='death'){
     player.checkpoint=readCheckpoint(packet);respawn();return;
   }
-  if(isGuest()&&packet.kind==='travel'&&Object.hasOwn(zones,packet.zone)&&packet.zone!==player.zone){travelTo(packet.zone);return;}
+  if(isGuest()&&packet.kind==='travel'&&Object.hasOwn(zones,packet.zone)&&(packet.zone!==player.zone||packet.landing)){
+    if($('rest').open)$('rest').close();
+    travelTo(packet.zone);
+    if(['hornbach','quay'].includes(packet.landing))Object.assign(player,checkpointPoint(packet.landing));
+    return;
+  }
   if(isGuest()&&packet.kind==='chat'&&typeof packet.id==='string'){
     appendChat(packet.id,packet.name,packet.text,packet.id===guestId);return;
   }
@@ -2072,6 +2303,9 @@ function receiveCoop(packet,peerId){
     if(packet.kind==='state'){setPartyHero('host',packet.hero);return;}
     if(packet.kind==='party-state'&&typeof packet.id==='string'&&packet.id!==guestId){setPartyHero(packet.id,packet.hero);return;}
     if(packet.kind==='party-left'){party.delete(packet.id);chatBubbles.delete(packet.id);return;}
+    if(packet.kind==='guarded')notify('Defeat the guards of this seal first.');
+    if(packet.kind==='fuse'&&[1,1.45].includes(packet.delay))lightFuse(packet.x,packet.y,packet.delay);
+    if(packet.kind==='scorch'&&state==='play'&&[packet.x,packet.y].every(Number.isFinite))hurtPlayer(21,packet);
     if(packet.kind==='world'){receiveWorld(packet);return;}
   }else if(packet.kind==='state'){
     const member=setPartyHero(peerId,packet.hero);
@@ -2115,6 +2349,7 @@ function receiveCoop(packet,peerId){
         if(granted)coop.send({kind:'loot-granted',loot:granted},peerId);
       }
     }
+    if(packet.kind==='seal')sealOrder(hero,peerId);
     if(packet.kind==='signal')signal(hero,packet.stage);
     if(packet.kind==='cache')claimCache(nearbyCache(hero),peerId);
     if(packet.kind==='dispatch-request'&&player.zone==='watchfire'&&distance(hero,startPoint)<75)recoverDispatch(false,peerId);
@@ -2263,11 +2498,12 @@ $('coop-submit').addEventListener('click',()=>{
   if(!secret){$('coop-status').textContent='Paste a complete Winter Crossing invitation link.';return;}
   connectLobby('guest',secret);
 });
-for(const id of ['quality','music','sound']){
+for(const id of ['quality','music','sound','voice']){
   const input=$(id);
   input.value=settings[id];
   input.addEventListener('input',()=>{
     settings[id]=id==='quality'?input.value:Number(input.value);
+    if(id==='voice'){if(!settings.voice)narrator.pause();else narrator.volume=settings.voice;}
     sound.volume(settings.music,settings.sound);saveOptions();resize();
   });
 }
@@ -2283,7 +2519,7 @@ fpsControl.addEventListener('change',()=>{
 });
 updateFPS();
 sound.volume(settings.music,settings.sound);
-const loadNames=['beacon-overview','terrain-overview','wake-sequence','effects','horde-stalker','horde-stalker-vertical','winter-bandit','winter-bandit-vertical','interaction-glint','radiant-lance','sylithia-reliquary','hag-caster','crossbow-bolt','hag-hex'];
+const loadNames=['bellwether','astrolabe','cinderkin','beacon-overview','terrain-overview','wake-sequence','effects','horde-stalker','horde-stalker-vertical','winter-bandit','winter-bandit-vertical','interaction-glint','radiant-lance','sylithia-reliquary','hag-caster','crossbow-bolt','hag-hex'];
 const loadedArt=new Map();
 const startupLow=$('startup-low');
 startupLow.checked=settings.quality==='low';
@@ -2304,7 +2540,7 @@ async function loadCrossing(){
     progress.value=loadedArt.size;status();
     if(loadedArt.size===loadNames.length)$('loading').textContent='Fitting armor…';
   });
-  const equipment=import('./wardrobe.mjs?v=4').then(async module=>{
+  const equipment=import('./wardrobe.mjs?v=5').then(async module=>{
     await module.load();wardrobe=module;
   });
   const results=await Promise.allSettled([...field,equipment]);
@@ -2313,10 +2549,12 @@ async function loadCrossing(){
     $('retry-load').hidden=false;
     return;
   }
-  const [beaconOverview,overview,intro,visualEffects,horde,hordeVertical,bandit,banditVertical,glint,lance,reliquary,caster,bolt,hex]=loadNames.map(name=>loadedArt.get(name));
+  const [bellwether,astrolabe,cinderkin,beaconOverview,overview,intro,visualEffects,horde,hordeVertical,bandit,banditVertical,glint,lance,reliquary,caster,bolt,hex]=loadNames.map(name=>loadedArt.get(name));
   introAtlas=intro;effectAtlas=visualEffects;
   enemyArt.horde=[horde,hordeVertical];enemyArt.bandit=[bandit,banditVertical];
   glintArt=glint;lanceArt=lance;relicArt=reliquary;
+  enemyArt.bell=bellwether;enemyArt.cinder=cinderkin;
+  zoneTerrain.set('dial',Object.assign((ctx)=>ctx.drawImage(astrolabe,0,0,zones.dial.width,zones.dial.height),{release(){}}));
   enemyArt.hexer=caster;boltArt=bolt;hexArt=hex;
   zoneTerrain.set('watchfire',terrainRenderer(overview,zones.watchfire));
   zoneTerrain.set('beacon',terrainRenderer(beaconOverview,zones.beacon));

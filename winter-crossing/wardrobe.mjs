@@ -195,7 +195,8 @@ function body(c,who,v,view,large,now){
   const ax=v.axis,w=v.world;
   const x=side?w[0]:ax[16]+ax[18]/2,y=side?w[1]+4:ax[17]+9;
   const roll=kind==='dodge'?Math.sin(t/.36*Math.PI):0;
-  const tilt=(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
+  const windTorso=active&&!bow&&!staff?(great?.16:.10)*(push*2-lift):0;
+  const tilt=windTorso*(side?1:north?-1:1)+(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
   const build=shape.build,width=[1,.93,1.16][build];
   const coatW=large?[67,67,75][build]:(side?[34,36,39]:[55,56,63])[row]*width,coatH=large?66:55;
   const skirtW=(side?[39,46,40]:[56,77,61])[row]*(build===2?1.12:1),skirtH=[43,69,49][row];
@@ -208,13 +209,13 @@ function body(c,who,v,view,large,now){
   c.translate(0,breath);
   const sway=walk*(side?9+run*5:3)*(1-brace)*(1-lift);
   const hand=side||north?1:-1;
-  const ready=brace+lift;
+  const ready=Math.min(1,brace+lift);
   const reach=side?(staff?27:14)+push*16+brace*10-sway*(staff||bow?.24:.88):29+push*4-brace*19;
   let hx=reach*hand,hy=side?9-(bow?19:0)-ready*25-push*5-run*8+follow*2:12-(bow?11:0)-ready*24+walk*4-run*6;
   const swing=side?(staff?.22:bow?2.02:-.88):(staff?hand*.14:bow?(north?.8:-.8):hand*-.69);
   let angle=swing;
   if(large&&staff)angle=0;
-  if(bow)angle+=lift*(side?-.45:north?-.8:-2.34);
+  if(bow)angle+=lift*(side?-.45:north?-.8:-2.34)+.035*follow*(1-lift);
   else if(staff)angle+=(side?1:hand)*(.64*push-.24*lift);
   else if(side)angle+=-2.6*lift+2.05*push-2.3*brace;
   else angle+=hand*(-2.25*lift+4.15*push-1.55*brace);
@@ -226,7 +227,7 @@ function body(c,who,v,view,large,now){
   const shoulders=(side?6:19)*width;
   const supportX=side?(bow?32:4+sway):(-hand)*(bow?5:29);
   const items=shape.items;
-  const supportY=side?(bow?-16:10-run*11-follow*2):bow?-6:12-walk*4-run*6;
+  const supportY=side?(bow?-16+follow*2-run*8:10-run*11-follow*2):bow?-6+walk*4-run*6:12-walk*4-run*6;
   function support(){arm(c,items,-hand*shoulders,-31,great?hx+14*Math.sin(angle):supportX,great?hy-14*Math.cos(angle):supportY-ready*20,hand,null,0);}
   function primary(){arm(c,items,hand*shoulders,-31,hx,hy,-hand,large?null:weapon,angle,bow&&!side?1-.6*lift:1);}
   const raised=!side&&!north&&(great||brace>.12||lift>.12);
@@ -245,7 +246,7 @@ function body(c,who,v,view,large,now){
   c.save();
   const neckX=(side?-.018:build===2?-.038:-.019)*W;
   c.translate(neckX,-coatH+(side?9:north?9.5:large?7.9:6.6));
-  c.rotate((side?(w[8]-tilt)*.48:v.axisAngles[6])+.018*walk);
+  c.rotate((side?(w[8]-tilt)*.48:v.axisAngles[6])+.018*walk-windTorso*.48);
   c.drawImage(shape.head,-W*(side?.45:.5),-h,W,h);
   c.restore();
   // Replace only the front fold of the collar over the neck.

@@ -1,6 +1,11 @@
 import {restArea} from './encounters.mjs?v=9';
 
 export const zones = {
+  dial:{
+    name:'Drowned Astrolabe',width:2560,height:1707,art:'astrolabe',fire:{x:250,y:820,radius:112},
+    arrival:{x:271,y:840},gate:{x:98,y:940},destination:'beacon',marker:[68,23],
+    walls:[[448,192,270,160],[1900,104,185,270],[1900,1110,150,190],[326,1120,214,128]],caches:[]
+  },
   watchfire:{
     name:'Last Watchfire',width:1536,height:1024,art:'terrain-overview',tiles:'terrain',fire:restArea,
     arrival:{x:1290,y:420},gate:{x:1465,y:523},destination:'beacon',marker:[12,18],

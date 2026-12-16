@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./field-hud.css">
   <link rel="stylesheet" href="./survivor.css">
+  <link rel="stylesheet" href="./expedition.css">
   <title>Winter Crossing | Isekai Hell</title>
   <style>
     #save-list .save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
@@ -109,7 +110,9 @@
   <div id="notice" role="status"></div>
   <dialog id="rest">
     <h2 id="camp-name">Last Watchfire</h2>
-    <p>Rotian watch post · Western line</p>
+    <p id="camp-district"></p>
+    <button id="camp-jump" hidden>Thirty nights on the ice ↓</button>
+    <div class="camp-sections"><div>
     <div class="rest-grid">
       <label>Weapon<select id="weapon"></select></label>
       <label>Magic<select id="spell"></select></label>
@@ -120,17 +123,29 @@
     <label>Armor<select id="gear"></select></label>
     <div class="item-detail"><span id="gear-art" class="item-art" aria-hidden="true"></span><span id="gear-note"></span></div>
     <button id="change-armor">Refit armor</button>
+    </div><div id="camp-assignments">
+    <section id="camp-story"><h3>Company orders</h3><p id="camp-story-text"></p></section>
+    <section id="watch-menu" hidden>
+      <h3>Thirty nights on the ice</h3>
+      <div id="watch-track" aria-hidden="true"></div><p id="watch-brief"></p>
+      <label id="blessing-label">Church blessing<select id="blessing"></select></label>
+      <div class="dialog-actions">
+        <button id="embark" class="primary">Sail for the Astrolabe</button>
+        <button id="ashore">Return to Hornbach</button>
+      </div>
+    </section>
     <section id="hunt" hidden>
-      <p id="hunt-info"></p>
+      <h3>Horde bounty</h3><p id="hunt-info"></p>
       <button id="hunt-toggle"></button>
     </section>
+    </div></div><div class="camp-footer">
     <p id="rest-info"></p>
     <div class="dialog-actions">
       <button id="heal" class="primary">Rest and save</button>
       <button id="rest-sheet">Character</button>
       <button id="chart-button">Crossing chart</button>
       <button id="leave">Leave</button>
-    </div>
+    </div></div>
   </dialog>
   <dialog id="character" aria-labelledby="character-title">
     <form id="character-form" class="character-layout">
@@ -215,15 +230,16 @@
     </div>
   </dialog>
   <dialog id="chart">
-    <div class="chart-heading"><h2>The Frozen Crossing</h2><button id="close-chart" aria-label="Close crossing chart">Close</button></div>
+    <div class="chart-heading"><h2>The Frozen Crossing</h2><button id="chart-mode">World chart</button><button id="close-chart" aria-label="Close crossing chart">Close</button></div>
     <figure class="chart-art">
-      <span id="chart-marker"></span><img id="chart-image" alt="Painted survey of the ice bridge showing the Kingdom watch line, fortress, signal beacon and sunken ruins.">
-      <figcaption>Rotia’s western watch line begins at the Last Watchfire. The relay towers lead east toward the beacon that guides Hornbach’s Fuller columns across the ice.</figcaption>
+      <div id="chart-surface"><span id="chart-marker"></span><img id="chart-image" alt="Painted survey of the ice bridge showing the Kingdom watch line, fortress, signal beacon and sunken ruins.">
+      <div id="chart-symbols"></div></div><figcaption id="chart-key">Rotia’s western watch line begins at the Last Watchfire. The relay towers lead east to Hornbach. Beyond the beacon, the Drowned Astrolabe guards the evacuation route.</figcaption>
     </figure>
   </dialog>
   <dialog id="options">
     <h2>Settings</h2>
     <label>Music <input id="music" type="range" min="0" max="1" step=".05" value=".65"></label>
+    <label>Narration <input id="voice" type="range" min="0" max="1" step=".05" value=".85"></label>
     <label>Effects volume <input id="sound" type="range" min="0" max="1" step=".05" value=".75"></label>
     <label>Visual quality<select id="quality"><option value="auto">Standard</option><option value="low">Low</option></select></label>
     <label class="toggle-setting"><input id="fps-toggle" type="checkbox"> Show FPS counter</label>
@@ -231,6 +247,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=25"></script>
+  <script type="module" src="./game.mjs?v=26"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import {watchGroups,watchType} from './watch.mjs';
 import {killRenown} from './progression.mjs?v=9';
 
 const watchfire=[
@@ -75,14 +76,15 @@ export function encodeEnemies(encounters){
     .map(enemy=>[enemy.id,...enemyFields.map(field=>typeof enemy[field]==='number'?Math.round(enemy[field]*100)/100:enemy[field])]);
 }
 
-export function readEnemy(encounters,row){
+export function readEnemy(encounters,row,night=1){
   const [id,...values]=Array.isArray(row)?row:[];
   const match=typeof id==='string'&&/^(.*)-(\d{1,3})$/.exec(id);
-  const group=match&&groupById.get(match[1]);
+  const group=match&&(groupById.get(match[1])??(watchGroups.includes(match[1])?{type:watchType(match[1],Number(match[2]),night)}:null));
   if(!group||values.length!==enemyFields.length)return;
   if(!values.slice(0,10).every(Number.isFinite)||!values.slice(10).every(value=>typeof value==='boolean'))return;
   const [x,y]=values;
   const enemy=encounters.get(id)??{id,index:Number(match[2]),type:group.type,viewX:x,viewY:y,walk:0};
+  enemy.type=group.type;
   for(const [i,field] of enemyFields.entries())enemy[field]=values[i];
   encounters.set(id,enemy);
 }

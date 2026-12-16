@@ -61,6 +61,25 @@ export function createSoundscape() {
     body.gain.setValueAtTime(.0001, at);
     body.gain.setTargetAtTime(1, at, .20);
     body.connect(music);
+    if(mode==='dial'){
+      // A three-beat bell figure over the evacuation march.
+      const pulse=60/94;
+      const passage=[
+        [[38,45,53,60],[69,74,76,77]],[[34,41,50,57],[77,76,72,69]],
+        [[41,48,57,64],[72,69,65,67]],[[36,43,52,62],[64,67,72,76]],
+        [[38,45,53,60],[74,77,81,79]],[[31,38,46,53],[79,77,74,70]],
+        [[34,41,50,57],[69,72,74,77]],[[33,40,49,55],[76,73,69,64]]
+      ];
+      passage.forEach(([pad,line],i)=>{
+        const t=at+i*3*pulse;
+        for(const n of pad)note(n,3*pulse,.019,body,t,true);
+        [0,2,1,3,1,2].forEach((k,j)=>note(pad[k]+12,.39,.018,body,t+j*pulse/2));
+        line.forEach((n,j)=>note(n,(j%2?.45:.87)*pulse,.048,body,t+[0,1,1.5,2.5][j]*pulse));
+        cue(90,.38,'sine',.041,body,t,36);
+      });
+      nextBar=at+24*pulse;
+      return;
+    }
     if(mode==='title'){
       const quarter=60/84;
       titleScore.forEach(({chord,melody},i)=>{

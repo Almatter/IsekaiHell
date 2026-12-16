@@ -12,6 +12,15 @@
   <link rel="stylesheet" href="./survivor.css">
   <title>Wardrobe · Winter Crossing | Isekai Hell</title>
   <style>
+  #class-label,.features label {font:12px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#b7d2e4}
+  #character #appearance-panel {gap:8px}
+  #character #armor-choices {gap:6px}
+  #character legend {margin-bottom:4px}
+  #character .creator-scroll {scrollbar-width:thin}
+  @media(max-height:850px){#character #appearance-panel .choice-group canvas{height:56px}}
+  #class-label select,.features select{display:block;width:100%;background:#0d2032;min-width:0;margin-top:4px;min-height:36px;padding:6px;font-size:14px}
+  .features {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  #kit-summary{white-space:pre-line}
   .try-gear {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
   .try-gear select {min-width:0;max-width:100%;text-overflow:ellipsis}
   #character .choice-group label::before {display:none}
@@ -134,11 +143,15 @@
         </nav>
         <div class="creator-scroll">
         <section id="appearance-panel">
+        <label id="class-label">Starting kit<select id="class-look"></select></label>
         <fieldset class="choice-group"><legend>Portrait</legend>
           <label><input type="radio" name="portrait" value="neutral" checked> Androgynous</label>
           <label><input type="radio" name="portrait" value="feminine"> Feminine</label>
           <label><input type="radio" name="portrait" value="masculine"> Masculine</label>
         </fieldset>
+        <div class="features">
+          <label>Hair<select id="hair"></select></label><label>Skin<select id="skin"></select></label><label>Eyes<select id="eyes"></select></label>
+        </div>
         <div id="armor-choices"></div>
         </section>
         <section id="starting-kit" class="starting-kit" hidden>
@@ -205,6 +218,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=wardrobe1"></script>
+  <script type="module" src="./game.mjs?v=wardrobe2"></script>
 </body>
 </html>

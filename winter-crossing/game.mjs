@@ -1,7 +1,7 @@
 import {spriteKey,createLightPlayer,publishedProfile,localProfile,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
 import {createSoundscape} from './audio.mjs?v=7';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
-import {armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=11';
+import {armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=12';
 import {recolor} from './appearance.mjs?v=10';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {castTiming,crossbowBash,crossesContact,inArc,resolveGuard} from './combat.mjs?v=7';
@@ -38,7 +38,7 @@ const camera = {x:0,y:0,w:0,h:0,zoom:1};
 const actorLayers = [];
 let attackHold=null,mouseGuard=false;
 const keys = new Set(), stick = {id:null,x:0,y:0};
-const player = {x:startPoint.x,y:startPoint.y,hp:100,stamina:100,focus:3,id:'',name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',zone:'watchfire',cacheClaims:[],powerRanks:{},powerTier:0,veilKind:'',rally:0,venom:0,venomTick:0,scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0};
+const player = {x:startPoint.x,y:startPoint.y,hp:100,stamina:100,focus:3,id:'',name:'',armor:readArmor(),face:'000',portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',zone:'watchfire',cacheClaims:[],powerRanks:{},powerTier:0,veilKind:'',rally:0,venom:0,venomTick:0,scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0};
 let encounters=prepareEncounters(new Map(),1);
 const story = [
   'Someone tucked a blanket around you before the snow came. You call the roll. Only the ice answers.',
@@ -88,7 +88,7 @@ const settings = {
 };
 function saveOptions() { write(settingsKey,settings); }
 function restSave(overrides) {
-  const saved = Object.fromEntries(['id','name','armor','portrait','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims','checkpoint'].map(k=>[k,player[k]]));
+  const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims','checkpoint'].map(k=>[k,player[k]]));
   storageOk=book.save(Object.assign(saved,overrides,guestSolo));
   updateTitle();
   return storageOk;
@@ -176,7 +176,7 @@ function restore(saved,resetWorld=true) {
   const position=checkpointZone(checkpoint)===destination?checkpointPoint(checkpoint):zone.arrival;
   Object.assign(player,{
     ...position,checkpoint,
-    id:saved?.id??crypto.randomUUID(),name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',
+    id:saved?.id??crypto.randomUUID(),name:'',armor:readArmor(),face:'000',portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',
     kit:'scout',gear:startingKits.scout.gear,stats:readStats(startingKits.scout.stats),inventory:kitInventory('scout'),economy:1,relic:false,
     zone:saved?.zone??'watchfire',cacheClaims:[],powerRanks:{},powerTier:0,veilKind:'',rally:0,venom:0,venomTick:0,
     scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,sprint:false,exhausted:false,staminaDelay:0,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0
@@ -421,7 +421,26 @@ function draftKit(){
   const base=startingKits[$('kit-select').value];
   return trial?{...base,gear:$('try-armor').value,weapon:$('try-weapon').value}:base;
 }
+const features=['hair','skin','eyes'];
+const lore={
+  scout:'Draegath scouts slip past the Horde under a veil of shadow.',
+  watch:'The Steibach watch holds the line behind a ward and a two-handed blade.',
+  mage:'Valcori acolytes channel radiant fire from behind the shield line.',
+  orb:'Hornbach keepers use the Black Orb to find unseen threats.',
+  arbalist:'Draegath marksmen strike from a distance and vanish before pursuit.',
+  soldier:'Rotian infantry rally their comrades when the line begins to break.',
+  scoutLeather:'Light leathers favor fast footwork. Speed raises health.',
+  valcoriCloth:'Ceremonial robes offer little protection. Health follows overall grade.',
+  watchPlate:'Layered plate rewards endurance. Vitality raises health.',
+  banditLeather:'Rimecut raiders wear reinforced hides for ambushes on the ice.',
+  heavy:'A two-handed watch blade with a slow, punishing sweep.',
+  sword:'The balanced service sword issued to Rotian infantry.',
+  staff:'A Valcori focus for magic and close-range strikes.',
+  crossbow:'A field bow for steady ranged attacks. Damage scales with Precision.',
+  dirk:'A quick, short blade carried by Rimecut raiders.'
+};
 function resetTrialEquipment(){
+  $('class-look').value=$('kit-select').value;
   const base=startingKits[$('kit-select').value];
   $('try-armor').value=base.gear;
   $('try-weapon').value=base.weapon;
@@ -501,13 +520,21 @@ async function drawPortrait(){
 $('portrait-retry').onclick=()=>void drawPortrait();
 function openCharacter(origin){
   characterOrigin=origin;
-  appearanceDraft={portrait:player.portrait,armor:readArmor(player.armor),facing:0};
+  appearanceDraft={face:player.face||'000',portrait:player.portrait,armor:readArmor(player.armor),facing:0};
   $('character-title').textContent=origin==='new'?'The Survivor':'Refit armor';
   $('confirm-character').textContent=origin==='new'?'Begin crossing':'Wear this armor';
   $('cancel-character').hidden=origin==='new'&&coopStarted;
   $('cancel-character').textContent=origin==='new'?'Title':'Cancel';
   $('character-name').value=player.name;
   $('character-name').setCustomValidity('');
+  if(trial){
+    $('class-label').hidden=origin!=='new';
+    features.forEach((id,i)=>{
+      const el=$(id);el.replaceChildren();
+      wardrobe.palettes[i].forEach((name,j)=>el.add(new Option(name,j)));
+      el.value=appearanceDraft.face[i];
+    });
+  }
   $('creator-tabs').hidden=origin!=='new';
   const form=$('character-form');
   form.elements.namedItem('portrait').value=appearanceDraft.portrait;
@@ -548,7 +575,7 @@ function updateKitSummary(){
     rows[i].classList.toggle('trained',trained[name]!==selected.stats[name]);
   });
   sheetDefinition('kit-vitals',[['Grade',characterGrade(trained)],['Health',values.health],['Stamina',values.stamina],['Focus',values.focus]]);
-  $('kit-summary').textContent=trial?powerNames[selected.spell]:itemName(selected.weapon)+' · '+itemName(selected.gear)+' · '+powerNames[selected.spell];
+  $('kit-summary').textContent=trial?[lore[$('kit-select').value],lore[selected.gear],lore[selected.weapon], 'Power · '+powerNames[selected.spell]].join('\n'):itemName(selected.weapon)+' · '+itemName(selected.gear)+' · '+powerNames[selected.spell];
   $('training-summary').textContent=statDescriptions[$('training-select').value];
 }
 $('kit-select').addEventListener('change',()=>{
@@ -559,6 +586,17 @@ $('kit-select').addEventListener('change',()=>{
   setPreview(true);
 });
 if(trial){
+  for(const [key,value] of Object.entries(startingKits))$('class-look').add(new Option(value.name,key));
+  $('class-look').onchange=()=>{
+    $('kit-select').value=$('class-look').value;
+    resetTrialEquipment();
+    $('training-select').value=startingKits[$('kit-select').value].training;
+    updateKitSummary();void drawPortrait();
+  };
+  for(const id of features)$(id).onchange=()=>{
+    appearanceDraft.face=features.map(key=>$(key).value).join('');
+    void drawPortrait();
+  };
   for(const [id,items] of [['try-armor',['scoutLeather','valcoriCloth','watchPlate']],['try-weapon',Object.keys(kit)]]){
     const control=$(id);
     for(const item of items)control.add(new Option(itemName(item),item));
@@ -586,7 +624,7 @@ $('character-form').addEventListener('submit',event=>{
   if(!name){$('character-name').setCustomValidity('Enter your hero’s name.');$('character-name').reportValidity();return;}
   player.name=name;
   player.armor=readArmor(appearanceDraft.armor);
-  player.portrait=appearanceDraft.portrait;
+  player.portrait=appearanceDraft.portrait;player.face=appearanceDraft.face;
   $('character').close();
   if(characterOrigin==='new'){
     player.kit=$('kit-select').value;
@@ -647,6 +685,10 @@ function restLabels(){
   $('power-upgrade').textContent=Number.isFinite(cost)?'Unlock '+grades[level+1]+' · '+cost+' renown':'B grade unlocked';
   $('power-upgrade').disabled=player.renown<cost;
   $('gear-note').textContent=armor.type+' armor · '+player.field.health+' HP · Scales with '+armor.stat;
+  if(trial){
+    $('gear-note').textContent+=' · '+lore[player.gear];
+    $('weapon-note').textContent+=' · '+lore[player.weapon];
+  }
   const next=Math.min(...statNames.map(name=>upgradeCost(player.stats[name])));
   $('rest-info').textContent=player.renown+' renown'+(Number.isFinite(next)?' · Train an attribute from '+next+' renown':' · All attributes at grade A');
 }
@@ -1908,7 +1950,7 @@ function playerSnapshot(){
   data.charging=player.action?.holding===true;data.charged=player.action?.charged===true;
   data.alive=player.hp>0;
   data.heroId=player.id;
-  if(trial)data.portrait=player.portrait;
+  if(trial){data.portrait=player.portrait;data.face=player.face;}
   data.gear=player.gear;data.spell=player.spell;
   data.action=player.action?.kind;data.heading=player.action?.heading;data.time=player.action?.t;
   return data;
@@ -1929,7 +1971,7 @@ function setPartyHero(id,data){
     veil:Number.isFinite(data.veil)?clamp(data.veil,0,45):0,veilKind:data.veilKind==='shadow'?'shadow':'ward',
     reveal:Number.isFinite(data.reveal)?clamp(data.reveal,0,45):0,venom:Number.isFinite(data.venom)?clamp(data.venom,0,8):0,
     rally:Number.isFinite(data.rally)?clamp(data.rally,0,45):0,
-    gear,armor,portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
+    gear,armor,face:/^[0-5]{3}$/.test(data.face)?String(data.face):'000',portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
     hurt:Number.isFinite(data.hurt)?clamp(data.hurt,0,.49):0,block:Number.isFinite(data.block)?clamp(data.block,0,.23):0,
     walk:prior?.walk??0,field:fieldValues(readStats(data.stats),gear),
     weapon:Object.hasOwn(kit,data.weapon)?data.weapon:'sword',spell:Object.hasOwn(powerNames,data.spell)?data.spell:'',
@@ -2280,7 +2322,7 @@ async function loadCrossing(){
   if(trial){
     try{
       $('loading').textContent='Fitting armor…';
-      wardrobe=await import('./wardrobe.mjs');
+      wardrobe=await import('./wardrobe.mjs?v=2');
       await wardrobe.load();
     }catch(error){console.error(error);results.push({status:'rejected'});}
   }

@@ -58,7 +58,7 @@ function validate(data) {
   const oldPoints=previous?(Number.isFinite(data.points)?number(data.points,0,100):(rank-1)*gradeCost):0;
   return {
     id:data.id,name:cleanName(data.name)||'Rotian Survivor',
-    armor:readArmor(data.armor),portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
+    face:/^[0-5]{3}$/.test(data.face)?String(data.face):'000',armor:readArmor(data.armor),portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
     economy:1,rank,renown:Math.min(9999,number(data.renown,0,9999)+oldPoints),
     kit,stats:readStats(data.stats??startingKits[kit].stats),inventory,
     weapon:inventory.weapons.includes(data.weapon)?data.weapon:startingKits[kit].weapon,

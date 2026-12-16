@@ -22,9 +22,9 @@ function layer(w,h){
 }
 export async function load(){
   const [skeleton,metadata]=await Promise.all([
-    loadArbalist(),fetch('./assets/wardrobe.json').then(r=>r.json()),
-    ...['head','coat','waist','props'].map(async k=>art[k]=await loadImage('./assets/wardrobe-'+k+'.webp')),
-    ...['coat','waist'].map(async k=>masks[k]=await loadImage('./assets/'+k+'-mask.png'))
+    loadArbalist(),fetch('./assets/wardrobe.json?v=2').then(r=>r.json()),
+    ...['head','coat','waist','props','limbs','broad','fitted'].map(async k=>art[k]=await loadImage('./assets/wardrobe-'+k+'.webp')),
+    ...['coat','waist','limbs','head','broad','fitted'].map(async k=>masks[k]=await loadImage('./assets/'+k+'-mask.png?v=2'))
   ]);
   rig=skeleton;rects=metadata;
   // Split the tall staff and adjacent bow at the offset gutters of the atlas.
@@ -61,7 +61,7 @@ function tone(part,id){
 }
 function fabric(name,index,dyes,size){
   const [x,y,w,h]=rects[name][index];
-  const factor=Math.min(1,size/h);
+  const factor=1;
   const W=Math.round(w*factor),H=Math.round(h*factor);
   const work=layer(W,H);
   work.imageSmoothingQuality='high';
@@ -75,28 +75,55 @@ function fabric(name,index,dyes,size){
     for(let i=0;i<px.length;i+=4){
       const dye=dyes[Math.round(ids[i]/80)];
       if(!dye||!px[i+3])continue;
+      if(dye.base){
+        const light=Math.max(px[i],px[i+1],px[i+2])/dye.base;
+        for(let j=0;j<3;j++)px[i+j]=dye.rgb[j]*Math.pow(light,.83)+Math.max(0,light-1)*53;
+        continue;
+      }
       const peak=Math.max(px[i],px[i+1],px[i+2]),light=clamp((peak-188)/67);
       for(let j=0;j<3;j++)px[i+j]=peak*dye.gain*(dye.rgb[j]*(1-light)+light);
     }
     work.putImageData(source,0,0);
   }
-  return work.canvas;
+  if(h<=size)return work.canvas;
+  const reduced=layer(Math.round(w*size/h),size);
+  reduced.imageSmoothingQuality='high';reduced.drawImage(work.canvas,0,0,reduced.canvas.width,size);
+  return reduced.canvas;
 }
+export const palettes=[
+ ['Original','Raven','Copper','Silver','Honey','Plum'],
+ ['Original','Porcelain','Peach','Olive','Umber','Ebony'],
+ ['Original','Ice','Jade','Amber','Violet','Crimson']
+];
+const pigments=[
+ [null,[43,38,55],[154,48,32],[192,195,213],[201,146,67],[100,56,139]],
+ [null,[255,219,204],[245,174,135],[194,135,91],[143,86,60],[94,55,46]],
+ [null,[59,178,245],[54,195,125],[252,174,41],[185,105,251],[222,41,62]]
+];
 function outfit(who,view,large){
   const row=({Light:0,Cloth:1,Heavy:2})[protection[who.gear]?.type]??0;
   const {cloak,plate,trim}=who.armor;
-  const id=[row,view,cloak,plate,trim,large].join(':');
+  const build=Math.max(0,portraits.indexOf(who.portrait)),face=who.face||'000';
+  const id=[row,view,cloak,plate,trim,large,build,face].join(':');
   if(colors.has(id)){
     const hit=colors.get(id);colors.delete(id);colors.set(id,hit);return hit;
   }
   const dye=readArmor(who.armor),tones=[null,...['cloak','plate','trim'].map(k=>tone(k,dye[k]))];
-  const result={row};
-  for(const k of ['coat','waist'])result[k]=fabric(k,row*3+view,tones,large?440:130);
+  const size=large?440:130;
+  const hairBase=[61,148,200][build];
+  const faceTones=[null,...pigments.map((p,i)=>p[face[i]]?{rgb:p[face[i]],base:[hairBase,build===2?215:247,162][i]}:null)];
+  const result={row,build,head:fabric('head',build*3+view,faceTones,large?440:86),
+    coat:fabric(['coat','fitted','broad'][build],row*3+view,tones,size),
+    waist:fabric('waist',row*3+view,tones,size),
+    boot:fabric('limbs',row*5+2+view,tones,size),
+    items:[...(large?art.items:small.items)]};
+  result.items[5]=fabric('limbs',row*5,tones,size);
+  result.items[6]=fabric('limbs',row*5+1,tones,size);
   colors.set(id,result);
   while(colors.size>22)colors.delete(colors.keys().next().value);
   return result;
 }
-function legs(c,v,side,north){
+function legs(c,v,side,north,shape){
   if(side){
     for(const which of ['far','near']){
       const idx=rig.ids.get(which+'Thigh'),boot=rig.ids.get(which+'Boot');
@@ -105,11 +132,11 @@ function legs(c,v,side,north){
         c.save();c.translate(w[p],w[p+1]);c.rotate(w[p+2]);
         if(j===idx)c.drawImage(rig.atlas,...b.rect,b.x,b.y-3,b.w,b.h+6);
         else{
-          const [x,y,W,H]=b.rect;
-          c.drawImage(rig.atlas,x,y,W,H*.75,b.x,b.y,b.w,b.h*.75);
+          const {width:W,height:H}=shape.boot;
+          c.drawImage(shape.boot,0,0,W,H*.76,-10,-6,32,b.h*.76+4);
           const k=which==='near'?0:3;
           c.restore();c.save();c.translate(v.feet[k],v.feet[k+1]);c.rotate(v.feet[k+2]);
-          c.drawImage(rig.atlas,x,y+H*.65,W,H*.35,-b.w*.285,-b.h*.05,b.w,b.h*.35);
+          c.drawImage(shape.boot,0,H*.65,W,H*.35,-10,-b.h*.06,32,b.h*.36);
         }
         c.restore();
       }
@@ -119,15 +146,16 @@ function legs(c,v,side,north){
     for(const i of [0,2,1,3]){
       const j=i*4,w=a[j+2],h=a[j+3];
       c.save();c.translate(a[j]+w/2,a[j+1]);c.rotate(v.axisAngles[i]);
-      c.drawImage(rig.axial.atlas,...parts[i%2?'boot':'thigh'],-w/2,-2,w,h+3);
+      if(i%2)c.drawImage(shape.boot,-9,-6,18,h+7);
+      else c.drawImage(rig.axial.atlas,...parts.thigh,-w/2,-2,w,h+3);
       c.restore();
     }
   }
 }
-const tools={sword:[0,24,79,.13],heavy:[1,30,91,.13],dirk:[2,19,46,.21],staff:[3,34,162,.60],crossbow:[4,50,60,.61]};
+const tools={sword:[0,26,106,.13],heavy:[1,32,143,.16],dirk:[2,19,46,.21],staff:[3,34,162,.60],crossbow:[4,50,60,.61]};
 function arm(c,items,sx,sy,hx,hy,pole,weapon,angle,depth=1){
   const dx=hx-sx,dy=hy-sy,dist=Math.hypot(dx,dy)||1;
-  const bend=Math.sqrt(Math.max(0,26*26-dist*dist/4))*.49*pole;
+  const bend=Math.sqrt(Math.max(0,25*25-dist*dist/4))*.68*pole;
   const ex=sx+dx*.48-bend*dy/dist,ey=sy+dy*.48+bend*dx/dist;
   function segment(i,x,y,u,v,w){
     const h=Math.hypot(u-x,v-y);
@@ -147,7 +175,8 @@ function body(c,who,v,view,large,now){
   const side=view===1,north=view===2;
   const shape=outfit(who,view,large),row=shape.row;
   const action=who.action,kind=action?.kind,weapon=who.weapon||'sword';
-  const bow=weapon==='crossbow',staff=weapon==='staff';
+  const great=weapon==="heavy"&&!large;
+  const bow=!large&&weapon==='crossbow',staff=!large&&weapon==='staff';
   const timing=kind==='cast'?castTiming:kind==='bash'?crossbowBash:weapons[weapon];
   const t=action?.t||0,wind=timing.windup,end=timing.end+(action?.charged?.16:0);
   const active=['attack','bash','cast'].includes(kind);
@@ -155,24 +184,28 @@ function body(c,who,v,view,large,now){
   const strike=active&&!action.holding?smooth((t-wind*.73)/(wind*.33)):0;
   const finish=active?smooth((t-wind)/(end-wind)):0;
   const lift=prep*(1-finish),push=strike*(1-finish),brace=v.guardWeight;
-  const walk=v.walkWeight*Math.sin(v.stridePhase*2*Math.PI);
+  const cycle=v.stridePhase*2*Math.PI;
+  const walk=v.walkWeight*Math.cos(cycle-.25);
+  const follow=v.walkWeight*Math.sin(cycle-.45);
+  const run=v.runWeight;
   const ax=v.axis,w=v.world;
   const x=side?w[0]:ax[16]+ax[18]/2,y=side?w[1]+4:ax[17]+9;
   const roll=kind==='dodge'?Math.sin(t/.36*Math.PI):0;
-  const tilt=(side?w[5]:v.axisAngles[5])+(side?.4:.08)*roll-(who.hurt||0)*.55;
-  const coatW=(side?[34,36,39]:[55,56,63])[row],coatH=55;
-  const skirtW=(side?[39,46,40]:[56,77,61])[row],skirtH=[43,69,49][row];
+  const tilt=(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
+  const build=shape.build,width=[1,.93,1.16][build];
+  const coatW=(side?[34,36,39]:[55,56,63])[row]*width,coatH=55;
+  const skirtW=(side?[39,46,40]:[56,77,61])[row]*(build===2?1.12:1),skirtH=[43,69,49][row];
   c.save();c.translate(x,y);
-  c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.75);
+  c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.45+follow*(row===1?.08:.037));
   c.drawImage(shape.waist,-skirtW/2,-9,skirtW,skirtH);c.restore();
   c.rotate(tilt);
   const breath=Math.sin(now*2.4)*.55;
   c.translate(0,breath);
-  const sway=walk*(side?12:4)*(1-brace);
+  const sway=walk*(side?9+run*5:3)*(1-brace)*(1-lift);
   const hand=side||north?1:-1;
   const ready=brace+lift;
-  const reach=side?(staff?27:16)+push*16+brace*10-sway*(staff||bow?.24:.75):29+push*4-brace*19;
-  const hx=reach*hand,hy=side?12-(bow?19:0)-ready*31-push*6:14-(bow?11:0)-ready*27+walk*3;
+  const reach=side?(staff?27:14)+push*16+brace*10-sway*(staff||bow?.24:.88):29+push*4-brace*19;
+  let hx=reach*hand,hy=side?9-(bow?19:0)-ready*25-push*5-run*8+follow*2:12-(bow?11:0)-ready*24+walk*4-run*6;
   const swing=side?(staff?.22:bow?2.02:-.88):(staff?hand*.14:bow?(north?.8:-.8):hand*-.69);
   let angle=swing;
   if(large&&staff)angle=0;
@@ -180,31 +213,36 @@ function body(c,who,v,view,large,now){
   else if(staff)angle+=(side?1:hand)*(.64*push-.24*lift);
   else if(side)angle+=-2.6*lift+2.05*push-2.3*brace;
   else angle+=hand*(-2.25*lift+4.15*push-1.55*brace);
-  const shoulders=side?6:19;
+  if(great){
+    hx=side?25+push*11:hand*(9-push*17);
+    hy=-6-22*lift+9*push;
+    angle=side?-2.63-1.31*lift+2.47*push+.05*follow:hand*(2.5+.42*lift-2.02*push);
+  }else if(weapon==='sword'&&!active&&!brace)angle=(side?-1:hand*-1)*1.04;
+  const shoulders=(side?6:19)*width;
   const supportX=side?(bow?32:4+sway):(-hand)*(bow?5:29);
-  const items=large?art.items:small.items;
-  const supportY=side?(bow?-16:11):bow?-6:14-walk*3;
-  function support(){arm(c,items,-hand*shoulders,-31,supportX,supportY-ready*20,hand,null,0);}
-  function primary(){arm(c,items,hand*shoulders,-31,hx,hy,-hand,weapon,angle,bow&&!side?1-.6*lift:1);}
-  support();
-  if(!side)primary();
+  const items=shape.items;
+  const supportY=side?(bow?-16:10-run*11-follow*2):bow?-6:12-walk*4-run*6;
+  function support(){arm(c,items,-hand*shoulders,-31,great?hx+14*Math.sin(angle):supportX,great?hy-14*Math.cos(angle):supportY-ready*20,hand,null,0);}
+  function primary(){arm(c,items,hand*shoulders,-31,hx,hy,-hand,large?null:weapon,angle,bow&&!side?1-.6*lift:1);}
+  const raised=!side&&!north&&(great||brace>.12||lift>.12);
+  if(!raised||(!great&&brace<=.12))support();
+  if(!side&&!raised)primary();
   c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
   if(side)primary();
   // Hands cross the chest during guard and release, in front of the breastplate.
-  if(!side&&!north&&(brace>.12||lift>.12)){
+  if(raised){
     primary();
-    if(brace>.12)support();
+    if(great||brace>.12)support();
   }
   const index=Math.max(0,portraits.indexOf(who.portrait))*3+view,rect=rects.head[index];
-  const h=36.5,W=h*rect[2]/rect[3];
-  c.translate(side?1:0,-coatH+6.35);
+  const h=[36,35,33][build],W=h*rect[2]/rect[3];
+  c.translate(0,-coatH+(view===0?8.6:10));
   c.rotate((side?(w[8]-tilt)*.55:v.axisAngles[6])+.025*walk);
   // Let the scarf cover the base of the neck, preserving the rear hair line.
   c.beginPath();c.moveTo(-W,-h-1);c.lineTo(W,-h-1);
-  c.lineTo(W,-5);c.lineTo(8,-5);c.lineTo(0,-1.8);c.lineTo(-8,-5);
+  const tuck=view===0?5.2:7; c.lineTo(W,-tuck);c.lineTo(8,-tuck);c.lineTo(0,-tuck+1);c.lineTo(-8,-tuck);
   c.lineTo(-W,-5);c.closePath();c.clip();
-  if(large)c.drawImage(art.head,...rect,-W*.5,-h,W,h);
-  else c.drawImage(small.head[index],-W*(side?.45:.5),-h,W,h);
+  c.drawImage(shape.head,-W*(side?.45:.5),-h,W,h);
   c.restore();
 }
 function paint(c,who,v,x,y,scale,now,large=false){
@@ -216,7 +254,7 @@ function paint(c,who,v,x,y,scale,now,large=false){
   c.scale(v.heading===3?-scale:scale,scale);
   if(who.alive===false||who.hp===0)c.rotate(1.48);
   c.translate(-128,-228);
-  if(!large)legs(c,v,view===1,view===2);
+  if(!large)legs(c,v,view===1,view===2,outfit(who,view,false));
   body(c,who,v,view,large,now);
   c.restore();
 }
@@ -236,7 +274,7 @@ export function animate(canvas,draft,kit,now){
   if(!walker||walker.heading!==heading){
     walker=createRigVisual(rig);distance=0;lastStep=now;
   }
-  distance+=(now-lastStep)*(run?286:74);
+  distance+=Math.min(.05,now-lastStep)*(run?286:74);
   lastStep=now;
   const c=canvas.getContext('2d');
   const x=[0,1,0,-1][heading]*distance,y=[1,0,-1,0][heading]*distance;
@@ -250,8 +288,8 @@ export function preview(canvas,draft,kit,large){
   const heading=large?0:draft.facing;
   sampleArbalist(rig,v,{x:0,y:0,now:0,heading},motion);
   const who={...kit,...draft};
-  if(large)paint(c,who,v,410,1845,9.55,0,true);
-  else {walker=v;distance=0;lastStep=0;paint(c,who,v,192,333,1.51,0);}
+  if(large)paint(c,who,v,410,1800,9.55,0,true);
+  else {walker=mode?null:v;distance=0;lastStep=0;paint(c,who,v,192,333,1.51,0);}
 }
 export function draw(c,who,x,y,d,alpha,now,identity){
   let v=poses.get(identity);

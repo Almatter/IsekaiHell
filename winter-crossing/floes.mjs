@@ -1,3 +1,4 @@
+import {farmPools} from './schools.mjs';
 export function readRun(raw){
   return {seed:raw?.seed>>>0,depth:Math.max(0,Math.min(9999,Math.floor(Number(raw?.depth)||0))),complete:raw?.complete===true};
 }
@@ -31,7 +32,7 @@ export function makeFloes(run){
       sites.push([kind,x,y]);walls.push([x-82,y-113,164,83]);
     }
     if(objective){
-      caches.push({id:'drift-'+row,x,y:y+30,guards:[],item:pick(['fan','well','lance','banditLeather','dirk','crossbow','orb','rime'])});
+      caches.push({id:'drift-'+row,x,y:y+30,guards:[],item:pick(['shadow','rally','quarrel','ward','orb','lance','banditLeather','dirk','crossbow','well','rime'])});
       add(pick(['hexer','cinder']),x-185,y+110,1);
     }
     const type=objective?'horde':pick(pool);
@@ -46,8 +47,8 @@ export function guarded(cache,all){
 }
 export function driftLoot(e,depth,random=Math.random){
   const boss=warden(e);
-  const pool=boss?['rupture','fire','mercy','dawn'].slice(0,Math.min(4,depth+1)):
-    ({horde:['rush','rime'],bandit:['banditLeather','dirk'],hexer:['orb','well','fan'],cinder:['fire','lance']})[e.type];
+  const extras={horde:['rime'],bandit:['banditLeather','dirk','banditLeather','dirk'],hexer:['well','orb'],cinder:['fire','lance']};
+  const pool=boss?farmPools.boss:[...extras[e.type],...farmPools[e.type]];
   const item=boss||random()<.12+.63*(1-Math.exp(-.12*(depth-1)))?pool[Math.floor(random()*pool.length)]:null;
   return {renown:boss?Math.min(48,8+4*depth):e.grade==='F'?1:3,item};
 }

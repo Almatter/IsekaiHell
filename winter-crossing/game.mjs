@@ -1,16 +1,17 @@
+import {profiles,schools,training} from './schools.mjs';
 import {words} from './chronicle.mjs';
-import {driftGoal,driftLoot,guarded,landmark,floeRenderer,isDrift,makeFloes,marks,readRun,warden} from './floes.mjs';
-import {credits,available,train,nextTier,beat,techniques,gates as artRanks,maxGrade,choices,syncArts,turnArt,focusCost} from './arts.mjs?v=2';
+import {driftGoal,driftLoot,guarded,landmark,floeRenderer,isDrift,makeFloes,marks,readRun,warden} from './floes.mjs?v=2';
+import {credits,available,train,nextTier,beat,techniques,gates as artRanks,maxGrade,choices,syncArts,turnArt,focusCost} from './arts.mjs?v=3';
 import {readWatch,plan,brief,watchOrders,watchGoal,nearbySeal,breakSeal,populate,completeWatch,sites,blessings,dial} from './watch.mjs?v=2';
 import {herald,isFinalist,summon,lastStand,epilogue} from './finale.mjs?v=2';
 import {assignment,readPatrol,patrolBrief,activeMode,groupOf,finishHunt,huntObjective} from './patrols.mjs?v=2';
 import {steps,readRelay,target as relayTarget,objective,journal,canSignal,camps,gates,cleared,activeCamps,campAt,sameCamp,clearedGroup,sideOrders} from './orders.mjs?v=5';
 import {createSoundscape} from './audio.mjs?v=10';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
-import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=19';
+import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=20';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {castTiming,crossbowBash,crossesContact,inArc,resolveGuard} from './combat.mjs?v=8';
-import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=11';
+import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=12';
 import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=12';
 import {zones} from './zones.mjs?v=11';
 import {activeStatuses,statusTime,learnRanks,powerTierCost,cyclePower} from './field-magic.mjs?v=10';
@@ -89,7 +90,7 @@ function saveOptions() { write(settingsKey,settings); }
 function restSave(overrides) {
   const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','slots','lessons','run','zone','cacheClaims','western','southern','hexers','relay','checkpoint','patrol','watch'].map(k=>[k,player[k]]));
   const wasSaving=storageOk;
-  storageOk=book.save(Object.assign(saved,overrides,guestSolo));
+  storageOk=book.save(Object.assign(saved,{schools:1},overrides,guestSolo));
   if(wasSaving&&!storageOk)notify('Progress could not be saved. Check browser storage.',5);
   updateTitle();
   return storageOk;
@@ -350,7 +351,7 @@ function updateHud() {
     bar.setAttribute('aria-valuenow',String(value));
     bar.firstElementChild.style.transform = 'scaleX(' + value/100 + ')';
   }
-  const currentOrder=player.zone==='floes'?driftGoal(player,zone,encounters.values()):onIce()?watchGoal(player.watch,encounters):lastStand(encounters)||(player.patrol?.active?huntObjective(player,encounters.values()):objective(player,encounters.values()));
+  const currentOrder=player.zone==='watchfire'&&player.scavenged&&!player.relic&&distance(player,relicSupply)<190?'Collect the glowing reliquary · '+(relicSupply.y>player.y?'S':'N')+(relicSupply.x>player.x?'E':'W'):player.zone==='floes'?driftGoal(player,zone,encounters.values()):onIce()?watchGoal(player.watch,encounters):lastStand(encounters)||(player.patrol?.active?huntObjective(player,encounters.values()):objective(player,encounters.values()));
   if($('objective').textContent!==currentOrder)$('objective').textContent=currentOrder;
   $('hero-name').textContent=player.name;
   const chain=player.action?.kind==='attack'?player.action.beat:null;
@@ -359,7 +360,7 @@ function updateHud() {
     $('chain').dataset.final=String(chain.final);
   }
   $('chain').hidden=!chain&&now>=comboUntil;
-  $('power-hud').textContent=player.spell?grades[player.powerTier]+' · '+powerNames[player.spell]:'';
+  $('power-hud').textContent=player.spell?'Grade '+grades[player.powerTier]+' · '+powerNames[player.spell]:'';
   $('next-power').hidden=nextTier(player,1)===player.powerTier;
   $('next-power').textContent='Next · '+grades[nextTier(player,1)];
   const conditions=activeStatuses(player);
@@ -372,9 +373,9 @@ function updateHud() {
   $('relic-hud').textContent=player.charges?'Heal ready · H':player.relicHits+(blessed(0)?'/2':'/4')+' hits to heal · H';
   const heal=document.querySelector('[data-action=heal]'),spell=document.querySelector('[data-action=cast]');
   heal.dataset.unavailable=String(!player.relic||!player.charges);
-  heal.textContent=!player.relic?'Heal · find relic':player.charges?'Heal · ready':'Heal · '+player.relicHits+(blessed(0)?'/2':'/4');
+  heal.textContent=!player.relic?'Heal · locked':player.charges?'Heal · ready':'Heal · '+player.relicHits+(blessed(0)?'/2':'/4');
   spell.dataset.unavailable=String(!player.spell||player.focus<focusCost(player.spell,player.powerTier));
-  spell.textContent=!player.spell?'Art · none':grades[player.powerTier]+' · '+player.focus+'/'+focusCost(player.spell,player.powerTier);
+  spell.textContent=!player.spell?'Art · none':'Art '+grades[player.powerTier]+' · '+player.focus+'/'+focusCost(player.spell,player.powerTier);
   const bash=document.querySelector('[data-action=bash]');
   bash.hidden=player.weapon!=='crossbow';
   bash.dataset.unavailable=String(player.stamina<crossbowBash.cost);
@@ -493,7 +494,7 @@ const lore={
   watch:'The Steibach watch holds the line behind a ward and a two-handed blade.',
   mage:'Valcori acolytes channel radiant fire from behind the shield line.',
   orb:'Hornbach keepers use the Black Orb to find unseen threats.',
-  arbalist:'Draegath marksmen strike from a distance and vanish before pursuit.',
+  arbalist:'Draegath marksmen loose long-range bolts that scale with Precision.',
   soldier:'Rotian infantry rally their comrades when the line begins to break.',
   scoutLeather:'Light leathers favor fast footwork. Speed raises health.',
   valcoriCloth:'Ceremonial robes offer little protection. Health follows overall grade.',
@@ -636,7 +637,7 @@ function updateKitSummary(){
     rows[i].classList.toggle('trained',trained[name]!==selected.stats[name]);
   });
   sheetDefinition('kit-vitals',[['Grade',characterGrade(trained)],['Health',values.health],['Stamina',values.stamina],['Focus',values.focus]]);
-  $('kit-summary').textContent=[lore[$('kit-select').value],lore[selected.gear],lore[selected.weapon], 'Power · '+powerNames[selected.spell]].join('\n')+'\n'+itemName(selected.weapon)+' · '+itemName(selected.gear);
+  $('kit-summary').textContent=[lore[$('kit-select').value],lore[selected.gear],lore[selected.weapon], 'Grade F · '+powerNames[selected.spell]+' — '+powerDesc[selected.spell], 'First lesson · '+training[$('kit-select').value].slice(0,2).map(id=>powerNames[id]).join(' or ')].join('\n')+'\n'+itemName(selected.weapon)+' · '+itemName(selected.gear);
   $('training-summary').textContent=statDescriptions[$('training-select').value];
 }
 $('kit-select').addEventListener('change',()=>{
@@ -719,7 +720,8 @@ $('character-name').addEventListener('input',event=>{
   if(!event.isComposing&&Array.from(input.value).length>28)input.value=Array.from(input.value).slice(0,28).join('');
 });
 const powerDesc={
-  shadow:'Break pursuit and hide from the stalkers.',
+  quarrel:'Shoot a heavy bolt in your facing direction. Damage scales with Precision.',
+  shadow:'Break pursuit. Attacking or casting an offensive art reveals you.',
   ward:'Absorb most of the next blow.',
   orb:'Reveal enemies beyond your view.',
   lance:'Aim a bolt of radiant fire in the direction you face.',
@@ -745,10 +747,10 @@ function restLabels(){
   }));
   selector.value=player.powerTier;
   fillEquipment('spell',choices(player,player.powerTier),player.spell);
-  $('art-guide').textContent='One art per grade · Raise attributes in Character to earn lessons. E / D / C / B / A open at ranks 2 / 3 / 4 / 7 / 10. Looted arts cost no lessons. Scroll or use 1–6 to select, Q to cast.';
+  $('art-guide').textContent=schools[player.kit].name+' · Earn lessons by training attributes in Character. E / D / C / B / A open at ranks 2 / 3 / 4 / 7 / 10. Find other schools’ arts in caches or from enemies. Scroll or use 1–6 to select, Q to cast.';
   $('weapon-art').dataset.icon=player.weapon;
   $('spell-art').dataset.icon=player.spell||'none';
-  $('spell-art').hidden=!!techniques[player.spell];
+  $('spell-art').hidden=!!techniques[player.spell]||player.spell==='quarrel';
   $('gear-art').dataset.icon=player.gear;
   const armor=protection[player.gear],blade=kit[player.weapon];
   $('weapon-note').textContent=beat(player.weapon).length+' hit chain · '+(blade.damage+(blade.ranged?player.field.ranged:player.field.melee))+(blade.ranged?' bolt damage':' melee damage')+' · '+beat(player.weapon).cost+' stamina to open';
@@ -830,6 +832,7 @@ function drawSheet(){
   }
   const options=available(player).reverse(),points=credits(player);
   $('academy').hidden=!$('rest').open||!options.length||!points;
+  $('academy').querySelector('h3').textContent=schools[player.kit].name;
   $('lesson-count').textContent=points+' lesson'+(points===1?'':'s')+' available. Choose an art to learn and equip, or save your lessons.';
   $('lesson-options').replaceChildren(...options.map(id=>{
     const [tier,name,description]=techniques[id];
@@ -858,7 +861,10 @@ function drawSheet(){
     ['Powers',player.inventory.powers.map(id=>powerNames[id]+' · '+grades[techniques[id]?.[0]??player.powerRanks[id]??0]).join(' / ')||'None'],['Sylithia’s field reliquary',player.relic?player.charges+'/'+relicCharges+' charge · '+relicHealing+' HP · Refill with '+(blessed(0)?'two':'four')+' landed strikes or rest':'Look for Church supplies near the fallen company or the watchfire.']
   ]);
   sheetDefinition('sheet-skills',[
-    ['Weapon training · '+grades[player.stats.Strength],'Time the windup and face your target.'],
+    [schools[player.kit].name+' · '+credits(player)+' unspent lessons','Train at camp. Other schools’ arts must be recovered in the field.'],
+    ...schools[player.kit].rows.map((row,i)=>[grades[i+1]+' · Rank '+artRanks[i+1],row.map(([id])=>(player.inventory.powers.includes(id)?'✓ ':'')+powerNames[id]).join(' / ')]),
+    ['Foreign arts','Bandits carry scout and marksman arts. Stalkers carry infantry and guard arts. Hexers carry augur arts and Cinderkin carry acolyte arts. Hunt drift wardens for B and A arts.'],
+    ['Weapon training · '+grades[player.stats.Strength],'Turn with movement before striking or casting. Land three basic hits to recover 1 focus and four to refill your reliquary.'],
     ...(player.weapon==='crossbow'?[['Crossbow bash','Press F or tap Bash at close range. '+(crossbowBash.damage+values.melee)+' damage · '+crossbowBash.cost+' stamina.']]:[]),
     ['Guard · '+grades[player.stats.Vitality],'Hold right click or the on-screen guard button. A normal stalker strike costs '+Math.max(8,29-values.guardDiscount)+' stamina to block.'],
     ['Quiet Step · '+grades[player.stats.Precision],'Crouch to reduce detection.'],
@@ -1055,7 +1061,7 @@ function interaction() {
   if(zone.next&&player.run.complete&&distance(player,zone.next)<76)return 'deeper';
   if(!onIce()&&distance(player,zone.gate)<76)return 'gate';
   if(nearbyCache(player))return 'cache';
-  if(!player.relic&&player.zone==='watchfire'&&distance(player,relicSupply)<59)return 'relic';
+  if(!player.relic&&player.zone==='watchfire'&&distance(player,relicSupply)<(player.scavenged?70:59))return 'relic';
   if(campAt(player,player,84)) return 'watchfire';
   if(player.zone==='watchfire'&&!player.scavenged && distance(player,startPoint)<68) return 'dispatch';
   if(nearestDrop(player)) return 'drop';
@@ -1136,7 +1142,32 @@ function learnArt(id){
     notify('Learned '+powerNames[id]+' · Equip at camp',4);
   }
 }
-function artEffect(hero,id){
+function artEffect(hero,id,ambush=hero.veilKind==='shadow'&&hero.veil>0){
+  const profile=profiles[id];
+  if(profile){
+    const {visual,shape,spread,count,power,ahead=0,radius}=profile;
+    const x=hero.x+ahead*hero.dx,y=hero.y+ahead*hero.dy,angle=Math.atan2(hero.dy,hero.dx);
+    burst(visual,x,y-(shape==='cut'?68:32),.4,shape==='cut'||shape==='arrows'?angle:0);
+    sound.play(shape==='aid'?'spell':visual==='fire'?'blast':'shatter');
+    if(isGuest()||shape==='aid')return;
+    if(count){
+      const step=spread/(spread===Math.PI*2?count:Math.max(1,count-1));
+      for(let i=0;i<count;i++){
+        const a=angle+(i-(count-1)/2)*step;
+        fireShot({...hero,dx:Math.cos(a),dy:Math.sin(a)},shape==='arrows'?'skillBolt':'lance',0,power);
+      }
+      return;
+    }
+    const scale=profile.tough?18+hero.stats.Vitality*5:profile.swift?18+hero.stats.Speed*5:
+      shape==='cut'?18+hero.field.melee:hero.field.spellDamage;
+    for(const e of encounters.values()){
+      if(!liveEnemy(e)||Math.hypot(e.x-x,e.y-y)>radius)continue;
+      if(profile.arc!==undefined&&!inArc(hero,e,radius,profile.arc))continue;
+      strikeEnemy(e,scale*power*(profile.ambush&&ambush?2:1),{x,y},profile.stagger);
+      if(profile.pull&&e.hp>0){e.recoilX=(x-e.x)*7;e.recoilY=(y-e.y)*7;}
+    }
+    return;
+  }
   const distanceAhead=id==='fire'?154:id==='well'?116:id==='sundering'?110:0;
   const x=hero.x+distanceAhead*hero.dx,y=hero.y+distanceAhead*hero.dy;
   const visual=({brace:'mercy',spiral:'rime',star:'fan',sundering:'rupture',tempest:'dawn'})[id]??id;
@@ -1149,13 +1180,13 @@ function artEffect(hero,id){
     const ring=id==='tempest',angle=Math.atan2(hero.dy,hero.dx);
     for(let i=0;i<(ring?16:5);i++){
       const a=angle+(ring?i*Math.PI/8:(i-2)*.15);
-      fireShot({...hero,dx:Math.cos(a),dy:Math.sin(a)},'lance',ring?5:3,ring?1.55:1);
+      fireShot({...hero,dx:Math.cos(a),dy:Math.sin(a)},ring?'skillBolt':'lance',ring?5:3,ring?2.35:1);
     }
     return;
   }
   if(id==='fan'){
     const angle=Math.atan2(hero.dy,hero.dx);
-    for(const a of [angle-.29,angle,angle+.29])fireShot({...hero,dx:Math.cos(a),dy:Math.sin(a)},'lance',1,.8);
+    for(const a of [angle-.29,angle,angle+.29])fireShot({...hero,dx:Math.cos(a),dy:Math.sin(a)},'skillBolt',1,1.18);
     return;
   }
   if(id==='mercy')return;
@@ -1170,7 +1201,7 @@ function artEffect(hero,id){
     if(id==='dawn')burst('judgment',e.x,e.y-45,.42);
   }
 }
-function castArt(hero,id){
+function castArt(hero,id,ambush=false){
   if(id==='brace'){
     hero.veilKind='ward';hero.veil=6;hero.wardPower=1;
     hero.stamina=Math.min(hero.field.stamina,hero.stamina+30);
@@ -1181,7 +1212,18 @@ function castArt(hero,id){
     hero.veilKind='ward';hero.veil=5;hero.wardPower=3;
   }
   if(id==='rime')hero.stamina=Math.min(hero.field.stamina,hero.stamina+22);
-  artEffect(hero,id);
+  artEffect(hero,id,ambush);
+  const p=profiles[id];
+  if(p){
+    if(p.heal)hero.hp=Math.min(hero.field.health,hero.hp+p.heal);
+    if(p.stamina)hero.stamina=Math.min(hero.field.stamina,hero.stamina+p.stamina);
+    if(p.purge)hero.venom=hero.venomTick=0;
+    if(p.reveal)hero.reveal=Math.max(hero.reveal,p.reveal);
+    if(p.rally)hero.rally=Math.max(hero.rally,p.rally);
+    if(p.ward||p.hide){
+      hero.veilKind=p.hide?'shadow':'ward';hero.veil=p.hide||p.ward;hero.wardPower=techniques[id][0];
+    }
+  }
   if(coopStarted)coop.send({kind:'technique',id});
 }
 let comboUntil=0,comboStep=0,comboWeapon='';
@@ -1328,7 +1370,7 @@ function hexHit(source){
   if(hurtPlayer(enemyDamage(11),source))player.venom=Math.max(player.venom,cursed(1)?10:5);
 }
 function hurtPlayer(amount,source,pierce=false){
-  if(!pierce&&player.action?.spell==='rush'&&!player.action.trigger)return;
+  if(!pierce&&(player.action?.spell==='rush'||profiles[player.action?.spell]?.dash)&&!player.action.trigger)return;
   if(!pierce&&player.action?.kind==='dodge'&&player.action.t<player.field.dodgeWindow) return;
   const result=pierce?{cost:0,blocked:false,broken:false}:resolveGuard(player,source,amount);
   player.stamina-=result.cost;
@@ -1405,6 +1447,7 @@ function updateAction(dt){
       }
     }
     if (crossesContact(before,current.t,blade.windup)) {
+      if(player.veilKind==='shadow')player.veil=0;
       if(!bash){
         comboWeapon=player.weapon;comboStep=blade.final?0:blade.step+1;comboUntil=now+.74;
         sound.play(player.weapon,blade.step,blade.final||current.charged);
@@ -1426,15 +1469,21 @@ function updateAction(dt){
     const linked=bufferedAction&&bufferedAction.expires>=now&&current.t>=(blade.link??blade.end)+(current.charged?.065:0);
     if(linked||current.t>=blade.end+(current.charged?.1:0))player.action=null;
   } else {
-    if(current.spell==='rush'&&before<castTiming.windup){
-      const stride=585*(Math.min(current.t,castTiming.windup)-before);
+    const dash=profiles[current.spell]?.dash;
+    if((current.spell==='rush'||dash)&&before<castTiming.windup){
+      const stride=(dash?dash/castTiming.windup:585)*(Math.min(current.t,castTiming.windup)-before);
       move(player,player.dx*stride,player.dy*stride);
     }
     if(current.t>=castTiming.windup&&!current.trigger){
       current.trigger=true;
       const {spell,tier}=current,duration=player.field.duration*(1+.25*tier);
-      if(techniques[spell])castArt(player,spell);
-      else if(spell==='lance'){
+      const ambush=player.veil>0&&player.veilKind==='shadow';
+      if(ambush&&(spell==='lance'||spell==='quarrel'||techniques[spell]&&profiles[spell]?.shape!=='aid'&&!['brace','mercy'].includes(spell)))player.veil=0;
+      if(techniques[spell])castArt(player,spell,ambush);
+      else if(spell==='quarrel'){
+        if(isGuest())coop.send({kind:'cast-quarrel',tier});
+        else fireShot(player,'skillBolt',tier,1.9);
+      }else if(spell==='lance'){
         if(isGuest())coop.send({kind:'cast-lance',tier});
         else fireShot(player,'lance',tier);
       }else if(spell==='orb'){
@@ -1444,13 +1493,14 @@ function updateAction(dt){
       }else{
         player.veilKind=spell;player.veil=(spell==='ward'?8:4.5)*duration;player.wardPower=tier;
       }
-      if(!techniques[spell]&&spell!=='lance'){
+      if(!techniques[spell]&&spell!=='lance'&&spell!=='quarrel'){
         const effect=spell==='rally'?'ward':spell;
         burst(effect,player.x,player.y-42,.63);
         if(coopStarted)coop.send({kind:'effect',effect,angle:0});
       }
-      if(spell==='shadow'&&!isGuest()&&!readyTeammates().length){
+      if((spell==='shadow'||profiles[spell]?.hide)&&!isGuest()&&!readyTeammates().length){
         for(const enemy of encounters.values()){
+          if(!enemy.alert)continue;
           enemy.alert=false;enemy.swing=-1;enemy.recover=.4;
         }
       }
@@ -1461,13 +1511,14 @@ function updateAction(dt){
 function fireShot(source,kind,tier=0,factor=1){
   if(shots.size>=32)return;
   const angle=Math.atan2(source.dy,source.dx);
-  const shot={id:++shotSequence,x:source.x+Math.cos(angle)*32,y:source.y+Math.sin(angle)*32,angle,kind,owner:source.id,left:kind==='bolt'?345:kind==='hex'?455:lanceReach,damage:factor*(kind==='bolt'?kit.crossbow.damage+source.field.ranged:kind==='hex'?11:source.field.spellDamage+6*tier)};
+  const arrow=kind==='bolt'||kind==='skillBolt';
+  const shot={id:++shotSequence,x:source.x+Math.cos(angle)*32,y:source.y+Math.sin(angle)*32,angle,kind,owner:source.id,left:kind==='bolt'?345:kind==='hex'?455:lanceReach,damage:factor*(arrow?kit.crossbow.damage+source.field.ranged+tier*3:kind==='hex'?11:source.field.spellDamage+6*tier)};
   shots.set(shot.id,shot);
   if(coopStarted)coop.send({kind:'lance',shot});
 }
 function updateLances(dt){
   for(const shot of shots.values()){
-    const advance=Math.min(shot.left,(shot.kind==='bolt'?600:shot.kind==='hex'?325:470)*dt);
+    const advance=Math.min(shot.left,((shot.kind==='bolt'||shot.kind==='skillBolt')?600:shot.kind==='hex'?325:470)*dt);
     const dx=Math.cos(shot.angle),dy=Math.sin(shot.angle);
     const x=shot.x+dx*advance,y=shot.y+dy*advance;
     if(!isGuest()){
@@ -1532,6 +1583,10 @@ function updateEnemy(scout,dt,targets) {
     const range=distance(candidate,scout);
     if(range<gap){target=candidate;gap=range;}
   }
+  if(scout.alert&&target&&gap<40&&gap>.01&&target.action?.kind!=='dodge'){
+    const separation=Math.min(40-gap,180*dt)/gap;
+    move(scout,(scout.x-target.x)*separation,(scout.y-target.y)*separation);
+  }
   if(target&&!scout.alert){
     const dot=(target.x-scout.x)*scout.dx+(target.y-scout.y)*scout.dy;
     const sight=(cursed(3)||activeMode(player)===1?1.5:1)*(target.crouch?94:['cinder','hexer'].includes(scout.type)?310:183)*target.field.sight;
@@ -1551,7 +1606,8 @@ function updateEnemy(scout,dt,targets) {
     scout.swing+=dt*(warden(scout)&&scout.hp<scout.maxHP*.45?1.18:1);
     if(!caster&&scout.swing>=attack.prepare&&scout.swing<attack.follow){
       const speed=scout.swing<attack.contact?(warden(scout)?182:114):46;
-      move(scout,scout.dx*speed*dt,scout.dy*speed*dt);
+      const step=Math.min(speed*dt,Math.max(0,gap-(warden(scout)?56:42)));
+      move(scout,scout.dx*step,scout.dy*step);
     }
     if(warden(scout)&&!caster&&scout.swing<.36&&target&&gap>1){
       scout.dx=(target.x-scout.x)/gap;scout.dy=(target.y-scout.y)/gap;
@@ -1799,6 +1855,11 @@ function hero(who=player){
   }
   const d=direction(who);
   const alpha=((who.veil>0&&who.veilKind==='shadow')||who.hidden) ? .49 : 1;
+  if(!other&&state==='play'&&(who.weapon==='crossbow'||who.spell==='lance'||who.spell==='quarrel')){
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(who.dy,who.dx));
+    ctx.fillStyle='#b1f8ff';ctx.strokeStyle='#0a3c55';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(45,0);ctx.lineTo(30,-6);ctx.lineTo(34,0);ctx.lineTo(30,6);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+  }
   if(other||state==='play')heroAura(who,x,y);
   if(wardrobe)wardrobe.draw(ctx,who,x,y,d,alpha,now,other?who.art:player);
   if(other){
@@ -1812,7 +1873,7 @@ function enemy(scout){
   if(scout.type==='hexer'||scout.type==='cinder'){
     const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y,d=direction(scout),art=scout.id===herald||scout.id==='keeper-0'&&player.watch.night===30?enemyArt.bell:enemyArt[scout.type];
     const height=warden(scout)||scout.id===herald||scout.id==='keeper-0'?184:scout.type==='cinder'?109:136;
-    if((warden(scout)||scout.id===herald||scout.id==='keeper-0')&&scout.hp)paintEffect('marker',x,y-173,52+5*Math.sin(now*4),now*.7,.9);
+
     if(!scout.hp){actorFrame(art,1,d,x,y,height,{alpha:scout.drop?.76:.45,twist:1.35});return;}
     if(scout.swing>=0){
       const timing=scout.type==='cinder'?bombStrike:hexStrike;
@@ -1827,7 +1888,7 @@ function enemy(scout){
   const remote=isGuest();
   const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
   const height=warden(scout)?183:136;
-  if(warden(scout)&&scout.hp)paintEffect('marker',x,y-177,50,now*.7,.9);
+
   const opts={flip:scout.dx>0};
   const heading=direction(scout);
   const vertical=heading===0||heading===2;
@@ -1924,10 +1985,10 @@ function boltBehindHero(shot){
 }
 function paintShot(shot){
   // Keep flight level with the raised hands. Collision stays on the ground plane.
-  const x=shot.x,y=shot.y-(shot.kind==='hex'?42:shot.kind==='bolt'?103:94);
+  const x=shot.x,y=shot.y-(shot.kind==='hex'?42:(shot.kind==='bolt'||shot.kind==='skillBolt')?103:94);
   if(!onCamera(x,y,56,56,56,56))return;
   ctx.save();ctx.translate(x,y);ctx.rotate(shot.angle);
-  if(shot.kind==='bolt')ctx.drawImage(boltArt,-26,-4,52,8);
+  if(shot.kind==='bolt'||shot.kind==='skillBolt')ctx.drawImage(boltArt,-26,-4,52,8);
   else if(shot.kind==='hex')ctx.drawImage(hexArt,-28,-13,56,26);
   else ctx.drawImage(lanceArt,-51,-16,102,32);
   ctx.restore();
@@ -2030,6 +2091,13 @@ function draw(){
     }
     for(const scout of encounters.values()){
       const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
+      if(scout.hp&&(warden(scout)||scout.id===herald||scout.id==='keeper-0')&&onCamera(x,y,70,70,20,198)){
+        const name=scout.id===herald?'Bellwether':scout.id==='keeper-0'?'Keeper':scout.id==='western-0'?'Gate warden':'Drift warden';
+        const label=name+' · '+Math.ceil(scout.hp)+' HP';
+        ctx.save();ctx.textAlign='center';ctx.font='bold 14px system-ui';ctx.lineWidth=4;
+        ctx.strokeStyle='#071423';ctx.fillStyle=scout.swing>=0?'#ffb898':'#ffe1ad';
+        ctx.strokeText(label,x,y-174);ctx.fillText(label,x,y-174);ctx.restore();
+      }
       if(scout.drop&&onCamera(x,y,80,80,30,110))drawLoot(scout);
       if(player.reveal>0&&liveEnemy(scout)){
         const x=clamp(scout.x,camera.x+42,camera.x+camera.w-42);
@@ -2275,12 +2343,12 @@ $('leave').addEventListener('click',()=>$('rest').close());
 $('change-armor').addEventListener('click',()=>openCharacter('refit'));
 $('rest').addEventListener('close',()=>{sound.state('crossing');clearInputs();canvas.focus({preventScroll:true});});
 function survey(local){
-  const image=$('chart-image'),marks=$('chart-symbols'),pin=$('chart-marker');
+  const image=$('chart-image'),symbols=$('chart-symbols'),pin=$('chart-marker');
   $('chart-mode').textContent=local?'World chart':'Field map';
   $('chart-mode').setAttribute('aria-pressed',String(local));
   image.src=local&&drawTerrain.chart?drawTerrain.chart():'./assets/'+(local?zone.art:'crossing-chart')+'.webp';
   image.alt=local?zone.name+' field survey':'The frozen sea between the Kingdom watch line and Hornbach';
-  marks.replaceChildren();pin.hidden=local;
+  symbols.replaceChildren();pin.hidden=local;
   if(!local){
     const [left,top]=zone.marker;
     pin.style.left=left+'%';pin.style.top=top+'%';
@@ -2292,7 +2360,7 @@ function survey(local){
     const el=document.createElement('span');
     el.textContent=text;el.className=kind;
     el.style.left=100*p.x/zone.width+'%';el.style.top=100*p.y/zone.height+'%';
-    marks.append(el);
+    symbols.append(el);
   }
   for(const camp of activeCamps(player))mark(camp,'✦');
   if(onIce()){
@@ -2395,7 +2463,7 @@ function setPartyHero(id,data){
     rally:Number.isFinite(data.rally)?clamp(data.rally,0,45):0,
     gear,armor,face:/^[0-5]{3}$/.test(data.face)?String(data.face):'000',portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
     hurt:Number.isFinite(data.hurt)?clamp(data.hurt,0,.49):0,block:Number.isFinite(data.block)?clamp(data.block,0,.23):0,
-    walk:prior?.walk??0,field:fieldValues(readStats(data.stats),gear),
+    stats:readStats(data.stats),walk:prior?.walk??0,field:fieldValues(readStats(data.stats),gear),
     weapon:Object.hasOwn(kit,data.weapon)?data.weapon:'sword',spell:Object.hasOwn(powerNames,data.spell)?data.spell:'',
     rank:Number.isInteger(data.rank)?clamp(data.rank,1,50):1,
     action:['attack','dodge','cast','bash'].includes(data.action)?{kind:data.action,step:Number.isInteger(data.step)?clamp(data.step,0,4):0,heading:[0,1,2,3].includes(data.heading)?data.heading:0,t:Number.isFinite(data.time)?clamp(data.time,0,1):0,holding:data.charging===true,charged:data.charged===true}:null
@@ -2619,8 +2687,11 @@ function receiveCoop(packet,peerId){
       member.nextMagic=now+.22;artEffect(hero,packet.id);
       coop.send({kind:'art-show',id:packet.id,from:peerId});
     }
+    if(packet.kind==='cast-quarrel'&&hero.spell==='quarrel'&&now>=(member.nextMagic??0)){
+      member.nextMagic=now+.47;fireShot(hero,'skillBolt',Number.isInteger(packet.tier)?clamp(packet.tier,0,maxGrade(hero.rank)):0,1.9);
+    }
     if(packet.kind==='cast-lance'&&hero.spell==='lance'&&now>=(member.nextMagic??0)){
-      member.nextMagic=now+.47;fireShot(hero,'lance',Number.isInteger(packet.tier)?clamp(packet.tier,0,4):0);
+      member.nextMagic=now+.47;fireShot(hero,'lance',Number.isInteger(packet.tier)?clamp(packet.tier,0,maxGrade(hero.rank)):0);
     }
     if(packet.kind==='rest-request'&&inRestArea(hero.x,hero.y)&&canRestTogether()){
       restAtWatchfire();coop.send({kind:'rest'});sendWorld();

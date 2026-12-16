@@ -1,3 +1,4 @@
+import {catalog,training} from './schools.mjs';
 // Each beat owns its contact time, link time, recovery, stamina, damage and forward travel.
 const chains={
  sword:[['Draw',.145,.245,.38,14,1,21],['Return',.125,.23,.37,12,.88,20],['Pierce',.16,.29,.41,14,1.12,33],['Arc',.21,.39,.54,19,1.52,29]],
@@ -14,6 +15,7 @@ export function beat(weapon,index=0,rank=1){
   return {name,step:k,windup:windup/tempo,link:link/tempo,end:end/tempo,cost,mult,travel,final:k===list.length-1,length:list.length};
 }
 export const techniques={
+  ...catalog,
   brace:[1,'Rotian Bulwark','Brace for a heavy blow and recover 30 stamina.'],
   spiral:[2,'Fuller’s Wheel','Sweep a circle around you with a blow that scales with Strength.'],
   star:[3,'Hornbach Star','Launch five bolts in a tight fan. Each hits harder than Volley.'],
@@ -29,7 +31,7 @@ export const techniques={
   dawn:[5,'Dawn of Rotia','Call down light on every enemy within 290 strides.']
 };
 export const gates=[1,2,3,4,7,10];
-export const lessons=['rush','brace','fan','spiral','rupture','star','mercy','sundering','dawn','tempest'];
+export const lessons=Object.values(training).flat();
 export function maxGrade(rank){
   return gates.reduce((n,r,i)=>rank>=r?i:n,0);
 }
@@ -40,7 +42,7 @@ export function choices(p,tier){
 }
 export function available(p){
   const learned=p.lessons??[];
-  return lessons.filter(id=>techniques[id][0]<=maxGrade(p.rank)&&!p.inventory.powers.includes(id)&&!learned.includes(id));
+  return (training[p.kit]??[]).filter(id=>techniques[id][0]<=maxGrade(p.rank)&&!p.inventory.powers.includes(id)&&!learned.includes(id));
 }
 export const credits=p=>Math.max(0,p.rank-1-(p.lessons?.length??0));
 export function train(p,id){

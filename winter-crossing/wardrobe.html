@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./field-hud.css">
   <link rel="stylesheet" href="./survivor.css">
-  <link rel="stylesheet" href="./expedition.css?v=3">
+  <link rel="stylesheet" href="./expedition.css?v=4">
   <title>Wardrobe · Winter Crossing | Isekai Hell</title>
   <style>
     #save-list .save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
@@ -243,9 +243,9 @@
     <h2>Settings</h2>
     <details class="field-guide"><summary>Controls &amp; combat</summary>
       <p><b>Move</b> with WASD, arrows or the left stick. Hold Shift or Sprint to run. Ctrl or C toggles stealth.</p>
-      <p><b>Attack</b> in your facing direction with left click, J or Strike. Tap again as you follow through to chain hits. Hold and release for a charged melee strike. F bashes with the crossbow.</p>
+      <p><b>Attack</b> toward the last direction you moved. Turn with the stick or movement keys. Strike with left click, J or Strike. Tap again as you follow through to chain hits. Hold and release for a charged melee strike. F bashes with the crossbow.</p>
       <p><b>Defend</b> with right click or Guard. Raise it just before impact to recover the stamina cost. Space or Dodge evades in your movement direction.</p>
-      <p><b>Arts</b> cycle with the wheel. Cast with middle click, Q or the power button. H heals. E takes loot and interacts. Tab opens your character sheet. On touch, use the matching action buttons.</p>
+      <p><b>Arts</b> are labeled by grade from F through A. Cycle with the wheel. Cast with middle click, Q or the power button. Land three basic hits to recover one focus. H heals. Four hits refill your reliquary. E takes loot and interacts. Tab opens your character sheet. On touch, use the matching action buttons.</p>
     </details>
     <label>Music <input id="music" type="range" min="0" max="1" step=".05" value=".65"></label>
     <label>Narration <input id="voice" type="range" min="0" max="1" step=".05" value=".85"></label>
@@ -256,6 +256,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=29"></script>
+  <script type="module" src="./game.mjs?v=30"></script>
 </body>
 </html>

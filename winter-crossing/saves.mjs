@@ -1,7 +1,8 @@
+import {training} from './schools.mjs';
 import {readWatch} from './watch.mjs?v=2';
 import {readPatrol} from './patrols.mjs';
 import {readRelay} from './orders.mjs?v=5';
-import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=11';
+import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=12';
 import {learnRanks} from './field-magic.mjs?v=10';
 
 const key = 'ih-winter-crossing.campaigns.v2';
@@ -43,7 +44,7 @@ export function readArmor(value) {
 function number(value,min,max) {
   return Math.min(max,Math.max(min,Number.isFinite(value)?Math.floor(value):min));
 }
-import {readRun,isDrift} from './floes.mjs';
+import {readRun,isDrift} from './floes.mjs?v=2';
 export function readCheckpoint(value){
   if(['inlet','outlet','start','watchfire','beacon','hornbach','quay','stair'].includes(value?.checkpoint))return value.checkpoint;
   return value?.fire===true?'watchfire':'start';
@@ -61,12 +62,16 @@ function validate(data) {
   const inventory=readInventory(owned,kit);
   // Remove the former automatic gifts when importing pre-training saves.
   if(!Array.isArray(data.lessons))inventory.powers=inventory.powers.filter(id=>!['rush','fan','rupture','mercy','dawn'].includes(id));
-  const lessons=[...new Set(Array.isArray(data.lessons)?data.lessons:[])].filter(id=>inventory.powers.includes(id)).slice(0,rank-1);
+  // Refund old universal lessons. Preserve separately recovered field arts.
+  if(!data.schools){
+    inventory.powers=inventory.powers.filter(id=>!(data.lessons?.includes?.(id)&&!training[kit].includes(id))&&!(kit==='arbalist'&&id==='shadow'));
+  }
+  const lessons=[...new Set(Array.isArray(data.lessons)?data.lessons:[])].filter(id=>training[kit].includes(id)&&inventory.powers.includes(id)).slice(0,rank-1);
   const oldPoints=previous?(Number.isFinite(data.points)?number(data.points,0,100):(rank-1)*gradeCost):0;
   return {
     id:data.id,name:cleanName(data.name)||'Rotian Survivor',
     face:/^[0-5]{3}$/.test(data.face)?String(data.face):'000',armor:readArmor(data.armor),portrait:portraits.includes(data.portrait)?data.portrait:'neutral',
-    economy:1,rank,lessons,renown:Math.min(9999,number(data.renown,0,9999)+oldPoints),
+    schools:1,economy:1,rank,lessons,renown:Math.min(9999,number(data.renown,0,9999)+oldPoints),
     kit,stats:readStats(data.stats??startingKits[kit].stats),inventory,
     weapon:inventory.weapons.includes(data.weapon)?data.weapon:startingKits[kit].weapon,
     gear:inventory.armor.includes(data.gear)?data.gear:startingKits[kit].gear,

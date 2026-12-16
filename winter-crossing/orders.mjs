@@ -11,24 +11,73 @@ export const steps=[
    result:'Three short flashes answer across the ice. The Fullers have the route. The last order of your company is fulfilled.'}
 ];
 export const readRelay=value=>Number.isInteger(value)&&value>=0&&value<=steps.length?value:0;
+export const camps={
+  start:{id:'start',zone:'watchfire',name:'Fallen Company',x:350,y:460,radius:105},
+  watchfire:{id:'watchfire',zone:'watchfire',name:'Last Watchfire',x:1266,y:368,radius:122},
+  beacon:{id:'beacon',zone:'beacon',name:'Western Landing',x:244,y:876,radius:108},
+  hornbach:{id:'hornbach',zone:'beacon',name:'Hornbach Signal',x:466,y:224,radius:105}
+};
+export const gates={watchfire:['start','watchfire'],beacon:['beacon','hornbach']};
+export const cleared=w=>w.zone==='watchfire'?w.scavenged&&w.western:w.hexers&&w.relay===steps.length;
+export function activeCamps(w){
+  const [first,last]=gates[w.zone];
+  return cleared(w)?[camps[first],camps[last]]:[camps[first]];
+}
+export function campAt(w,hero,limit){
+  return activeCamps(w).find(c=>Math.hypot(hero.x-c.x,hero.y-c.y)<(limit??c.radius));
+}
+export function sameCamp(w,host,party,enemies){
+  const camp=campAt(w,host);
+  return !!camp&&host.hp>0&&party.every(p=>!p.alive||campAt(w,p)===camp)
+    &&!enemies.some(p=>p.active&&p.hp>0&&campAt(w,p)===camp);
+}
+export function clearedGroup(w,enemy,all){
+  const group=enemy.id.slice(0,enemy.id.lastIndexOf('-'));
+  const key=({western:'western',southern:'southern','beacon-hex':'hexers'})[group];
+  if(!key||w[key]||all.some(e=>e.id.startsWith(group+'-')&&e.active&&e.hp>0))return false;
+  w[key]=true;
+  return true;
+}
 export function target(world){
-  return world.zone==='beacon'&&world.scavenged?steps[readRelay(world.relay)]:undefined;
+  if(world.zone!=='beacon'||!world.scavenged||world.relay===1&&!world.hexers)return;
+  return steps[readRelay(world.relay)];
 }
 export function canSignal(world,hero,stage){
   const point=target(world);
   return !!point&&readRelay(world.relay)===stage&&hero.alive!==false&&hero.hp!==0&&Math.hypot(hero.x-point.x,hero.y-point.y)<72;
 }
-export function objective(world){
-  if(!world.scavenged)return 'Recover the company dispatch';
-  if(world.relay===steps.length)return 'Hornbach warned · Orders complete';
-  if(world.zone!=='beacon')return 'Cross the eastern gate';
-  const point=target(world),dx=point.x-world.x,dy=point.y-world.y;
-  const compass=['E','SE','S','SW','W','NW','N','NE'];
-  return point.objective+(Math.hypot(dx,dy)<72?'':' · '+compass[(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8]);
+function bearing(w,point){
+  const dx=point.x-w.x,dy=point.y-w.y;
+  if(!Number.isFinite(dx+dy)||Math.hypot(dx,dy)<72)return '';
+  return ' · '+['E','SE','S','SW','W','NW','N','NE'][(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8];
 }
-export function journal(world){
-  if(!world.scavenged)return 'Search the fallen company for the captain’s sealed orders.';
-  if(world.relay===steps.length)return steps.at(-1).result;
-  if(world.zone!=='beacon')return 'Take the dispatch through the east gate beyond the Last Watchfire. The Queen’s Fullers need a safe route over the ice.';
-  return (world.relay?steps[world.relay-1].result+' ':'')+target(world).orders;
+export function objective(w,enemies=[]){
+  if(!w.scavenged)return 'Recover the company dispatch';
+  if(cleared(w)){
+    if(w.zone==='watchfire')return 'Pass secured · East gate'+bearing(w,{x:1465,y:523});
+    return 'Hornbach warned · Orders complete';
+  }
+  if(w.zone==='watchfire'||w.relay===1&&!w.hexers){
+    const west=w.zone==='watchfire',prefix=west?'western-':'beacon-hex-';
+    const group=[...enemies].filter(e=>e.active&&e.hp>0&&e.id.startsWith(prefix));
+    const point=group[0]??(west?{x:822,y:414}:{x:1510,y:510});
+    return (west?'Clear the western patrol':'Break the hexer screen')+bearing(w,point);
+  }
+  const point=target(w);
+  return point?point.objective+bearing(w,point):'Reach Hornbach Signal';
+}
+export function journal(w){
+  if(w.zone==='watchfire'){
+    if(!w.scavenged)return 'Search the fallen company for the captain’s sealed orders.';
+    if(!w.western)return 'Clear the Horde patrol between the fallen company and the eastern gate. Their defeat opens the Last Watchfire.';
+    return 'The pass is clear. Rest at the Last Watchfire before taking the dispatch through the east gate.';
+  }
+  if(cleared(w))return steps.at(-1).result+' Rest at Hornbach Signal beside the northwest arch.';
+  if(w.relay===1&&!w.hexers)return 'The Hag’s hexers hold the stairs northeast of the poisoned ice. Defeat their patrol to break the seal on the relay.';
+  return (w.relay?steps[w.relay-1].result+' ':'')+(target(w)?.orders??'Clear the hexers at the northeast stairs.');
+}
+export function sideOrders(w){
+  return w.zone==='watchfire'?
+    [[w.relic,'Recover Sylithia’s reliquary beside the fallen company.'],[w.southern,'Clear the bandit patrol on the southern ice.']]:
+    [[w.cacheClaims.includes('beacon-tent'),'Salvage the crossbow in the southern tent.'],[w.cacheClaims.includes('beacon-tail'),'Recover the lance spell from the southeast ruins.']];
 }

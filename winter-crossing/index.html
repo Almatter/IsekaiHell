@@ -108,7 +108,7 @@
   </aside>
   <div id="notice" role="status"></div>
   <dialog id="rest">
-    <h2>Last Watchfire</h2>
+    <h2 id="camp-name">Last Watchfire</h2>
     <p>Rotian watch post · Western line</p>
     <div class="rest-grid">
       <label>Weapon<select id="weapon"></select></label>
@@ -183,7 +183,7 @@
   </dialog>
   <dialog id="hero-sheet">
     <div class="chart-heading"><h2 id="sheet-name"></h2><button id="field-chart">Chart</button><button id="close-sheet">Close</button></div>
-    <p id="sheet-rank"></p><h3>Company orders</h3><p id="company-orders"></p>
+    <p id="sheet-rank"></p><h3>Company orders</h3><p id="company-orders"></p><h3>Optional orders</h3><ul id="side-orders"></ul><p id="camp-orders"></p>
     <div class="sheet-columns">
       <section><h3>Active effects</h3><dl id="active-statuses"></dl><h3>Attributes</h3><p id="sheet-points"></p><div id="sheet-stats"></div></section>
       <section><h3>Equipment and powers</h3><dl id="sheet-loadout"></dl><h3>Personal inventory</h3><dl id="sheet-inventory"></dl><h3>Field skills</h3><dl id="sheet-skills"></dl></section>
@@ -227,6 +227,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=23"></script>
+  <script type="module" src="./game.mjs?v=24"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 import {loadArbalist,createRigVisual,sampleArbalist,savedMotion} from './arbalist-rig.mjs?v=11';
 import {loadImage} from './terrain.mjs?v=9';
-import {portraits,armorChoices,readArmor} from './saves.mjs?v=13';
+import {portraits,armorChoices,readArmor} from './saves.mjs?v=14';
 import {protection,weapons} from './progression.mjs?v=9';
 import {castTiming,crossbowBash} from './combat.mjs?v=7';
 
@@ -24,7 +24,7 @@ export async function load(){
   const [skeleton,metadata]=await Promise.all([
     loadArbalist(),fetch('./assets/wardrobe.json?v=3').then(r=>r.json()),
     ...['head','coat','waist','props','limbs','broad','fitted','bust'].map(async k=>art[k]=await loadImage('./assets/wardrobe-'+k+'.webp')),
-    ...['coat','waist','limbs','head','broad','fitted','bust'].map(async k=>masks[k]=await loadImage('./assets/'+k+'-mask.png?v=3'))
+    ...['coat','waist','limbs','head','broad','fitted','bust'].map(async k=>masks[k]=await loadImage('./assets/'+k+'-mask.png?v=4'))
   ]);
   rig=skeleton;rects=metadata;
   // Split the tall staff and adjacent bow at the offset gutters of the atlas.

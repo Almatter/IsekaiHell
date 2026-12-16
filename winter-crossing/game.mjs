@@ -1,11 +1,11 @@
 import {profiles,schools,training} from './schools.mjs';
 import {words} from './chronicle.mjs';
-import {driftGoal,driftLoot,guarded,landmark,floeRenderer,isDrift,makeFloes,marks,readRun,warden} from './floes.mjs?v=2';
+import {driftGoal,driftLoot,guarded,landmark,floeRenderer,isDrift,makeFloes,marks,readRun,warden} from './floes.mjs?v=3';
 import {credits,available,train,nextTier,beat,techniques,gates as artRanks,maxGrade,choices,syncArts,turnArt,focusCost} from './arts.mjs?v=3';
 import {readWatch,plan,brief,watchOrders,watchGoal,nearbySeal,breakSeal,populate,completeWatch,sites,blessings,dial} from './watch.mjs?v=2';
 import {herald,isFinalist,summon,lastStand,epilogue} from './finale.mjs?v=2';
 import {assignment,readPatrol,patrolBrief,activeMode,groupOf,finishHunt,huntObjective} from './patrols.mjs?v=2';
-import {steps,readRelay,target as relayTarget,objective,journal,canSignal,camps,gates,cleared,activeCamps,campAt,sameCamp,clearedGroup,sideOrders} from './orders.mjs?v=5';
+import {steps,readRelay,target as relayTarget,objective,journal,canSignal,camps,gates,cleared,activeCamps,campAt,sameCamp,clearedGroup,sideOrders} from './orders.mjs?v=6';
 import {createSoundscape} from './audio.mjs?v=10';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
 import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=20';
@@ -39,6 +39,10 @@ const relicCharges=1,relicHealing=22;
 const scoutStrike = {prepare:.54,contact:.73,follow:.90,end:1.25,reach:88};
 const bombStrike={contact:.42,end:.94,recover:.35,fuse:.94};
 const hexStrike = {prepare:.38,contact:.85,follow:1.10,end:1.48,reach:380};
+const banditCut={prepare:.28,contact:.49,follow:.63,end:.89,reach:76,recover:.34};
+const stalkerPounce={prepare:.39,contact:.63,follow:.79,end:1.05,reach:86,recover:.22};
+const attackOf=e=>e.type==='cinder'?bombStrike:e.type==='hexer'?hexStrike:warden(e)?scoutStrike:e.type==='bandit'?banditCut:stalkerPounce;
+const exposed=e=>e.swing>=attackOf(e).contact+.04&&e.swing<attackOf(e).end;
 const headings=[[0,1],[1,0],[0,-1],[-1,0]];
 const inRestArea=(x,y)=>!!campAt(player,{x,y});
 const camera = {x:0,y:0,w:0,h:0,zoom:1};
@@ -251,7 +255,7 @@ function resetEncounters(){
   }
   encounters=new Map();scaleEncounters();}
 function scaleEncounters(){if(onIce()){populate(encounters,player.watch,1+readyTeammates().length);return;}
-  const groups=zone.groups?.filter(g=>!g.id.startsWith('warden-')||marks(player)>=6&&!player.run.complete);
+  const groups=zone.groups?.filter(g=>!g.id.startsWith('warden-')||marks(player)>=zone.mission.quota&&!player.run.complete);
   prepareEncounters(encounters,1+readyTeammates().length,false,player.zone,groups);
   if(player.zone==='watchfire'&&player.western){
     for(const [id,e] of encounters)if(id.startsWith('western-')&&e.hp>0)encounters.delete(id);
@@ -882,7 +886,7 @@ $('rest-sheet').addEventListener('click',openSheet);
 $('close-sheet').addEventListener('click',()=>$('hero-sheet').close());
 $('hero-sheet').addEventListener('close',()=>{if(!$('rest').open)canvas.focus({preventScroll:true});});
 function nearbyCache(who){
-  return zone.caches.find(cache=>!player.cacheClaims.includes(cache.id)&&distance(who,cache)<70);
+  return zone.caches.find(cache=>!cache.captain&&!player.cacheClaims.includes(cache.id)&&distance(who,cache)<70);
 }
 function claimCache(cache,peer){
   if(!cache||player.cacheClaims.includes(cache.id))return;
@@ -894,8 +898,11 @@ function claimCache(cache,peer){
   player.cacheClaims.push(cache.id);
   const loot={renown:zone.groups?4:0,item:cache.item};
   if(zone.groups){
-    if(marks(player)===1)loot.log=true;
-    if(marks(player)===6)scaleEncounters();
+    if(zone.mission.mode==='raid'){
+      lightFuse(cache.x,cache.y,1.28,null,true);
+      sound.play('alert');
+    }else if(marks(player)===1)loot.log=true;
+    if(marks(player)===zone.mission.quota)scaleEncounters();
   }
   if(peer)coop.send({kind:'loot-granted',loot},peer);
   else giveLoot(loot);
@@ -982,11 +989,11 @@ function sealOrder(hero,peer){
   sound.play('save');updateHud();
   if(coopStarted)sendWorld();
 }
-function lightFuse(x,y,delay=1.45,origin=null){
+function lightFuse(x,y,delay=1.45,origin=null,powder=false){
   if(fires.length>=36||!Number.isFinite(x+y))return;
   const life=delay+(cursed(0)?1.3:0);
   const from=origin&&Number.isFinite(origin.x+origin.y)?{x:origin.x,y:origin.y}:null;
-  fires.push({x,y,left:life,life,delay,from,hit:new Set()});
+  fires.push({x,y,left:life,life,delay,from,powder,hit:new Set()});
   if(coopStarted&&!isGuest())coop.send({kind:'fuse',x,y,delay,from});
 }
 function updateFires(dt){
@@ -994,7 +1001,11 @@ function updateFires(dt){
     const f=fires[i],before=f.life-f.left;
     f.left-=dt;
     if(before+dt>=f.delay){
-      if(before<f.delay){burst('fire',f.x,f.y-18,.48);sound.play('blast');}
+      if(before<f.delay){burst('fire',f.x,f.y-18,.48);sound.play('blast');
+        if(f.powder&&!isGuest())for(const e of encounters.values()){
+          if(liveEnemy(e)&&distance(e,f)<=86)strikeEnemy(e,115,f,true);
+        }
+      }
       if(!isGuest())for(const h of [player,...readyTeammates()]){
         if(f.hit.has(h.id)||h.hp===0||h.alive===false||distance(f,h)>86)continue;
         f.hit.add(h.id);
@@ -1316,6 +1327,11 @@ function impact(from,to,power){
 }
 function strikeEnemy(scout,amount,source,charged=false){
   if(scout.hp<=0) return;
+  const counter=exposed(scout);
+  if(counter){
+    amount*=1.35;
+    burst('judgment',scout.x,scout.y-70,.25);
+  }
   scout.hp=Math.max(0,scout.hp-Math.max(1,Math.round(amount*(1-(scout.defense??0)))));
   const boss=warden(scout)||scout.id===herald||scout.id==='keeper-0';
   if(scout.id==='keeper-0'&&scout.hp>0&&scout.hp<=scout.maxHP/2&&!scout.enraged){
@@ -1330,11 +1346,21 @@ function strikeEnemy(scout,amount,source,charged=false){
     notify('The second bell · Stalkers on the southern ice',4);
     sound.play('alert');
   }
-  if(!boss||!scout.hp||charged)recoil(scout,source,charged?.49:.36,boss?70:charged?376:235);
-  if(!boss||!scout.hp||charged){scout.vx=scout.vy=0;scout.swing=-1;scout.recover=.14;}
+  if(!boss||!scout.hp||charged||counter)recoil(scout,source,charged?.49:.36,boss?70:charged?376:235);
+  if(!boss||!scout.hp||charged||counter){scout.vx=scout.vy=0;scout.swing=-1;scout.recover=counter?.54:.14;}
   scout.alert=scout.hp>0;
   if(!scout.hp){
     scout.drop=true;scout.loot=zone.groups?driftLoot(scout,player.run.depth):scout.id==='western-0'?{renown:7,item:'ward'}:rollLoot(scout);
+    if(zone.mission?.mode==='hunt'&&!boss){
+      const post=zone.caches.find(c=>c.captain===scout.id);
+      if(post&&!player.cacheClaims.includes(post.id)){
+        player.cacheClaims.push(post.id);
+        scout.loot.renown+=4;
+        scout.loot.item??=post.item;
+        if(marks(player)===zone.mission.quota)scaleEncounters();
+        restSave();updateHud();if(coopStarted)sendWorld();
+      }
+    }
     if(zone.groups&&boss){
       player.run.complete=true;
       notify('Warden slain · East arch to Hornbach or southeast shrine to deeper ice',6);
@@ -1466,7 +1492,8 @@ function updateAction(dt){
         if(!isGuest()&&hitFrom(player,current.charged,blade))recoverOnStrike();
       }
     }
-    const linked=bufferedAction&&bufferedAction.expires>=now&&current.t>=(blade.link??blade.end)+(current.charged?.065:0);
+    const cancel=blade.final&&bufferedAction?.kind==='cast'?blade.windup+.075:(blade.link??blade.end)+(current.charged?.065:0);
+    const linked=bufferedAction&&bufferedAction.expires>=now&&current.t>=cancel;
     if(linked||current.t>=blade.end+(current.charged?.1:0))player.action=null;
   } else {
     const dash=profiles[current.spell]?.dash;
@@ -1598,14 +1625,14 @@ function updateEnemy(scout,dt,targets) {
       if(distance(player,scout)<285){sound.play('alert');notify(scout.type==='horde'?'The Horde stalker noticed movement':scout.type==='cinder'?'Cinderkin · Watch the ice':scout.type==='hexer'?'The hexer spotted movement':'The bandit spotted movement');}
     }
   }
-  const caster=scout.type==='hexer'||scout.type==='cinder',attack=scout.type==='cinder'?bombStrike:caster?hexStrike:scoutStrike;
+  const caster=scout.type==='hexer'||scout.type==='cinder',attack=attackOf(scout);
   if(scout.alert&&gap>(caster?500:360)*(activeMode(player)===2?1.3:1))scout.alert=false;
   scout.recover=Math.max(0,scout.recover-dt);
   if(scout.swing>=0) {
     const before=scout.swing;
     scout.swing+=dt*(warden(scout)&&scout.hp<scout.maxHP*.45?1.18:1);
     if(!caster&&scout.swing>=attack.prepare&&scout.swing<attack.follow){
-      const speed=scout.swing<attack.contact?(warden(scout)?182:114):46;
+      const speed=scout.swing<attack.contact?(warden(scout)?182:scout.type==='bandit'?125:252):46;
       const step=Math.min(speed*dt,Math.max(0,gap-(warden(scout)?56:42)));
       move(scout,scout.dx*step,scout.dy*step);
     }
@@ -1616,14 +1643,14 @@ function updateEnemy(scout,dt,targets) {
       if(caster){
         if(scout.type==='cinder'){
           lightFuse(scout.aimX,scout.aimY,bombStrike.fuse,scout);
-          if(scout.id==='keeper-0')for(const sign of [-1,1])lightFuse(scout.aimX+sign*140*scout.dy,scout.aimY-sign*140*scout.dx,bombStrike.fuse,scout);
+          if(scout.id==='keeper-0'||warden(scout))for(const sign of [-1,1])lightFuse(scout.aimX+sign*140*scout.dy,scout.aimY-sign*140*scout.dx,bombStrike.fuse,scout);
           sound.play('spell');return;
         }
         fireShot(scout,'hex');
         if(scout.id==='keeper-0'&&player.watch.night===30)lightFuse(scout.aimX,scout.aimY);
         if(warden(scout)||scout.id===herald||scout.id==='keeper-0'||cursed(4)){
           const angle=Math.atan2(scout.dy,scout.dx);
-          for(const offset of scout.enraged?[-.56,-.28,.28,.56]:[-.32,.32]){
+          for(const offset of scout.enraged||warden(scout)&&scout.hp<scout.maxHP*.45?[-.56,-.28,.28,.56]:[-.32,.32]){
             fireShot({...scout,dx:Math.cos(angle+offset),dy:Math.sin(angle+offset)},'hex');
           }
         }
@@ -1634,17 +1661,34 @@ function updateEnemy(scout,dt,targets) {
       sound.play('strike');
       if(coopStarted)coop.send({kind:'enemy-swing',id:scout.id,angle});
       for(const victim of targets){
-        if(!inArc(scout,victim,scoutStrike.reach,.59))continue;
+        if(!inArc(scout,victim,attack.reach,scout.type==='bandit'?.38:.59))continue;
         const damage=enemyDamage(warden(scout)?32:23);
         if(victim===player){if(player.hp>0)hurtPlayer(damage,scout);}
         else coop.send({kind:'hit',damage,x:scout.x,y:scout.y},victim.id);
       }
     }
-    if(scout.swing>=attack.end){scout.swing=-1;scout.recover=attack.recover??(caster?.65:.20);}
+    if(scout.swing>=attack.end){
+      scout.swing=-1;scout.recover=attack.recover??(caster?.65:.20);
+      if(target&&(caster||scout.type==='bandit')){
+        const side=scout.index%2?-1:1;
+        const back=gap<(caster?210:96)?152:0;
+        scout.vx=-back*scout.dx-side*scout.dy*122;
+        scout.vy=-back*scout.dy+side*scout.dx*122;
+      }
+    }
     return;
   }
-  if(scout.hurt>0 || scout.recover>0) return;
-  if(scout.alert && target && gap<(caster?350:81) && gap>1) {
+  if(scout.hurt>0)return;
+  if(scout.recover>0){
+    const speed=Math.hypot(scout.vx,scout.vy);
+    if(speed>2){
+      move(scout,scout.vx*dt,scout.vy*dt);
+      scout.walk+=speed*dt/91;
+      const drag=Math.exp(-3*dt);scout.vx*=drag;scout.vy*=drag;
+    }
+    return;
+  }
+  if(scout.alert && target && gap<(caster?350:warden(scout)?89:scout.type==='bandit'?79:122) && gap>1) {
     scout.dx=(target.x-scout.x)/gap;scout.dy=(target.y-scout.y)/gap;
     scout.aimX=target.x;scout.aimY=target.y;
     scout.vx=scout.vy=0;scout.swing=0;sound.play('alert');return;
@@ -1656,8 +1700,11 @@ function updateEnemy(scout,dt,targets) {
   if(d<1) return;
   const rate=scout.alert?(cursed(3)||activeMode(player)===2?214:166):(activeMode(player)===0?106:71);
   const damping=1-Math.exp(-10*dt);
-  scout.vx+=((goal.x-scout.x)/d*rate-scout.vx)*damping;
-  scout.vy+=((goal.y-scout.y)/d*rate-scout.vy)*damping;
+  const flank=scout.alert&&target&&!caster&&scout.index&&d<260?(scout.index%2?-1:1)*.64*clamp((d-80)/74,0,1):0;
+  const ux=(goal.x-scout.x)/d,uy=(goal.y-scout.y)/d;
+  const advance=rate/Math.sqrt(1+flank*flank);
+  scout.vx+=((ux-flank*uy)*advance-scout.vx)*damping;
+  scout.vy+=((uy+flank*ux)*advance-scout.vy)*damping;
   const speed=Math.hypot(scout.vx,scout.vy);
   if(speed>1){scout.dx=scout.vx/speed;scout.dy=scout.vy/speed;}
   move(scout,scout.vx*dt,scout.vy*dt);
@@ -1771,7 +1818,7 @@ function tick(dt){
     updateHud();
     const kind=interaction();
     $('interact').hidden=!kind;
-    if(kind) $('interact').textContent={deeper:'Venture deeper',seal:'Break seal',signal:player.relay===2&&!encounters.has(herald)?'Challenge the Bellwether':relayTarget(player)?.label,watchfire:watchfireOccupied()?'Watchfire occupied':campAt(player,player)?.name,gate:'Travel to '+zones[zone.destination].name,cache:zone.groups?'Recover log':'Open supply cache',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
+    if(kind) $('interact').textContent={deeper:'Venture deeper',seal:'Break seal',signal:player.relay===2&&!encounters.has(herald)?'Challenge the Bellwether':relayTarget(player)?.label,watchfire:watchfireOccupied()?'Watchfire occupied':campAt(player,player)?.name,gate:'Travel to '+zones[zone.destination].name,cache:zone.groups?zone.mission.prompt:'Open supply cache',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
     sound.state([...encounters.values()].some(e=>warden(e)&&e.alert)||lastStand(encounters)||encounters.get('keeper-0')?.alert?'boss':threatened()?'battle':onIce()?'dial':'crossing');
   }
 }
@@ -1796,7 +1843,8 @@ function actorFrame(image,row,col,x,y,height,options={}) {
   ctx.restore();
 }
 function drawPoses(x,y,height,first,second,fraction,options={}){
-  const blend=clamp((fraction-.58)/.42,0,1);
+  const mix=clamp((fraction-.33)/.67,0,1);
+  const blend=mix*mix*(3-2*mix);
   if(blend<=0||blend>=1){actorFrame(...(blend<=0?first:second),x,y,height,options);return;}
   const size=poseLayer.width;
   poseCtx.clearRect(0,0,size,size);
@@ -1870,6 +1918,21 @@ function hero(who=player){
   }
 }
 function enemy(scout){
+  if(scout.hp>0&&scout.swing>=0){
+    const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y;
+    const a=attackOf(scout),p=scout.swing/a.contact;
+    if(exposed(scout)){
+      paintEffect('marker',x,y-13,46,-scout.swing*2,.75);
+    }else if(p<1&&a!==bombStrike&&a!==hexStrike){
+      const bearing=Math.atan2(scout.dy,scout.dx),half=Math.acos(scout.type==='bandit'?.38:.59);
+      ctx.save();ctx.translate(x,y);ctx.rotate(bearing);
+      const light=ctx.createRadialGradient(0,0,0,0,0,a.reach);
+      light.addColorStop(0,'rgba(135,14,32,0)');
+      light.addColorStop(.92,'rgba(190,37,43,'+(.09+.24*p)+')');
+      light.addColorStop(1,'rgba(255,181,99,'+(.34+.61*p)+')');
+      ctx.fillStyle=light;ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,a.reach,-half,half);ctx.fill();ctx.restore();
+    }
+  }
   if(scout.type==='hexer'||scout.type==='cinder'){
     const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y,d=direction(scout),art=scout.id===herald||scout.id==='keeper-0'&&player.watch.night===30?enemyArt.bell:enemyArt[scout.type];
     const height=warden(scout)||scout.id===herald||scout.id==='keeper-0'?184:scout.type==='cinder'?109:136;
@@ -1877,7 +1940,9 @@ function enemy(scout){
     if(!scout.hp){actorFrame(art,1,d,x,y,height,{alpha:scout.drop?.76:.45,twist:1.35});return;}
     if(scout.swing>=0){
       const timing=scout.type==='cinder'?bombStrike:hexStrike;
-      timedPoses(x,y,height,[[0,art,0,d],[timing.contact*.3,art,2,d],[timing.contact,art,3,d],[timing.end*.86,art,0,d]],scout.swing);
+      const p=scout.swing/timing.contact;
+      const load=Math.sin(Math.PI*clamp(p,0,1)),snap=Math.sin(Math.PI*clamp((scout.swing-timing.contact)/(timing.end-timing.contact),0,1));
+      timedPoses(x,y+load*4,height,[[0,art,0,d],[timing.contact*.42,art,2,d],[timing.contact,art,3,d],[timing.end*.93,art,0,d]],scout.swing,{twist:scout.dx*(.16*snap-.12*load)});
       if(scout.swing>timing.contact*.32&&scout.swing<timing.contact)paintEffect('marker',x,y-110,36,0,.8);
     }else if(scout.hurt>0)actorFrame(art,0,d,x,y,height,{twist:-.16});
     else if(Math.hypot(scout.vx,scout.vy)>15)cycle(art,[[0,d],[1,d]],scout.walk*3,x,y,height);
@@ -1903,14 +1968,18 @@ function enemy(scout){
   if(scout.hurt>0){
     timedPoses(x,y,height,[[0,scoutAtlas,2,1],[.12,scoutAtlas,2,2],[.26,scoutAtlas,2,3]],.36-scout.hurt,opts);
   }else if(scout.swing>=0){
-    if(vertical)timedPoses(x,y,height,[
-      [0,scoutVertical,walkRows,0],[.20,scoutVertical,swingRows,0],[scoutStrike.contact-.02,scoutVertical,swingRows,1],
-      [scoutStrike.follow-.04,scoutVertical,swingRows,2],[1.035,scoutVertical,swingRows,3]
+    const a=attackOf(scout);
+    const lean=Math.sin(Math.PI*clamp(scout.swing/a.contact,0,1));
+    const drive=Math.sin(Math.PI*clamp((scout.swing-a.prepare)/(a.end-a.prepare),0,1));
+    const twist=(lean*.13-drive*.18)*Math.abs(scout.dx);
+    if(vertical)timedPoses(x,y+lean*5-drive*3,height,[
+      [0,scoutVertical,walkRows,0],[a.prepare*.76,scoutVertical,swingRows,0],[a.contact,scoutVertical,swingRows,1],
+      [a.follow,scoutVertical,swingRows,2],[a.end-.12,scoutVertical,swingRows,3]
     ],scout.swing,{});
-    else timedPoses(x,y,height,[
-      [0,scoutAtlas,2,0],[.20,scoutAtlas,1,0],[scoutStrike.contact-.02,scoutAtlas,1,1],
-      [scoutStrike.follow-.04,scoutAtlas,1,2],[1.035,scoutAtlas,1,3]
-    ],scout.swing,opts);
+    else timedPoses(x,y+lean*5-drive*3,height,[
+      [0,scoutAtlas,2,0],[a.prepare*.76,scoutAtlas,1,0],[a.contact,scoutAtlas,1,1],
+      [a.follow,scoutAtlas,1,2],[a.end-.12,scoutAtlas,1,3]
+    ],scout.swing,{...opts,twist});
   }else if(Math.hypot(scout.vx,scout.vy)>18){
     const row=vertical?walkRows:scout.alert?3:0;
     cycle(vertical?scoutVertical:scoutAtlas,[[row,0],[row,1],[row,2],[row,3]],scout.walk*4,x,y,height,vertical?{}:opts);
@@ -2087,15 +2156,18 @@ function draw(){
         const sentry=encounters.get(id+'-0');
         if(sentry?.hp>0&&onCamera(sentry.x,sentry.y,50,50,28,180))paintEffect('marker',sentry.x,sentry.y-147,35,now*.7,.86);
       }
-      if(!player.cacheClaims.includes(cache.id)&&onCamera(cache.x,cache.y,50,50,30,70))drawGlint(cache.x,cache.y-22,2);
+      if(!cache.captain&&!player.cacheClaims.includes(cache.id)&&onCamera(cache.x,cache.y,50,50,30,70)){
+        drawGlint(cache.x,cache.y-22,2);
+        if(zone.mission?.mode==='raid')paintEffect('fire',cache.x,cache.y-32,53,0,.82);
+      }
     }
     for(const scout of encounters.values()){
       const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
       if(scout.hp&&(warden(scout)||scout.id===herald||scout.id==='keeper-0')&&onCamera(x,y,70,70,20,198)){
         const name=scout.id===herald?'Bellwether':scout.id==='keeper-0'?'Keeper':scout.id==='western-0'?'Gate warden':'Drift warden';
-        const label=name+' · '+Math.ceil(scout.hp)+' HP';
+        const label=(exposed(scout)?'COUNTER':name)+' · '+Math.ceil(scout.hp)+' HP';
         ctx.save();ctx.textAlign='center';ctx.font='bold 14px system-ui';ctx.lineWidth=4;
-        ctx.strokeStyle='#071423';ctx.fillStyle=scout.swing>=0?'#ffb898':'#ffe1ad';
+        ctx.strokeStyle='#071423';ctx.fillStyle=exposed(scout)?'#a2fff7':scout.swing>=0?'#ffb898':'#ffe1ad';
         ctx.strokeText(label,x,y-174);ctx.fillText(label,x,y-174);ctx.restore();
       }
       if(scout.drop&&onCamera(x,y,80,80,30,110))drawLoot(scout);
@@ -2380,7 +2452,7 @@ function survey(local){
       if(!player.relic)mark(relicSupply,'+','optional');
     }else if(zone.groups){
       if(player.run.complete)mark(zone.next,'»');
-      else if(marks(player)>=6)mark({x:9060,y:3520},'◆');
+      else if(marks(player)>=zone.mission.quota)mark({x:9060,y:3520},'◆');
     }else if(!cleared(player))mark(relayTarget(player)??{x:1510,y:510},'◆');
     for(const cache of zone.caches)if(!player.cacheClaims.includes(cache.id))mark(cache,zone.groups?String(zone.caches.indexOf(cache)+1):'+','optional');
   }
@@ -2879,7 +2951,7 @@ async function loadCrossing(){
     progress.value=loadedArt.size;status();
     if(loadedArt.size===loadNames.length)$('loading').textContent='Fitting armor…';
   });
-  const equipment=import('./wardrobe.mjs?v=8').then(async module=>{
+  const equipment=import('./wardrobe.mjs?v=9').then(async module=>{
     await module.load();wardrobe=module;
   });
   const results=await Promise.allSettled([...field,equipment]);

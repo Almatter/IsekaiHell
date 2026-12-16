@@ -6,12 +6,20 @@ export const isDrift=id=>/^drift-[0-7]$/.test(id);
 export const marks=w=>w.cacheClaims.filter(isDrift).length;
 export const warden=e=>e.id==='western-0'||e.id.startsWith('warden-');
 export const stages=['The White Road','The Drowned Fleet','The Hag’s Teeth'];
+export function operation(depth){
+  return [
+    {mode:'recover',quota:6,label:'Recover logs',prompt:'Recover log'},
+    {mode:'raid',quota:5,label:'Ignite powder stores',prompt:'Ignite powder · dodge clear'},
+    {mode:'hunt',quota:4,label:'Slay marked captains',prompt:''}
+  ][(depth-1)%3];
+}
 export function makeFloes(run){
   let n=run.seed;
   const rng=()=>((n=Math.imul(n,1664525)+1013904223>>>0)/4294967296);
   const pick=a=>a[Math.floor(rng()*a.length)];
   const depth=run.depth;
-  const zone={name:stages[(depth-1)%3]+' · '+depth,width:9600,height:7040,arrival:{x:240,y:3520},
+  const mission=operation(depth);
+  const zone={mission,name:stages[(depth-1)%3]+' · '+depth,width:9600,height:7040,arrival:{x:240,y:3520},
     next:{x:9250,y:4120},gate:{x:9390,y:3520},destination:'beacon',marker:[43,15],walls:[],groups:[],caches:[],sites:[],tiles:[]};
   const {sites,caches,groups,walls}=zone;
   const theme=pick([0,1,2,3,4,5,6,7,8]);
@@ -23,9 +31,14 @@ export function makeFloes(run){
       health:Math.round((boss?320:health)*(1+.24*(depth-1))),grade:boss||type==='hexer'||type==='cinder'?'E':'F',
       route:[[x,y],[x+108,y-78],[x-84,y-168],[x-105,y+26]]});
   };
-  const pool=['horde','bandit','horde','hexer','cinder'];
+  const raid=mission.mode==='raid',hunt=mission.mode==='hunt';
+  const pool=raid?['bandit','cinder','horde','bandit','cinder']:hunt?['hexer','horde','bandit','hexer','horde']:['horde','bandit','horde','hexer','cinder'];
   for(let row=0;row<8;row++)for(let col=0;col<11;col++){
-    const x=650+col*812+Math.round(rng()*320),y=414+row*835+Math.round(rng()*316);
+    const x=650+col*812+Math.round(rng()*320);
+    let y=414+row*835+Math.round(rng()*316);
+    // Give the arch, camp and shrine their own approach. Keep the same random stream.
+    if(col===10&&row===3)y-=710;
+    if(col===10&&row===4)y+=790;
     const objective=col===1+((row*5+theme)%8);
     const kind=objective?pick([2,3,4,5]):pick([6,7,8]);
     if(objective||rng()<.65){
@@ -35,9 +48,20 @@ export function makeFloes(run){
       caches.push({id:'drift-'+row,x,y:y+30,guards:[],item:pick(['shadow','rally','quarrel','ward','orb','lance','banditLeather','dirk','crossbow','well','rime'])});
       add(pick(['hexer','cinder']),x-185,y+110,1);
     }
-    const type=objective?'horde':pick(pool);
+    const type=objective?(raid?'bandit':row%2?'horde':'bandit'):pick(pool);
     add(type,x+149,y+148,objective?3:['hexer','cinder'].includes(type)?1:pick([1,2,2,3]));
-    if(objective)caches.at(-1).guards=groups.slice(-2).map(g=>g.id);
+    if(objective){
+      const site=caches.at(-1);
+      site.guards=raid?[]:groups.slice(-2).map(g=>g.id);
+      if(hunt){
+        const captain=groups.at(row%2?-2:-1);
+        captain.health=Math.round(captain.health*1.7);
+        captain.grade='E';
+        site.guards=[captain.id];
+        site.captain=captain.id+'-0';
+        [site.x,site.y]=captain.route[0];
+      }
+    }
   }
   add(['horde','hexer','cinder'][(depth-1)%3],9060,3520,1,true);
   return zone;
@@ -54,13 +78,14 @@ export function driftLoot(e,depth,random=Math.random){
 }
 export function driftGoal(w,z,enemies){
   const n=marks(w);
-  const goals=n<6?z.caches.filter(p=>!w.cacheClaims.includes(p.id)):w.run.complete?[z.gate]:[...enemies].filter(warden);
+  const {quota,label}=z.mission;
+  const goals=n<quota?z.caches.filter(p=>!w.cacheClaims.includes(p.id)):w.run.complete?[z.gate]:[...enemies].filter(warden);
   let best=Infinity,dir='';
   for(const p of goals){
     const dx=p.x-w.x,dy=p.y-w.y,d=Math.hypot(dx,dy);
     if(d<best){best=d;dir=['E','SE','S','SW','W','NW','N','NE'][(Math.round(Math.atan2(dy,dx)*4/Math.PI)+8)%8];}
   }
-  return 'Drift '+w.run.depth+' · '+(n<6?'Recover logs '+n+'/6':w.run.complete?'East arch':'Slay the warden')+' · '+dir;
+  return 'Drift '+w.run.depth+' · '+(n<quota?label+' '+n+'/'+quota:w.run.complete?'East arch':'Slay the warden')+' · '+dir;
 }
 // Feather atlas edges once. Draw only visible cells, including on the low quality path.
 export function landmark(g,art,i,x,y){

@@ -72,7 +72,7 @@ export function objective(w,enemies=[]){
   return point?point.objective+bearing(w,point):'Reach Hornbach Signal';
 }
 export function journal(w){
-  if(w.zone==='floes')return w.run.complete?'The east arch leads to Hornbach’s relay. Take the southeast shrine to venture onto deeper ice.':'Defeat both marked sentries at six of the eight outposts and recover their logs. They reveal the warden near the east arch. Bring it down to open both routes.';
+  if(w.zone==='floes')return w.run.complete?'The east arch leads to Hornbach’s relay. Take the southeast shrine to venture onto deeper ice.':['Defeat both marked sentries at six outposts and recover their logs.','Light five powder stores. Slip past the guards and dodge away before the blast. Enemies caught in it take damage.','Kill four marked captains. Bypass their escorts or use them to build focus. Each captain carries a bounty.'][(w.run.depth-1)%3]+' Slay the warden near the east arch to open both routes.';
   if(w.zone==='watchfire'){
     if(!w.scavenged)return 'Search the fallen company for the captain’s sealed orders.';
     if(!w.western)return 'Defeat the gate warden on the western road. Its fall opens the Last Watchfire.';
@@ -83,7 +83,7 @@ export function journal(w){
   return (w.relay?steps[w.relay-1].result+' ':'')+(target(w)?.orders??'Clear the hexers at the northeast stairs.');
 }
 export function sideOrders(w){
-  if(w.zone==='floes')return Array.from({length:8},(_,i)=>[w.cacheClaims.includes('drift-'+i),'Search outpost '+(i+1)+' of 8, numbered north to south.']);
+  if(w.zone==='floes')return Array.from({length:8},(_,i)=>[w.cacheClaims.includes('drift-'+i),['Search outpost ','Burn powder store ','Hunt captain '][(w.run.depth-1)%3]+(i+1)+' of 8, numbered north to south.']);
   return w.zone==='watchfire'?
     [[w.relic,'Recover Sylithia’s reliquary beside the fallen company.'],[w.southern,'Clear the southern bandits to learn Rimecut Reversal (E).']]:
     [[w.cacheClaims.includes('beacon-tent'),'Salvage the crossbow in the southern tent.'],[w.cacheClaims.includes('beacon-tail'),'Recover Radiant Lance and Black Tide (D) from the southeast ruins.']];

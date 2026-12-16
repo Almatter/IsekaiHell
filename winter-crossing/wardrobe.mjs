@@ -132,17 +132,21 @@ function outfit(who,view,large){
 function weight(who,v){
   const a=who.action,blade=who.weapon,p=v.plant??={};
   const hit=smooth((who.hurt||0)/.36);
-  let load=0,drive=0,turn=1;
-  if(a?.kind==='attack'||a?.kind==='bash'){
-    const b=a.kind==='bash'?crossbowBash:a.beat??beat(blade,a.step,who.rank);
+  let load=0,drive=0,turn=1,land=0,kick=0;
+  if(a?.kind==='attack'||a?.kind==='bash'||a?.kind==='cast'){
+    const b=a.kind==='cast'?castTiming:a.kind==='bash'?crossbowBash:a.beat??beat(blade,a.step,who.rank);
     const recovery=(a.t-b.windup)/(b.end+(a.charged?.1:0)-b.windup);
-    const power=blade==='heavy'?1.2:blade==='dirk'?.64:blade==='crossbow'?.36:.92;
+    const shot=blade==='crossbow'&&a.kind==='attack';
+    const power=(a.kind==='cast'?.76:blade==='heavy'?1.16:blade==='dirk'?.72:shot?.42:.93)*(a.charged||b.final?1.18:1);
+    const rebound=Math.sin(Math.PI*clamp(recovery/.52));
+    land=shot?0:rebound*power;
+    kick=shot?rebound*(b.final?6:4):0;
     load=power*smooth(a.t/(b.windup*.7))*(1-smooth((recovery-.14)/.86));
-    drive=a.holding?0:load*smooth((a.t/b.windup-.49)/.54);
+    drive=a.holding?0:load*smooth((a.t/b.windup-.66)/.38);
     turn=a.step%2?-1:1;
   }
-  p.shift=drive*11-load*4-6*hit;
-  p.turn=turn;p.spread=load*7+drive*5;p.sink=load*5-drive*2+hit*4;
+  p.shift=drive*14-load*5+land*2-6*hit-kick;
+  p.turn=turn;p.spread=load*8+drive*7;p.sink=load*5-drive*3+land*4+hit*5;
   return p;
 }
 function legs(c,v,side,north,shape,p){
@@ -158,7 +162,7 @@ function legs(c,v,side,north,shape,p){
       const idx=rig.ids.get(which+'Thigh'),boot=rig.ids.get(which+'Boot');
       for(const j of [idx,boot]){
         const b=rig.bones[j],p=j*3,w=v.world;
-        c.save();plant(which==='near'?1:-1,w[p+1]);c.translate(w[p],w[p+1]);c.rotate(w[p+2]);
+        c.save();plant(which==='near'?1:-1,w[p+1]);c.translate(w[p],w[p+1]);c.rotate(w[p+2]+(v.plant.shift-(which==='near'?1:-1)*v.plant.turn*v.plant.spread)/95);
         if(j===idx)c.drawImage(rig.atlas,...b.rect,b.x,b.y-3,b.w,b.h+6);
         else{
           const {width:W,height:H}=shape.boot;
@@ -214,7 +218,7 @@ function attackGrip(weapon,step,t,wind,end,held,side,north,rest){
   const sign=north?1:-1,reverse=step%2?-1:1;
   const thrust=weapon==='sword'&&step===2||weapon==='dirk'&&step%2===0;
   const duration=end-wind;
-  const start=wind*(bow?.86:.62),stop=wind+duration*(bow?.18:.29);
+  const start=wind*(bow?.84:.73),stop=wind+duration*(bow?.22:heavy?.36:.30);
   const load=smooth(t/start);
   const phase=held?0:t<wind?.5*clamp((t-start)/(wind-start)):.5+.5*clamp((t-wind)/(stop-wind));
   const settle=held?0:smooth((t-stop)/(end-stop));
@@ -236,7 +240,12 @@ function attackGrip(weapon,step,t,wind,end,held,side,north,rest){
       }
     }
     // One quadratic passes through the strike without a pause at the middle key.
-    const u=smooth(phase),target=a*(1-u)*(1-2*u)+4*b*u*(1-u)+d*u*(2*u-1);
+    // Two eased segments share a contact tangent. A reversal stops at the contact
+    // key instead of overshooting the handle before the weapon recoils.
+    const u=phase<.5?phase*2:phase*2-1;
+    const tangent=(b-a)*(d-b)>0?2*(b-a)*(d-b)/(d-a):0;
+    const target=phase<.5?a+(b-a)*smooth(u)+tangent*u*u*(u-1)
+      :b+(d-b)*smooth(u)+tangent*u*(1-u)*(1-u);
     // Unwrap each end against its adjacent key to avoid a reverse spin during recovery.
     let ready=rest[i];
     if(i===2)ready+=Math.round(((settle?d:a)-ready)/(2*Math.PI))*2*Math.PI;
@@ -290,7 +299,9 @@ function body(c,who,v,view,large,now){
   const roll=kind==='dodge'?Math.sin(t/.295*Math.PI):0;
   const sequence=kind==='attack'?action.step||0:0;
   const backhand=sequence%2===1?-1:1;
-  const windTorso=active?(great?.23:staff?.17:bow?.06:.145)*(push*2-lift)*(side?1:backhand):0;
+  const followThrough=active?Math.sin(Math.PI*clamp(recovery/.53)):0;
+  const force=timing.final||action?.charged?1.16:1;
+  const windTorso=active?(great?.24:staff?.19:bow?.07:.17)*force*(push*2-lift+followThrough*(bow?-1.4:.35))*(side?1:backhand):0;
   const tilt=windTorso*(side?1:north?-1:1)+(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
   const build=shape.build,width=[1,.93,1.16][build];
   const coatW=large?[67,67,75][build]:(side?[34,36,39]:[55,56,63])[row]*width,coatH=large?66:55;
@@ -326,10 +337,17 @@ function body(c,who,v,view,large,now){
     [hx,hy,angle,depth]=attackGrip(weapon,sequence,t,wind,end,action.holding,side,north,rest);
     angle-=tilt*lift;
   }
+  if(kind==='cast'){
+    // Present the focus with the palm or the end of the staff.
+    const summon=lift-push;
+    hx+=(side?1:hand)*(push*7-summon*11);
+    hy-=summon*(staff?26:14)+push*10;
+    if(staff)angle+=(side?1:hand)*(.66*push-.54*summon);
+  }
   // Bridge early combo cancels from the visible grip, taking the shorter angular path.
   if(!large){
-    const last=v.grip,link=kind==='attack'&&last?.weapon===weapon&&last.view===view&&last.kind==='attack';
-    if(link&&sequence!==last.sequence&&now-last.now<.12)v.bridge=last;
+    const last=v.grip,link=active&&last?.weapon===weapon&&last.view===view&&['attack','bash','cast'].includes(last.kind);
+    if(link&&(sequence!==last.sequence||kind!==last.kind)&&now-last.now<.15)v.bridge=last;
     if(!link||t>wind*.64)v.bridge=null;
     if(v.bridge){
       const prior=v.bridge,mix=1-smooth(t/(wind*.64));
@@ -345,7 +363,9 @@ function body(c,who,v,view,large,now){
   const supportY=side?(bow?-16+follow*2-run*8:10-run*11-follow*2):bow?-6+walk*4-run*6:12-walk*4-run*6;
   const paired=great||bow||staff;
   const spacing=(great?14:bow?16:21)*depth;
-  const secondX=supportX,secondY=supportY-ready*20;
+  const casting=kind==='cast';
+  const secondX=supportX+(side?(casting?35*push:9*lift-17*push):hand*(casting?16*push:-7*push));
+  const secondY=supportY-ready*20-(casting?push*22:lift*9-push*23);
   // Keep both wrists within a two-link reach. Translate the shared handle as one.
   for(let k=0;k<(paired?5:1);k++){
     const back=k%2===1;
@@ -359,11 +379,11 @@ function body(c,who,v,view,large,now){
   function support(){arm(c,items,-hand*shoulders,-31,offX,offY,side?1:-hand,null,0);}
   function primary(){arm(c,items,hand*shoulders,-31,hx,hy,hand,weapon,angle,depth);}
   const raised=!side&&!north&&(paired||brace>.12||active);
-  if(!raised||!paired)support();
+  if((!raised||!paired)&&!(casting&&!paired&&!north))support();
   if(north)primary();
   c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
   if(!north)primary();
-  if(raised&&paired)support();
+  if(raised&&paired||casting&&!paired&&!north)support();
   if(side&&paired)c.drawImage(items[7],offX-5,offY-6,11,12);
   }else c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
   const index=Math.max(0,portraits.indexOf(who.portrait))*3+view,rect=rects.head[index];

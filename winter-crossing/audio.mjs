@@ -2,6 +2,7 @@ const chords = [[45,52,57,60,64],[41,48,53,57,60],[48,55,60,64,67],[43,50,55,59,
 const motifs = {
   crossing: [[0,69],[5,72],[9,67],[13,64]],
   rest: [[0,69],[3,72],[6,76],[10,74],[12,72]],
+  boss: [[0,69],[.5,64],[1,60],[1.5,64],[2.5,69],[3,71],[4,72],[5,69],[5.5,65],[6,60],[7,65],[7.5,69],[8,74],[9,69],[10,65],[10.5,62],[11.5,65],[12,68],[13,71],[14,76],[15,68]],
   battle: [[0,57],[1.5,57],[3,60],[4,53],[5.5,57],[6.5,65],[8,60],[9.5,67],[11,64],[12,55],[13.5,59],[15,62]]
 };
 const titleScore = [
@@ -72,12 +73,18 @@ export function createSoundscape() {
       nextBar=at+titleScore.length*4*quarter;
       return;
     }
-    const intense = mode === 'battle';
+    const boss=mode==='boss';
+    const intense = boss||mode === 'battle';
+    const harmony=boss?[[45,52,57,60,64],[41,48,53,57,60],[38,45,50,53,57],[40,47,52,56,62]]:chords;
     const notes = motifs[mode];
-    chords.forEach((chord, i) => {
+    harmony.forEach((chord, i) => {
       const time = at + i * beat * 4;
       for (const pitch of chord) note(pitch, 3.1, intense ? .016 : .022, body, time, true);
       if (mode !== 'rest') note(chord[0] - 12, 2.8, .034, body, time, true);
+      if(boss){
+        for(const offset of [0,1,2,3])note(chord[0]-12,.36,.048,body,time+beat*offset);
+        for(const offset of [0,2])note(chord[4]+12,1.1,.024,body,time+beat*offset);
+      }
       if (intense) for (const offset of [0,1.5,3]) cue(94,.31,'sine',.09,body,time+beat*offset,35);
     });
     for (const [offset,pitch] of notes) {

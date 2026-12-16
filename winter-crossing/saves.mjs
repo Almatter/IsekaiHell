@@ -1,3 +1,4 @@
+import {readPatrol} from './patrols.mjs';
 import {readRelay} from './orders.mjs?v=2';
 import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=9';
 import {learnRanks} from './field-magic.mjs?v=9';
@@ -68,7 +69,7 @@ function validate(data) {
     powerRanks:learnRanks(data.powerRanks,inventory.powers),
     powerTier:Math.min(number(data.powerTier,0,4),number(data.powerRanks?.[data.spell],0,4)),
     zone:data.zone==='beacon'?'beacon':'watchfire',cacheClaims:Array.isArray(data.cacheClaims)?data.cacheClaims.filter(id=>['beacon-tail','beacon-tent'].includes(id)):[],
-    western:data.western===true,southern:data.southern===true,hexers:data.hexers===true||readRelay(data.relay)>1,
+    patrol:readPatrol(data.patrol),western:data.western===true,southern:data.southern===true,hexers:data.hexers===true||readRelay(data.relay)>1,
     checkpoint:readCheckpoint(data),relay:readRelay(data.relay),
     relic:data.relic===true,scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
   };

@@ -11,7 +11,8 @@ const beacon=[
   {id:'beacon-hex',type:'hexer',health:104,grade:'E',base:1,route:[[1510,510],[1650,552],[1450,635]]},
   {id:'beacon-tail',type:'bandit',health:78,grade:'F',base:2,route:[[1850,1130],[1970,1172],[2044,1300]]}
 ];
-const groupById=new Map([...watchfire,...beacon].map(group=>[group.id,group]));
+const finale=[{id:'bellwether',type:'hexer'},{id:'bellguard',type:'horde'}];
+const groupById=new Map([...watchfire,...beacon,...finale].map(group=>[group.id,group]));
 export const restArea={x:1266,y:368,radius:122};
 export function inRestArea(x,y){return Math.hypot(x-restArea.x,y-restArea.y)<restArea.radius;}
 export function partyDefense(baseHP,size){
@@ -60,7 +61,7 @@ export function prepareEncounters(existing,partySize,reset=false,zone='watchfire
       enemy.maxHP=maxHP;enemy.defense=defense;
     }
   }
-  for(const enemy of encounters.values()) enemy.active=enemy.index<partySize+(groupById.get(enemy.id.slice(0,enemy.id.lastIndexOf('-')))?.base??1)-1;
+  for(const enemy of encounters.values()) if(!enemy.id.startsWith('bell'))enemy.active=enemy.index<partySize+(groupById.get(enemy.id.slice(0,enemy.id.lastIndexOf('-')))?.base??1)-1;
   return encounters;
 }
 

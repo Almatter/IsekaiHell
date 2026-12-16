@@ -1,11 +1,13 @@
+import {herald,isFinalist,summon,lastStand,epilogue} from './finale.mjs';
+import {readPatrol,patrolBrief,activeMode,groupOf,finishHunt,huntObjective} from './patrols.mjs';
 import {steps,readRelay,target as relayTarget,objective,journal,canSignal,camps,gates,cleared,activeCamps,campAt,sameCamp,clearedGroup,sideOrders} from './orders.mjs?v=2';
-import {createSoundscape} from './audio.mjs?v=7';
+import {createSoundscape} from './audio.mjs?v=8';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
-import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=14';
+import {heroFile,heroFileLimit,restoreHeroFile,armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=15';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {castTiming,crossbowBash,crossesContact,inArc,resolveGuard} from './combat.mjs?v=7';
 import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=9';
-import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=9';
+import {claimDrop,encodeEnemies,liveEnemy,prepareEncounters,presentEnemy,readEnemy,rollLoot} from './encounters.mjs?v=10';
 import {zones} from './zones.mjs?v=9';
 import {activeStatuses,statusTime,learnRanks,powerTierCost,cyclePower} from './field-magic.mjs?v=9';
 import {createIceDrift} from './ice-drift.mjs?v=1';
@@ -83,7 +85,7 @@ const settings = {
 };
 function saveOptions() { write(settingsKey,settings); }
 function restSave(overrides) {
-  const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims','western','southern','hexers','relay','checkpoint'].map(k=>[k,player[k]]));
+  const saved = Object.fromEntries(['id','name','armor','portrait','face','fire','rank','renown','weapon','gear','spell','scavenged','inventory','relic','kit','stats','economy','powerRanks','powerTier','zone','cacheClaims','western','southern','hexers','relay','checkpoint','patrol'].map(k=>[k,player[k]]));
   const wasSaving=storageOk;
   storageOk=book.save(Object.assign(saved,overrides,guestSolo));
   if(wasSaving&&!storageOk)notify('Progress could not be saved. Check browser storage.',5);
@@ -144,6 +146,7 @@ function setZone(id){
   drawTerrain=terrain;
 }
 function travelTo(id){
+  player.patrol.active=false;
   setZone(id);player.zone=id;
   Object.assign(player,zone.arrival,{action:null,vx:0,vy:0,guard:false});
   effects.length=0;shots.clear();hitPause=0;clearInputs();
@@ -210,6 +213,8 @@ function restore(saved,resetWorld=true) {
   player.charges=player.relic?relicCharges:0;
   player.relicHits=0;player.focusHits=0;
   player.hp=maxHealth();player.stamina=player.field.stamina;player.focus=player.field.focus;
+  player.patrol=readPatrol(saved?.patrol);
+  if(!cleared(player))player.patrol.active=false;
   if(resetWorld)resetEncounters();
   effects.length = 0;shots.clear();hitPause=0;
 
@@ -269,7 +274,7 @@ function display(next) {
 }
 function begin(saved) {
   if (!assetsReady) return;
-  sound.start();
+  endingPages=[];sound.start();
   guestSolo=null;
   restore(saved);
   line = wake = 0;
@@ -296,7 +301,8 @@ function updateHud() {
     bar.setAttribute('aria-valuenow',String(value));
     bar.firstElementChild.style.transform = 'scaleX(' + value/100 + ')';
   }
-  $('objective').textContent=objective(player,encounters.values());
+  const currentOrder=lastStand(encounters)||(player.patrol?.active?huntObjective(player,encounters.values()):objective(player,encounters.values()));
+  if($('objective').textContent!==currentOrder)$('objective').textContent=currentOrder;
   $('hero-name').textContent=player.name;
   $('power-hud').textContent=player.spell?grades[player.powerTier]+' · '+powerNames[player.spell]:'';
   $('next-power').hidden=player.inventory.powers.length===0;
@@ -693,6 +699,12 @@ function restLabels(){
   }
   const next=Math.min(...statNames.map(name=>upgradeCost(player.stats[name])));
   $('camp-name').textContent=campAt(player,player)?.name??zone.name;
+  $('hunt').hidden=!cleared(player);
+  if(cleared(player)){
+    $('hunt-info').textContent=patrolBrief(player);
+    $('hunt-toggle').disabled=isGuest();
+    $('hunt-toggle').textContent=isGuest()?'Host leads the hunt':player.patrol.active?'Stand down':'Rest and start hunt';
+  }
   $('rest-info').textContent=player.renown+' renown'+(Number.isFinite(next)?' · Train an attribute from '+next+' renown':' · All attributes at grade A');
 }
 function drawStatusList(){
@@ -709,7 +721,7 @@ function sheetDefinition(id,entries){
 function drawSheet(){
   drawStatusList();
   const values=player.field,armor=protection[player.gear];
-  $('company-orders').textContent=journal(player);
+  $('company-orders').textContent=player.patrol.active?patrolBrief(player):journal(player);
   $('side-orders').replaceChildren(...sideOrders(player).map(([done,label])=>{
     const li=document.createElement('li');li.textContent=(done?'✓ ':'○ ')+label;return li;
   }));
@@ -787,14 +799,38 @@ function claimCache(cache,peer){
   else giveLoot(loot);
   restSave();
 }
+let endingPages=[];
+function endStory(){
+  if(state!=='play')return;
+  for(const id of ['rest','options','character','hero-sheet','chart','coop'])if($(id).open)$(id).close();
+  shots.clear();player.action=null;player.venom=0;$('notice').textContent='';
+  display('dispatch');sound.state('rest');
+  endingPages=epilogue(player);
+  readEnding();
+}
+function readEnding(){
+  const [title,words]=endingPages.shift();
+  showLine(title,words,endingPages.length?'Continue':'Return to the ice');
+}
 function signal(hero,stage){
   if(!canSignal(player,hero,stage))return;
+  if(stage===2){
+    if(!encounters.has(herald)){
+      summon(encounters,1+readyTeammates().length);
+      notify('The Hag’s Bellwether answers the false light. Silence her before you signal.',5);
+      sound.play('alert');updateHud();if(coopStarted)sendWorld();
+      return;
+    }
+    if(lastStand(encounters))return;
+  }
   player.relay=stage+1;
+  if(stage===2){player.checkpoint='hornbach';player.fire=true;}
   notify(steps[stage].result+(cleared(player)?' Hornbach Signal is open.':''),7);sound.play('save');updateHud();restSave();
   if(coopStarted)sendWorld();
+  if(stage===2)endStory();
 }
 function interaction() {
-  if(canSignal(player,player,player.relay))return 'signal';
+  if(!lastStand(encounters)&&canSignal(player,player,player.relay))return 'signal';
   if(distance(player,zone.gate)<76)return 'gate';
   if(nearbyCache(player))return 'cache';
   if(!player.relic&&player.zone==='watchfire'&&distance(player,relicSupply)<59)return 'relic';
@@ -949,12 +985,26 @@ function applyRecoil(who,dt){
 function strikeEnemy(scout,amount,source,charged=false){
   if(scout.hp<=0) return;
   scout.hp=Math.max(0,scout.hp-Math.max(1,Math.round(amount*(1-(scout.defense??0)))));
-  recoil(scout,source,charged?.49:.36,charged?376:235);
-  scout.vx=scout.vy=0;scout.swing=-1;scout.recover=.14;
+  const boss=scout.id===herald;
+  if(boss&&scout.hp<=scout.maxHP/2&&!scout.enraged){
+    scout.enraged=true;
+    summon(encounters,1+readyTeammates().length,true);
+    notify('The second bell · Stalkers on the southern ice',4);
+    sound.play('alert');
+  }
+  if(!boss||!scout.hp||charged)recoil(scout,source,charged?.49:.36,boss?70:charged?376:235);
+  if(!boss||!scout.hp||charged){scout.vx=scout.vy=0;scout.swing=-1;scout.recover=.14;}
   scout.alert=scout.hp>0;
   if(!scout.hp){
     scout.drop=true;scout.loot=rollLoot(scout);scout.dead=.31;scout.recover=0;
-    if(!isGuest()&&clearedGroup(player,scout,[...encounters.values()])){
+    if(isFinalist(scout)&&!lastStand(encounters))notify('The bell falls silent. Send the signal at the northwest arch.',6);
+    const all=[...encounters.values()];
+    const won=!isGuest()&&finishHunt(player,scout,all);
+    const advanced=!isGuest()&&clearedGroup(player,scout,all);
+    if(won){
+      notify('Hunt complete · Collect the bounty from the fallen target.',6);
+      restSave();updateHud();if(coopStarted)sendWorld();
+    }else if(advanced){
       notify(scout.id.startsWith('southern-')?'Optional order complete · Southern patrol':player.zone==='beacon'?(player.relay?'The seal has broken. Fit the lens at the relay.':'The seal has broken. Search the southern tent.'):player.scavenged?'Pass secured · Last Watchfire open':'Patrol defeated · Recover the dispatch',4);
       restSave();updateHud();if(coopStarted)sendWorld();
     }
@@ -1139,14 +1189,17 @@ function updateEnemy(scout,dt,targets) {
   }
   if(target&&!scout.alert){
     const dot=(target.x-scout.x)*scout.dx+(target.y-scout.y)*scout.dy;
-    const sight=(target.crouch?94:scout.type==='hexer'?310:183)*target.field.sight;
+    const sight=(activeMode(player)===1?1.5:1)*(target.crouch?94:scout.type==='hexer'?310:183)*target.field.sight;
     if(gap<58||(gap<sight&&dot>gap*.18)){
       scout.alert=true;
+      if(activeMode(player)===0){
+        for(const ally of encounters.values())if(liveEnemy(ally)&&groupOf(ally)===groupOf(scout))ally.alert=true;
+      }
       if(distance(player,scout)<285){sound.play('alert');notify(scout.type==='horde'?'The Horde stalker noticed movement':'The bandit spotted movement');}
     }
   }
   const caster=scout.type==='hexer',attack=caster?hexStrike:scoutStrike;
-  if(scout.alert&&gap>(caster?500:360))scout.alert=false;
+  if(scout.alert&&gap>(caster?500:360)*(activeMode(player)===2?1.3:1))scout.alert=false;
   scout.recover=Math.max(0,scout.recover-dt);
   if(scout.swing>=0) {
     const before=scout.swing;
@@ -1156,7 +1209,16 @@ function updateEnemy(scout,dt,targets) {
       move(scout,scout.dx*speed*dt,scout.dy*speed*dt);
     }
     if(crossesContact(before,scout.swing,attack.contact)){
-      if(caster){fireShot(scout,'hex');sound.play('spell');return;}
+      if(caster){
+        fireShot(scout,'hex');
+        if(scout.id===herald){
+          const angle=Math.atan2(scout.dy,scout.dx);
+          for(const offset of scout.enraged?[-.56,-.28,.28,.56]:[-.32,.32]){
+            fireShot({...scout,dx:Math.cos(angle+offset),dy:Math.sin(angle+offset)},'hex');
+          }
+        }
+        sound.play('spell');return;
+      }
       const angle=Math.atan2(scout.dy,scout.dx);
       burst('heavy',scout.x+scout.dx*45,scout.y-38+scout.dy*45,.24,angle);
       sound.play('strike');
@@ -1180,7 +1242,7 @@ function updateEnemy(scout,dt,targets) {
   const d=distance(scout,goal);
   if(d<8 && !scout.alert){scout.patrol=(scout.patrol+1)%route.length;return;}
   if(d<1) return;
-  const rate=scout.alert?139:71;
+  const rate=scout.alert?(activeMode(player)===2?181:139):(activeMode(player)===0?106:71);
   const damping=1-Math.exp(-10*dt);
   scout.vx+=((goal.x-scout.x)/d*rate-scout.vx)*damping;
   scout.vy+=((goal.y-scout.y)/d*rate-scout.vy)*damping;
@@ -1287,8 +1349,8 @@ function tick(dt){
     updateHud();
     const kind=interaction();
     $('interact').hidden=!kind;
-    if(kind) $('interact').textContent={signal:relayTarget(player)?.label,watchfire:watchfireOccupied()?'Watchfire occupied':campAt(player,player)?.name,gate:'Travel to '+zones[zone.destination].name,cache:'Open supply cache',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
-    sound.state(threatened()?'battle':'crossing');
+    if(kind) $('interact').textContent={signal:player.relay===2&&!encounters.has(herald)?'Challenge the Bellwether':relayTarget(player)?.label,watchfire:watchfireOccupied()?'Watchfire occupied':campAt(player,player)?.name,gate:'Travel to '+zones[zone.destination].name,cache:'Open supply cache',dispatch:'Recover dispatch',drop:'Loot remains',relic:'Recover Church reliquary'}[kind];
+    sound.state(lastStand(encounters)?'boss':threatened()?'battle':'crossing');
   }
 }
 
@@ -1383,13 +1445,15 @@ function hero(who=player){
 function enemy(scout){
   if(scout.type==='hexer'){
     const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y,d=direction(scout),art=enemyArt.hexer;
-    if(!scout.hp){actorFrame(art,1,d,x,y,136,{alpha:scout.drop?.76:.45,twist:1.35});return;}
+    const height=scout.id===herald?184:136;
+    if(scout.id===herald&&scout.hp)paintEffect('marker',x,y-173,52+5*Math.sin(now*4),now*.7,.9);
+    if(!scout.hp){actorFrame(art,1,d,x,y,height,{alpha:scout.drop?.76:.45,twist:1.35});return;}
     if(scout.swing>=0){
-      timedPoses(x,y,136,[[0,art,0,d],[.22,art,2,d],[hexStrike.contact,art,3,d],[1.25,art,0,d]],scout.swing);
+      timedPoses(x,y,height,[[0,art,0,d],[.22,art,2,d],[hexStrike.contact,art,3,d],[1.25,art,0,d]],scout.swing);
       if(scout.swing>.32&&scout.swing<hexStrike.contact)paintEffect('marker',x,y-110,36,0,.8);
-    }else if(scout.hurt>0)actorFrame(art,0,d,x,y,136,{twist:-.16});
-    else if(Math.hypot(scout.vx,scout.vy)>15)cycle(art,[[0,d],[1,d]],scout.walk*3,x,y,136);
-    else actorFrame(art,0,d,x,y,136);
+    }else if(scout.hurt>0)actorFrame(art,0,d,x,y,height,{twist:-.16});
+    else if(Math.hypot(scout.vx,scout.vy)>15)cycle(art,[[0,d],[1,d]],scout.walk*3,x,y,height);
+    else actorFrame(art,0,d,x,y,height);
     return;
   }
   const [scoutAtlas,scoutVertical]=enemyArt[scout.type];
@@ -1557,7 +1621,7 @@ function draw(){
       ctx.strokeText(camp.name,camp.x,camp.y-59);ctx.fillText(camp.name,camp.x,camp.y-59);ctx.restore();
     }
     if(onCamera(zone.gate.x,zone.gate.y,50,50,30,70))drawGlint(zone.gate.x,zone.gate.y-22,1);
-    const relay=relayTarget(player);
+    const relay=!lastStand(encounters)&&relayTarget(player);
     if(relay&&onCamera(relay.x,relay.y,64,64,64,64))drawGlint(relay.x,relay.y-24,1.7);
     for(const cache of zone.caches){
       if(!player.cacheClaims.includes(cache.id)&&onCamera(cache.x,cache.y,50,50,30,70))drawGlint(cache.x,cache.y-22,2);
@@ -1733,7 +1797,7 @@ $('next').addEventListener('click',()=>{
     else respawn();
     return;
   }
-  if(state==='dispatch'){display('play');return;}
+  if(state==='dispatch'){if(endingPages.length){readEnding();return;}sound.state('crossing');display('play');return;}
   line++;
   if(line>=story.length){wake=0;display('reveal');return;}
   showLine('',story[line],line===story.length-1?'Draw back the blanket':'Continue');
@@ -1770,6 +1834,21 @@ function restAtWatchfire(){
   sound.play('save');
   notify(storageOk?'Rested · Progress saved':'Rested · This browser could not save');
 }
+$('hunt-toggle').addEventListener('click',()=>{
+  if(isGuest()||!cleared(player)||!campAt(player,player))return;
+  if(!canRestTogether()){
+    $('hunt-info').textContent='Gather the party at this camp and clear nearby enemies first.';
+    return;
+  }
+  player.patrol.active=!player.patrol.active;
+  if(player.patrol.active){
+    restAtWatchfire();
+    if(coopStarted)coop.send({kind:'rest'});
+  }else{restSave();restLabels();updateHud();}
+  if(coopStarted)sendWorld();
+  $('rest').close();
+  notify(player.patrol.active?patrolBrief(player):'Hunt ended.',6);
+});
 $('heal').addEventListener('click',()=>{
   if(watchfireOccupied()){notify('Defeat or draw away enemies before resting.');return;}
   if(coopStarted){
@@ -1872,7 +1951,7 @@ function setPartyHero(id,data){
   return member;
 }
 function worldFlags(){
-  return {western:player.western,southern:player.southern,hexers:player.hexers,relay:player.relay,fire:player.fire,scavenged:player.scavenged,zone:player.zone,cacheClaims:player.cacheClaims,checkpoint:player.checkpoint};
+  return {patrol:player.patrol,western:player.western,southern:player.southern,hexers:player.hexers,relay:player.relay,fire:player.fire,scavenged:player.scavenged,zone:player.zone,cacheClaims:player.cacheClaims,checkpoint:player.checkpoint};
 }
 function sendWorld(peer){
   const rows=encodeEnemies(encounters);
@@ -1904,11 +1983,21 @@ function applyWorldFlags(flags){
   const stage=readRelay(flags.relay);
   if(stage>player.relay&&state==='play'){notify(steps[stage-1].result,7);sound.play('save');}
   for(const key of ['western','southern','hexers'])player[key]=flags[key]===true;
+  const finaleReached=player.relay===2&&stage===3;
   player.relay=stage;
+  const previousMode=activeMode(player);
+  const previousCount=player.patrol[player.zone];
+  player.patrol=readPatrol(flags.patrol);
+  if(previousMode!==activeMode(player)&&state==='play'){
+    if(player.patrol.active)notify(patrolBrief(player),6);
+    else notify(previousCount!==player.patrol[player.zone]?'Hunt complete · Collect the bounty from the fallen target.':'Hunt ended.',5);
+  }
+  if(previousMode!==activeMode(player)&&$('rest').open)restLabels();
   player.checkpoint=readCheckpoint(flags);
   if(Array.isArray(flags.cacheClaims))player.cacheClaims=flags.cacheClaims.filter(id=>['beacon-tent','beacon-tail'].includes(id));
   player.fire=flags.fire===true;
   player.scavenged=flags.scavenged===true;
+  if(finaleReached)endStory();
 }
 function hostSpawn(){
   for(const [dx,dy] of [[-54,36],[54,36],[0,57],[-65,0],[65,0]]){
@@ -1944,8 +2033,9 @@ function arriveInHostWorld(packet){
   guestId=packet.id;
   const reserved=Array.isArray(packet.reserved)?packet.reserved:[];
   const saved=book.all().find(entry=>!reserved.includes(entry.id))??null;
-  guestSolo={western:!!saved?.western,southern:!!saved?.southern,hexers:!!saved?.hexers,relay:readRelay(saved?.relay),fire:saved?.fire===true,scavenged:saved?.scavenged===true,zone:saved?.zone??'watchfire',cacheClaims:saved?.cacheClaims??[],checkpoint:readCheckpoint(saved)};
+  guestSolo={patrol:readPatrol(saved?.patrol),western:!!saved?.western,southern:!!saved?.southern,hexers:!!saved?.hexers,relay:readRelay(saved?.relay),fire:saved?.fire===true,scavenged:saved?.scavenged===true,zone:saved?.zone??'watchfire',cacheClaims:saved?.cacheClaims??[],checkpoint:readCheckpoint(saved)};
   restore(saved);
+  player.relay=0;
   if(Object.hasOwn(zones,packet.flags?.zone))travelTo(packet.flags.zone);
   encounters.clear();
   player.x=clamp(packet.spawn.x,49,world.width-49);

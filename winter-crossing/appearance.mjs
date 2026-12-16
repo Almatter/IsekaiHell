@@ -1,4 +1,4 @@
-import {armorChoices,readArmor} from './saves.mjs?v=9';
+import {armorChoices,readArmor} from './saves.mjs?v=11';
 
 function color(hue,spread,value) {
   const lane=hue/60;
@@ -6,7 +6,7 @@ function color(hue,spread,value) {
   const channels=[[spread,mid,0],[mid,spread,0],[0,spread,mid],[0,mid,spread],[mid,0,spread],[spread,0,mid]][Math.floor(lane)];
   return channels.map(channel=>Math.max(0,Math.min(255,value-spread+channel)));
 }
-export function recolor(image,armor,{heroRows=false}={}) {
+export function recolor(image,armor,{heroRows=false,material}={}) {
   const look=readArmor(armor);
   const styles=Object.fromEntries(Object.entries(look).map(([part,id])=>[part,armorChoices[part].find(choice=>choice.id===id)]));
   if (look.cloak==='glacier'&&look.plate==='steel'&&look.trim==='brass') return image;
@@ -22,11 +22,14 @@ export function recolor(image,armor,{heroRows=false}={}) {
     if(!data[i+3] || max<33) continue;
     const hue=spread<1?0:((max===r?(g-b)/spread:max===g?(b-r)/spread+2:(r-g)/spread+4)*60+360)%360;
     let picked;
-    if(spread>=19&&hue>=143&&hue<=214) {
+    const leather=material==='Light'&&hue>=10&&hue<34&&max<152&&spread>11;
+    const cloth=material==='Cloth'&&spread<32&&max>42&&max<185;
+    if(spread>=12&&hue>=143&&hue<=214) {
       if(look.cloak!=='glacier') picked=styles.cloak;
-    } else if(hue>=35&&hue<=63&&spread>=34&&r<230) {
+    } else if(hue>=34&&hue<=63&&spread>=25&&r<230) {
       if(look.trim!=='brass') picked=styles.trim;
-    } else if(max>=84&&spread<=Math.max(20,max*.16)) {
+    } else if(leather||cloth||(max>=84&&spread<=Math.max(20,max*.16))) {
+      if(material==='Portrait'&&i<image.width*image.height*.32*4)continue;
       if(look.plate!=='steel') picked=styles.plate;
     }
     if(!picked) continue;

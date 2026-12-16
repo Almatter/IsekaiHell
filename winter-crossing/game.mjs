@@ -1,8 +1,8 @@
 import {spriteKey,createLightPlayer,publishedProfile,localProfile,sampleClip,attackProgress,makeLightScratch,paintLight} from './light-sprites.mjs?v=11';
 import {createSoundscape} from './audio.mjs?v=7';
 import {clamp,loadImage,terrainRenderer,world} from './terrain.mjs?v=9';
-import {armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=10';
-import {recolor} from './appearance.mjs?v=9';
+import {armorChoices,cleanName,createSaveBook,portraits,readArmor,readCheckpoint} from './saves.mjs?v=11';
+import {recolor} from './appearance.mjs?v=10';
 import {createInvite,createLinkedCoop,roomFromLink} from './invites.mjs?v=7';
 import {castTiming,crossbowBash,crossesContact,inArc,resolveGuard} from './combat.mjs?v=7';
 import {characterGrade,fieldValues,grades,itemName,kitInventory,powerNames,protection,readStats,startingKits,statDescriptions,statNames,upgradeCost,weapons as kit} from './progression.mjs?v=9';
@@ -364,7 +364,9 @@ $('chat-form').addEventListener('submit',event=>{
   chatSentAt=now;input.value='';$('chat-length').textContent='0 / '+chatLimit;
 });
 function costume(armor,gear){
-  if(protection[gear]?.type==='Light'&&lightBlade)return {bow:recolor(lightBow,armor),blade:recolor(lightBlade,armor),action:recolor(lightAction,armor)};
+  const material=protection[gear]?.type;
+  const dye=image=>recolor(image,armor,{material});
+  if(material==='Light'&&lightBlade)return {bow:dye(lightBow),blade:dye(lightBlade),motion:dye(lightAction)};
   const recoil=recolor(recoilAtlas,armor);
   twoRowArt.add(recoil);
   return {
@@ -380,7 +382,10 @@ function makeArmorOptions(){
   for(const [part,options] of Object.entries(armorChoices)){
     const group=document.createElement('fieldset');
     const legend=document.createElement('legend');
-    legend.textContent={cloak:'Cloak',plate:'Armor plates',trim:'Metal trim'}[part];
+    legend.textContent={cloak:'Cloak',plate:'Armor',trim:'Trim'}[part];
+    const selected=document.createElement('span');
+    selected.id='dye-'+part;
+    legend.append(selected);
     group.append(legend);
     for(const option of options){
       const label=document.createElement('label');
@@ -388,7 +393,9 @@ function makeArmorOptions(){
       const swatch=document.createElement('i');
       swatch.style.setProperty('--swatch',option.color);
       input.type='radio';input.name=part;input.value=option.id;
-      label.append(input,swatch,document.createTextNode(option.label));
+      label.title=option.label;
+      input.setAttribute('aria-label',option.label);
+      label.append(input,swatch);
       group.append(label);
     }
     $('armor-choices').append(group);
@@ -401,78 +408,134 @@ function portraitSource(id){
   }
   return portraitImages.get(id);
 }
+function draftKit(){
+  return characterOrigin==='new'?startingKits[$('kit-select').value]:player;
+}
+function drawFieldPreview(){
+  const preview=$('field-preview'),output=preview.getContext('2d');
+  const {gear,weapon}=draftKit(),material=protection[gear].type;
+  const facing=appearanceDraft.facing;
+  const sheet=weapon==='staff'?staffAtlas:material!=='Light'?atlas:weapon==='crossbow'?lightBow:lightBlade;
+  const w=sheet.width/4,h=sheet.height/4;
+  const cell=document.createElement('canvas');
+  cell.width=w;cell.height=h;
+  cell.getContext('2d').drawImage(sheet,facing*w,0,w,h,0,0,w,h);
+  output.clearRect(0,0,preview.width,preview.height);
+  output.drawImage(recolor(cell,appearanceDraft.armor,{material:weapon==='staff'?'Cloth':material}),0,0,384,384);
+  preview.setAttribute('aria-label',itemName(weapon)+' · '+itemName(gear)+' · '+['Front','Right','Back','Left'][facing]);
+}
+function setPreview(field){
+  $('field-preview').hidden=!field;
+  $('turn-left').hidden=$('turn-right').hidden=!field;
+  $('change-view').textContent=field?'Close-up':'Field view';
+  if(field)drawFieldPreview();
+}
+function creatorPanel(training){
+  $('starting-kit').hidden=!training;
+  $('appearance-panel').hidden=training;
+  $('tab-training').setAttribute('aria-pressed',String(training));
+  $('tab-appearance').setAttribute('aria-pressed',String(!training));
+  document.querySelector('.creator-scroll').scrollTop=0;
+  setPreview(training);
+}
+$('tab-appearance').onclick=()=>creatorPanel(false);
+$('tab-training').onclick=()=>creatorPanel(true);
+$('change-view').onclick=()=>setPreview($('field-preview').hidden);
+for(const [id,step] of [['turn-left',-1],['turn-right',1]]){
+  $(id).onclick=()=>{
+    appearanceDraft.facing=(appearanceDraft.facing+step+4)%4;
+    drawFieldPreview();
+  };
+}
 async function drawPortrait(){
   const revision=++portraitRevision;
-  const portrait=$('portrait'), confirm=$('confirm-character');
-  const id=appearanceDraft.portrait;
-  const gear=characterOrigin==='new'?startingKits[$('kit-select').value].gear:player.gear;
-  const style=protection[gear]?.type;
-  const armor={...appearanceDraft.armor};
-  confirm.disabled=true;
+  const portrait=$('portrait'),id=appearanceDraft.portrait;
+  const armor=appearanceDraft.armor;
+  for(const [part,value] of Object.entries(armor)){
+    $('dye-'+part).textContent=armorChoices[part].find(option=>option.id===value).label;
+  }
+  if(!$('field-preview').hidden)drawFieldPreview();
+  $('portrait-retry').hidden=true;
+  portrait.setAttribute('aria-busy','true');
   try{
     const image=await portraitSource(id);
-    const outfit=await portraitSource(style==='Cloth'?'outfit-cloth':style==='Heavy'?'outfit-heavy':'outfit-light');
-    if(revision!==portraitRevision||!$('character').open) return;
+    if(revision!==portraitRevision||!$('character').open)return;
     const output=portrait.getContext('2d');
     output.clearRect(0,0,portrait.width,portrait.height);
-    const final=recolor(image,armor);
-    const outfitScale=Math.min(570/outfit.width,portrait.height/outfit.height);
-    output.drawImage(recolor(outfit,armor),(582-outfit.width*outfitScale)/2,portrait.height-outfit.height*outfitScale,outfit.width*outfitScale,outfit.height*outfitScale);
-    output.save();
-    output.beginPath();output.arc(656,142,91,0,Math.PI*2);output.clip();
-    output.fillStyle='#172d3f';output.fillRect(565,51,182,182);
-    output.drawImage(final,image.width*.22,image.height*.025,image.width*.56,image.height*.45,565,51,182,182);
-    output.restore();
-    output.beginPath();output.arc(656,142,91,0,Math.PI*2);
-    output.lineWidth=3;output.strokeStyle='#bd9b69';output.stroke();
-    portrait.setAttribute('aria-label',id+' face and '+style.toLowerCase()+' outfit preview');
-    confirm.disabled=false;
-  }catch(error){
-    if(revision===portraitRevision){
-      $('character-title').textContent='Portrait could not load';
-      console.error(error);
-    }
+    output.drawImage(recolor(image,armor,{material:'Portrait'}),0,portrait.height-image.height);
+    portrait.setAttribute('aria-label',id+' hero portrait');
+  }catch{
+    if(revision!==portraitRevision)return;
+    portrait.getContext('2d').clearRect(0,0,portrait.width,portrait.height);
+    $('portrait-retry').hidden=false;
+  }finally{
+    if(revision===portraitRevision)portrait.setAttribute('aria-busy','false');
   }
 }
+$('portrait-retry').onclick=()=>void drawPortrait();
 function openCharacter(origin){
   characterOrigin=origin;
-  appearanceDraft={portrait:player.portrait,armor:readArmor(player.armor)};
+  appearanceDraft={portrait:player.portrait,armor:readArmor(player.armor),facing:0};
   $('character-title').textContent=origin==='new'?'The Survivor':'Refit armor';
   $('confirm-character').textContent=origin==='new'?'Begin crossing':'Wear this armor';
+  $('cancel-character').hidden=origin==='new'&&coopStarted;
+  $('cancel-character').textContent=origin==='new'?'Title':'Cancel';
   $('character-name').value=player.name;
-  $('starting-kit').hidden=origin!=='new';
+  $('character-name').setCustomValidity('');
+  $('creator-tabs').hidden=origin!=='new';
   const form=$('character-form');
   form.elements.namedItem('portrait').value=appearanceDraft.portrait;
-  for(const [part,value] of Object.entries(appearanceDraft.armor)) form.elements.namedItem(part).value=value;
+  for(const [part,value] of Object.entries(appearanceDraft.armor))form.elements.namedItem(part).value=value;
   if(origin==='new'){
     $('kit-select').value='scout';
     $('training-select').value=startingKits.scout.training;
     updateKitSummary();
   }
+  creatorPanel(false);
   $('character').showModal();
+  $(origin==='new'?'tab-appearance':'change-view').focus({preventScroll:true});
   void drawPortrait();
 }
+$('cancel-character').onclick=()=>{
+  $('character').close();
+  if(characterOrigin==='new'){
+    display('title');sound.state('title');updateTitle();
+  }
+};
 makeArmorOptions();
 for(const [id,entry] of Object.entries(startingKits)) $('kit-select').add(new Option(entry.name,id));
 for(const name of statNames)$('training-select').add(new Option(name+' +1 grade',name));
+function trainedStats(selected){
+  const stats=readStats(selected.stats);
+  stats[$('training-select').value]++;
+  return stats;
+}
 function updateKitSummary(){
   const selected=startingKits[$('kit-select').value];
-  const training=$('training-select');
-  const trained={...selected.stats,[training.value]:selected.stats[training.value]+1};
+  const trained=trainedStats(selected);
   const values=fieldValues(trained,selected.gear);
-  sheetDefinition('kit-stats',[...statNames.map(name=>[name,grades[selected.stats[name]]+(trained[name]!==selected.stats[name]?' → '+grades[trained[name]]:'')]),['Character grade',characterGrade(trained)],['Health',values.health],['Stamina',values.stamina],['Focus',values.focus]]);
-  $('kit-summary').textContent=itemName(selected.weapon)+' · '+itemName(selected.gear)+' ('+protection[selected.gear].type+') · '+(powerNames[selected.spell]?'F · '+powerNames[selected.spell]:'No magic');
+  sheetDefinition('kit-stats',statNames.map(name=>[name,grades[selected.stats[name]]+(trained[name]!==selected.stats[name]?' → '+grades[trained[name]]:'')]));
+  const rows=$('kit-stats').querySelectorAll('dd');
+  statNames.forEach((name,i)=>{
+    rows[i].style.setProperty('--fill',trained[name]*33.333+'%');
+    rows[i].classList.toggle('trained',trained[name]!==selected.stats[name]);
+  });
+  sheetDefinition('kit-vitals',[['Grade',characterGrade(trained)],['Health',values.health],['Stamina',values.stamina],['Focus',values.focus]]);
+  $('kit-summary').textContent=itemName(selected.weapon)+' · '+itemName(selected.gear)+' · '+powerNames[selected.spell];
   $('training-summary').textContent=statDescriptions[$('training-select').value];
 }
 $('kit-select').addEventListener('change',()=>{
   $('training-select').value=startingKits[$('kit-select').value].training;
   updateKitSummary();
-  void drawPortrait();
+  setPreview(true);
 });
 $('training-select').addEventListener('change',updateKitSummary);
 $('character-form').addEventListener('change',event=>{
   const {name,value}=event.target;
-  if(name==='portrait'&&portraits.includes(value)) appearanceDraft.portrait=value;
+  if(name==='portrait'&&portraits.includes(value)){
+    appearanceDraft.portrait=value;
+    setPreview(false);
+  }
   else if(name in armorChoices) appearanceDraft.armor=readArmor({...appearanceDraft.armor,[name]:value});
   else return;
   $('character-title').textContent=characterOrigin==='new'?'The Survivor':'Refit armor';
@@ -486,7 +549,6 @@ $('character-form').addEventListener('submit',event=>{
   player.name=name;
   player.armor=readArmor(appearanceDraft.armor);
   player.portrait=appearanceDraft.portrait;
-  updateAppearance();
   $('character').close();
   if(characterOrigin==='new'){
     player.kit=$('kit-select').value;
@@ -495,18 +557,24 @@ $('character-form').addEventListener('submit',event=>{
     player.inventory=kitInventory(player.kit);
     player.powerRanks=learnRanks(null,player.inventory.powers);
     player.powerTier=0;
-    player.stats=readStats(chosen.stats);
-    player.stats[$('training-select').value]++;
+    player.stats=trainedStats(chosen);
     player.field=fieldValues(player.stats,player.gear);
     player.hp=player.field.health;player.stamina=player.field.stamina;player.focus=player.field.focus;
-    updateAppearance();
-    restSave();
+  }
+  updateAppearance();
+  restSave();
+  if(characterOrigin==='new'){
     display('play');
     if(coopStarted) coop.send({kind:'ready'});
   }
+  if(!storageOk)notify('This browser could not save the hero.');
   updateHud();
 });
-$('character-name').addEventListener('input',event=>event.target.setCustomValidity(''));
+$('character-name').addEventListener('input',event=>{
+  const input=event.target;
+  input.setCustomValidity('');
+  if(!event.isComposing&&Array.from(input.value).length>28)input.value=Array.from(input.value).slice(0,28).join('');
+});
 const powerDesc={
   shadow:'Break pursuit and hide from the stalkers.',
   ward:'Absorb most of the next blow.',
@@ -1259,6 +1327,10 @@ function lightHero(who,d,x,y,opts){
 function hero(who=player){
   const other=who!==player;
   const art=other?who.art:playerArt;
+  if(who.weapon==='staff'&&!art.staff){
+    const dye=image=>recolor(image,who.armor,{material:'Cloth'});
+    art.staff={idle:dye(staffAtlas),sneak:dye(staffSneak),run:dye(staffRun),reaction:dye(staffReaction)};
+  }
   const x=other?who.viewX:who.x,y=other?who.viewY:who.y;
   if(!other&&['waking','intro','reveal','customization'].includes(state)){
     const key=state==='waking'?(wake<.52?0:1):state==='intro'?1:state==='reveal'&&wake<.48?2:3;
@@ -1271,26 +1343,26 @@ function hero(who=player){
   if(other||state==='play')heroAura(who,x,y);
   if(protection[who.gear]?.type==='Light')lightHero(who,d,x,y,opts);
   else if(!other&&state==='death'){
-    if(who.weapon==='staff')actorFrame(staffReaction,3,d,x,y,143,opts);
+    if(who.weapon==='staff')actorFrame(art.staff.reaction,3,d,x,y,143,opts);
     else actorFrame(art.idle,2,0,x,y,143,opts);
   }else if(who.weapon==='staff'){
     const action=who.action?.kind,time=who.action?.t??0;
-    if(who.hurt>0||who.block>0)timedPoses(x,y,143,[[0,staffReaction,2,d],[.24,staffAtlas,who.guard?3:0,d]],.36-who.hurt,opts);
+    if(who.hurt>0||who.block>0)timedPoses(x,y,143,[[0,art.staff.reaction,2,d],[.24,art.staff.idle,who.guard?3:0,d]],.36-who.hurt,opts);
     else if(action==='dodge'){
       const heading=who.action.heading??d;
-      timedPoses(x,y,143,[[0,staffSneak,0,heading],[.045,staffSneak,3,heading],[.25,staffRun,1,heading],[.33,staffAtlas,0,heading]],time,opts);
+      timedPoses(x,y,143,[[0,art.staff.sneak,0,heading],[.045,art.staff.sneak,3,heading],[.25,art.staff.run,1,heading],[.33,art.staff.idle,0,heading]],time,opts);
     }else if(action==='cast'){
-      timedPoses(x,y,143,[[0,staffReaction,0,d],[.205,staffReaction,1,d],[.39,staffAtlas,0,d]],time,opts);
+      timedPoses(x,y,143,[[0,art.staff.reaction,0,d],[.205,art.staff.reaction,1,d],[.39,art.staff.idle,0,d]],time,opts);
     }else if(action==='attack'){
       const heading=who.action.heading??d,contact=kit.staff.windup;
-      timedPoses(x,y,143,[[0,staffAtlas,3,heading],[contact-.035,staffAtlas,2,heading],[contact+.14,staffAtlas,0,heading]],time,opts);
-    }else if(who.guard&&who.moving)cycle(staffAtlas,[[3,d],[1,d],[3,d],[0,d]],who.walk*3,x,y,143,opts);
-    else if(who.guard)actorFrame(staffAtlas,3,d,x,y,143,opts);
-    else if(who.crouch&&who.moving)cycle(staffSneak,[[1,d],[0,d],[2,d],[0,d]],who.walk*4,x,y,143,opts);
-    else if(who.crouch)actorFrame(staffSneak,0,d,x,y,143,opts);
-    else if(who.sprint&&who.moving)cycle(staffRun,[[0,d],[1,d],[2,d],[3,d]],who.walk*4,x,y,143,opts);
-    else if(who.moving)cycle(staffAtlas,[[1,d],[0,d]],who.walk*3,x,y,143,opts);
-    else actorFrame(staffAtlas,0,d,x,y,143,opts);
+      timedPoses(x,y,143,[[0,art.staff.idle,3,heading],[contact-.035,art.staff.idle,2,heading],[contact+.14,art.staff.idle,0,heading]],time,opts);
+    }else if(who.guard&&who.moving)cycle(art.staff.idle,[[3,d],[1,d],[3,d],[0,d]],who.walk*3,x,y,143,opts);
+    else if(who.guard)actorFrame(art.staff.idle,3,d,x,y,143,opts);
+    else if(who.crouch&&who.moving)cycle(art.staff.sneak,[[1,d],[0,d],[2,d],[0,d]],who.walk*4,x,y,143,opts);
+    else if(who.crouch)actorFrame(art.staff.sneak,0,d,x,y,143,opts);
+    else if(who.sprint&&who.moving)cycle(art.staff.run,[[0,d],[1,d],[2,d],[3,d]],who.walk*4,x,y,143,opts);
+    else if(who.moving)cycle(art.staff.idle,[[1,d],[0,d]],who.walk*3,x,y,143,opts);
+    else actorFrame(art.staff.idle,0,d,x,y,143,opts);
   }else if(who.block>0){
     timedPoses(x,y,143,[[0,art.recoil,1,d],[.145,art.guard,3,d]],.23-who.block,opts);
   }else if(who.hurt>0){

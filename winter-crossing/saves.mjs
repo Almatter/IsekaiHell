@@ -11,16 +11,22 @@ export const armorChoices = Object.freeze({
     {id:'oxblood',label:'Oxblood',color:'#ac4955',hue:350},
     {id:'standard',label:'Rotian blue',color:'#555f9a',hue:231},
     {id:'gold',label:'Burnished gold',color:'#c99754',hue:36},
+    {id:'pine',label:'Winter pine',color:'#358260',hue:150},
+    {id:'iris',label:'Dusk violet',color:'#9165b1',hue:274},
     {id:'ash',label:'Ash wool',color:'#979596',hue:225,saturation:.12}
   ],
   plate:[
     {id:'steel',label:'Polished steel',color:'#bac4ce'},
     {id:'black',label:'Blackened steel',color:'#4e5c69',hue:212,saturation:.45,shade:.27},
+    {id:'wine',label:'Garnet',color:'#995c69',hue:348,saturation:.92,shade:.28},
+    {id:'bronze',label:'Antique bronze',color:'#ac8754',hue:35,saturation:.93,shade:.17},
     {id:'blue',label:'Blue tempered',color:'#648cac',hue:206,saturation:.73,shade:.16}
   ],
   trim:[
     {id:'brass',label:'Aged brass',color:'#c59f62'},
     {id:'silver',label:'Silver edges',color:'#c6d5d9',hue:190,saturation:.20},
+    {id:'azure',label:'Ice silver',color:'#83cce3',hue:193,saturation:.51},
+    {id:'iron',label:'Dark iron',color:'#696a7c',hue:231,saturation:.22,shade:.43},
     {id:'red',label:'Copper edges',color:'#a96955',hue:16,saturation:.89}
   ]
 });

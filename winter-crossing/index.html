@@ -9,6 +9,7 @@
   <link rel="preload" href="./assets/cinzel.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./field-hud.css">
+  <link rel="stylesheet" href="./survivor.css">
   <title>Winter Crossing | Isekai Hell</title>
 </head>
 <body>
@@ -98,28 +99,51 @@
       <button id="leave">Leave</button>
     </div>
   </dialog>
-  <dialog id="character">
+  <dialog id="character" aria-labelledby="character-title">
     <form id="character-form" class="character-layout">
       <div class="portrait-stage">
-        <canvas id="portrait" width="768" height="1024" aria-label="Close-up of your chosen hero"></canvas>
+        <div class="astrolabe" aria-hidden="true"></div>
+        <canvas id="portrait" width="820" height="897" aria-label="Close-up of your chosen hero"></canvas>
+        <canvas id="field-preview" width="384" height="384" hidden aria-label="Field appearance"></canvas>
+        <div class="preview-controls">
+          <button type="button" id="turn-left" aria-label="Turn left" hidden>‹</button>
+          <button type="button" id="change-view">Field view</button>
+          <button type="button" id="turn-right" aria-label="Turn right" hidden>›</button>
+        </div>
+        <button type="button" hidden id="portrait-retry">Retry portrait</button>
       </div>
       <section class="character-controls">
-        <h2 id="character-title">The Survivor</h2>
-        <label for="character-name">Hero name</label>
-        <input id="character-name" name="name" required maxlength="56" autocomplete="off" spellcheck="false">
+        <header class="creator-head">
+          <h2 id="character-title">The Survivor</h2>
+          <label for="character-name">Hero name</label>
+          <input id="character-name" name="name" required maxlength="56" placeholder="Enter a name" autocomplete="off" spellcheck="false">
+        </header>
+        <nav id="creator-tabs" aria-label="Hero options">
+          <button id="tab-appearance" type="button" aria-controls="appearance-panel" aria-pressed="true">Appearance</button>
+          <button id="tab-training" type="button" aria-controls="starting-kit" aria-pressed="false">Kit &amp; training</button>
+        </nav>
+        <div class="creator-scroll">
+        <section id="appearance-panel">
         <fieldset class="choice-group"><legend>Portrait</legend>
           <label><input type="radio" name="portrait" value="neutral" checked> Androgynous</label>
           <label><input type="radio" name="portrait" value="feminine"> Feminine</label>
           <label><input type="radio" name="portrait" value="masculine"> Masculine</label>
         </fieldset>
         <div id="armor-choices"></div>
-        <section id="starting-kit" class="starting-kit">
-          <label>Starting kit<select id="kit-select" name="kit"></select></label>
-          <p id="kit-summary"></p><dl id="kit-stats" class="kit-stats" aria-label="Starting statistics"></dl>
-          <label>Extra training<select id="training-select" name="training"></select></label>
-          <p id="training-summary"></p>
         </section>
-        <div class="dialog-actions"><button id="confirm-character" class="primary" type="submit">Begin crossing</button></div>
+        <section id="starting-kit" class="starting-kit" hidden>
+          <label>Starting kit<select id="kit-select" name="kit"></select></label>
+          <p id="kit-summary"></p>
+          <label>Extra training<select id="training-select" name="training"></select></label>
+          <dl id="kit-stats" class="kit-stats" aria-label="Starting statistics"></dl>
+          <p id="training-summary"></p>
+          <dl id="kit-vitals" aria-live="polite"></dl>
+        </section>
+        </div>
+        <div class="dialog-actions">
+          <button id="cancel-character" type="button">Back</button>
+          <button id="confirm-character" class="primary" type="submit">Begin crossing</button>
+        </div>
       </section>
     </form>
   </dialog>
@@ -167,6 +191,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=21"></script>
+  <script type="module" src="./game.mjs?v=22"></script>
 </body>
 </html>

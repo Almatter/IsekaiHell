@@ -1,6 +1,6 @@
 import {readWatch} from './watch.mjs?v=2';
 import {readPatrol} from './patrols.mjs';
-import {readRelay} from './orders.mjs?v=4';
+import {readRelay} from './orders.mjs?v=5';
 import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=10';
 import {learnRanks} from './field-magic.mjs?v=10';
 
@@ -43,8 +43,9 @@ export function readArmor(value) {
 function number(value,min,max) {
   return Math.min(max,Math.max(min,Number.isFinite(value)?Math.floor(value):min));
 }
+import {readRun,isDrift} from './floes.mjs';
 export function readCheckpoint(value){
-  if(['start','watchfire','beacon','hornbach','quay','stair'].includes(value?.checkpoint))return value.checkpoint;
+  if(['inlet','outlet','start','watchfire','beacon','hornbach','quay','stair'].includes(value?.checkpoint))return value.checkpoint;
   return value?.fire===true?'watchfire':'start';
 }
 function validate(data) {
@@ -70,7 +71,7 @@ function validate(data) {
     powerRanks:learnRanks(data.powerRanks,inventory.powers),
     slots:Array.from({length:6},(_,i)=>inventory.powers.includes(data.slots?.[i])?data.slots[i]:null),
     powerTier:number(data.powerTier,0,5),
-    watch:readWatch(data.watch),zone:data.zone==='dial'&&data.relay===3?'dial':data.zone==='beacon'?'beacon':'watchfire',cacheClaims:Array.isArray(data.cacheClaims)?data.cacheClaims.filter(id=>['beacon-tail','beacon-tent'].includes(id)):[],
+    watch:readWatch(data.watch),run:readRun(data.run),zone:data.zone==='floes'?'floes':data.zone==='dial'&&data.relay===3?'dial':data.zone==='beacon'?'beacon':'watchfire',cacheClaims:Array.isArray(data.cacheClaims)?[...new Set(data.cacheClaims)].filter(id=>isDrift(id)||['beacon-tail','beacon-tent'].includes(id)):[],
     patrol:readPatrol(data.patrol),western:data.western===true,southern:data.southern===true,hexers:data.hexers===true||readRelay(data.relay)>1,
     checkpoint:readCheckpoint(data),relay:readRelay(data.relay),
     relic:data.relic===true,scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
@@ -128,7 +129,7 @@ export function restoreHeroFile(text,trial,book){
   const hero=file.hero;
   if(!hero||typeof hero.kit!=='string'||!Object.hasOwn(startingKits,hero.kit)||!cleanName(hero.name)||
      hero.economy!==1||!hero.stats||!hero.inventory||!['weapons','powers','armor'].every(k=>Array.isArray(hero.inventory[k])&&hero.inventory[k].every(v=>typeof v==='string'))||
-     !['watchfire','beacon','dial'].includes(hero.zone)||!['start','watchfire','beacon','hornbach','quay','stair'].includes(hero.checkpoint)||
+     !['floes','watchfire','beacon','dial'].includes(hero.zone)||!['inlet','outlet','start','watchfire','beacon','hornbach','quay','stair'].includes(hero.checkpoint)||
      !Number.isInteger(hero.renown)||!Number.isInteger(hero.rank))throw Error('This hero file is incomplete.');
   const copy=validate({...hero,id:crypto.randomUUID()});
   if(!book.save(copy))throw Error('Could not store this hero. Check browser storage.');

@@ -12,6 +12,8 @@ export const steps=[
 ];
 export const readRelay=value=>Number.isInteger(value)&&value>=0&&value<=steps.length?value:0;
 export const camps={
+  inlet:{id:'inlet',zone:'floes',name:'Ice Landing',x:210,y:3520,radius:112},
+  outlet:{id:'outlet',zone:'floes',name:'Last Anchorage',x:9310,y:3280,radius:112},
   quay:{id:'quay',zone:'dial',name:'Lantern Quay',x:250,y:820,radius:112},
   stair:{id:'stair',zone:'dial',name:'East Stair',x:2315,y:862,radius:112},
   start:{id:'start',zone:'watchfire',name:'Fallen Company',x:350,y:460,radius:105},
@@ -19,9 +21,10 @@ export const camps={
   beacon:{id:'beacon',zone:'beacon',name:'Western Landing',x:244,y:876,radius:108},
   hornbach:{id:'hornbach',zone:'beacon',name:'Hornbach Signal',x:466,y:224,radius:105}
 };
-export const gates={dial:['quay','stair'],watchfire:['start','watchfire'],beacon:['beacon','hornbach']};
-export const cleared=w=>w.zone==='dial'?w.watch?.finished===true:w.zone==='watchfire'?w.scavenged&&w.western:w.hexers&&w.relay===steps.length;
+export const gates={floes:['inlet','outlet'],dial:['quay','stair'],watchfire:['start','watchfire'],beacon:['beacon','hornbach']};
+export const cleared=w=>w.zone==='floes'?!!w.run?.complete:w.zone==='dial'?w.watch?.finished===true:w.zone==='watchfire'?w.scavenged&&w.western:w.hexers&&w.relay===steps.length;
 export function activeCamps(w){
+  if(w.zone==='watchfire')return cleared(w)?[camps.watchfire]:[];
   const [first,last]=gates[w.zone];
   return cleared(w)?[camps[first],camps[last]]:[camps[first]];
 }
@@ -63,15 +66,16 @@ export function objective(w,enemies=[]){
     const west=w.zone==='watchfire',prefix=west?'western-':'beacon-hex-';
     const group=[...enemies].filter(e=>e.active&&e.hp>0&&e.id.startsWith(prefix));
     const point=group[0]??(west?{x:822,y:414}:{x:1510,y:510});
-    return (west?'Clear the western patrol':'Break the hexer screen')+bearing(w,point);
+    return (west?'Defeat the gate warden':'Break the hexer screen')+bearing(w,point);
   }
   const point=target(w);
   return point?point.objective+bearing(w,point):'Reach Hornbach Signal';
 }
 export function journal(w){
+  if(w.zone==='floes')return w.run.complete?'The east arch leads to Hornbach’s relay. Take the southeast shrine to venture onto deeper ice.':'Defeat both marked sentries at six of the eight outposts and recover their logs. They reveal the warden near the east arch. Bring it down to open both routes.';
   if(w.zone==='watchfire'){
     if(!w.scavenged)return 'Search the fallen company for the captain’s sealed orders.';
-    if(!w.western)return 'Clear the Horde patrol between the fallen company and the eastern gate. Their defeat opens the Last Watchfire.';
+    if(!w.western)return 'Defeat the gate warden on the western road. Its fall opens the Last Watchfire.';
     return 'The pass is clear. Rest at the Last Watchfire before taking the dispatch through the east gate.';
   }
   if(cleared(w))return steps.at(-1).result+' Rest at Hornbach Signal beside the northwest arch.';
@@ -79,6 +83,7 @@ export function journal(w){
   return (w.relay?steps[w.relay-1].result+' ':'')+(target(w)?.orders??'Clear the hexers at the northeast stairs.');
 }
 export function sideOrders(w){
+  if(w.zone==='floes')return Array.from({length:8},(_,i)=>[w.cacheClaims.includes('drift-'+i),'Search outpost '+(i+1)+' of 8, numbered north to south.']);
   return w.zone==='watchfire'?
     [[w.relic,'Recover Sylithia’s reliquary beside the fallen company.'],[w.southern,'Clear the southern bandits to learn Rimecut Reversal (E).']]:
     [[w.cacheClaims.includes('beacon-tent'),'Salvage the crossbow in the southern tent.'],[w.cacheClaims.includes('beacon-tail'),'Recover Radiant Lance and Black Tide (D) from the southeast ruins.']];

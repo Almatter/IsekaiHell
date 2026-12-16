@@ -128,19 +128,43 @@ function outfit(who,view,large){
   while(colors.size>22)colors.delete(colors.keys().next().value);
   return result;
 }
-function legs(c,v,side,north,shape){
+// The stance and torso share the attack clock, including charging and stagger.
+function weight(who,v){
+  const a=who.action,blade=who.weapon,p=v.plant??={};
+  const hit=smooth((who.hurt||0)/.36);
+  let load=0,drive=0,turn=1;
+  if(a?.kind==='attack'||a?.kind==='bash'){
+    const b=a.kind==='bash'?crossbowBash:a.beat??beat(blade,a.step,who.rank);
+    const recovery=(a.t-b.windup)/(b.end+(a.charged?.1:0)-b.windup);
+    const power=blade==='heavy'?1.2:blade==='dirk'?.64:blade==='crossbow'?.36:.92;
+    load=power*smooth(a.t/(b.windup*.7))*(1-smooth((recovery-.14)/.86));
+    drive=a.holding?0:load*smooth((a.t/b.windup-.49)/.54);
+    turn=a.step%2?-1:1;
+  }
+  p.shift=drive*11-load*4-6*hit;
+  p.turn=turn;p.spread=load*7+drive*5;p.sink=load*5-drive*2+hit*4;
+  return p;
+}
+function legs(c,v,side,north,shape,p){
+  const hip=side?v.world[1]+4:v.axis[17]+9;
+  const plant=(sign,y)=>{
+    const u=clamp((y-hip)/Math.max(1,223-hip)),lead=sign*p.turn;
+    const dx=(side?p.shift:p.turn*p.sink*.7)*(1-u)+lead*p.spread*u*(side?1:.42);
+    const dy=p.sink*(1-u)+(side?0:lead*(north?-1:1)*p.spread*u*.32);
+    c.translate(dx,dy);
+  };
   if(side){
     for(const which of ['far','near']){
       const idx=rig.ids.get(which+'Thigh'),boot=rig.ids.get(which+'Boot');
       for(const j of [idx,boot]){
         const b=rig.bones[j],p=j*3,w=v.world;
-        c.save();c.translate(w[p],w[p+1]);c.rotate(w[p+2]);
+        c.save();plant(which==='near'?1:-1,w[p+1]);c.translate(w[p],w[p+1]);c.rotate(w[p+2]);
         if(j===idx)c.drawImage(rig.atlas,...b.rect,b.x,b.y-3,b.w,b.h+6);
         else{
           const {width:W,height:H}=shape.boot;
           c.drawImage(shape.boot,0,0,W,H*.76,-10,-6,32,b.h*.76+4);
           const k=which==='near'?0:3;
-          c.restore();c.save();c.translate(v.feet[k],v.feet[k+1]);c.rotate(v.feet[k+2]);
+          c.restore();c.save();plant(which==='near'?1:-1,v.feet[k+1]);c.translate(v.feet[k],v.feet[k+1]);c.rotate(v.feet[k+2]);
           c.drawImage(shape.boot,0,H*.65,W,H*.35,-10,-b.h*.06,32,b.h*.36);
         }
         c.restore();
@@ -150,7 +174,7 @@ function legs(c,v,side,north,shape){
     const parts=rig.axial.views[north?'north':'south'].parts,a=v.axis;
     for(const i of [0,2,1,3]){
       const j=i*4,w=a[j+2],h=a[j+3];
-      c.save();c.translate(a[j]+w/2,a[j+1]);c.rotate(v.axisAngles[i]);
+      c.save();plant(i<2?1:-1,a[j+1]);c.translate(a[j]+w/2,a[j+1]);c.rotate(v.axisAngles[i]);
       if(i%2)c.drawImage(shape.boot,-9,-6,18,h+7);
       else c.drawImage(rig.axial.atlas,...parts.thigh,-w/2,-2,w,h+3);
       c.restore();
@@ -183,29 +207,31 @@ function body(c,who,v,view,large,now){
   const great=weapon==="heavy"&&!large;
   const bow=!large&&weapon==='crossbow',staff=!large&&weapon==='staff';
   const timing=kind==='cast'?castTiming:kind==='bash'?crossbowBash:kind==='attack'?(action.beat??beat(weapon,action.step,who.rank)):weapons[weapon];
-  const t=action?.t||0,wind=timing.windup,end=timing.end+(action?.charged?.16:0);
+  const t=action?.t||0,wind=timing.windup,end=timing.end+(action?.charged?.1:0);
   const active=['attack','bash','cast'].includes(kind);
   const prep=active?smooth(t/(wind*.76)):0;
   const strike=active&&!action.holding?smooth((t-wind*.73)/(wind*.33)):0;
-  const finish=active?smooth((t-wind)/(end-wind)):0;
-  const lift=prep*(1-finish),push=strike*(1-finish),brace=v.guardWeight;
+  const recovery=(t-wind)/(end-wind);
+  const finish=active?smooth((recovery-.09)/.91):0;
+  const trail=active&&!action.holding?Math.sin(Math.PI*clamp(recovery/.58)):0;
+  const lift=prep*(1-finish),push=strike*(1-finish)+(bow?0:trail*.13),brace=v.guardWeight;
   const cycle=v.stridePhase*2*Math.PI;
-  const walk=v.walkWeight*Math.cos(cycle-.25);
-  const follow=v.walkWeight*Math.sin(cycle-.45);
+  const walk=v.walkWeight*(1-.85*lift)*Math.cos(cycle-.25);
+  const follow=v.walkWeight*(1-.8*lift)*Math.sin(cycle-.45);
   const run=v.runWeight;
   const ax=v.axis,w=v.world;
   const x=side?w[0]:ax[16]+ax[18]/2,y=side?w[1]+4:ax[17]+9;
   const roll=kind==='dodge'?Math.sin(t/.295*Math.PI):0;
   const sequence=kind==='attack'?action.step||0:0;
   const backhand=sequence%2===1?-1:1;
-  const windTorso=active?(great?.23:staff?.17:bow?.06:.145)*(push*2-lift)*backhand:0;
+  const windTorso=active?(great?.23:staff?.17:bow?.06:.145)*(push*2-lift)*(side?1:backhand):0;
   const tilt=windTorso*(side?1:north?-1:1)+(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
   const build=shape.build,width=[1,.93,1.16][build];
   const coatW=large?[67,67,75][build]:(side?[34,36,39]:[55,56,63])[row]*width,coatH=large?66:55;
   const skirtW=(side?[39,46,40]:[56,77,61])[row]*(build===2?1.12:1),skirtH=[43,69,49][row];
   c.save();c.translate(x,y);
   if(!large){
-  c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.45+follow*(row===1?.08:.037));
+  c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.45-windTorso*.55+follow*(row===1?.08:.037));
   c.drawImage(shape.waist,-skirtW/2,-9,skirtW,skirtH);c.restore();
   c.rotate(tilt);
   const breath=Math.sin(now*2.4)*.55;
@@ -228,6 +254,10 @@ function body(c,who,v,view,large,now){
     angle=side?-2.63-1.31*lift+2.47*push+.05*follow:hand*(2.5+.42*lift-2.02*push);
   }else if(weapon==='sword'&&!active&&!brace)angle=(side?-1:hand*-1)*1.04;
   if(kind==='attack'){
+    if(side&&!bow){
+      hx+=push*5-(lift-push)*(great?14:8);
+      hy+=trail*(sequence%2?-9:8);
+    }
     const arc=hand*(side?1:.8),sweep=push*2-lift;
     if(great){
       if(sequence===1){angle+=arc*(2.05*lift-4.3*push);hy+=21*lift-38*push;}
@@ -249,8 +279,20 @@ function body(c,who,v,view,large,now){
       angle-=hand*kick*(sequence===2?.35:.17);
     }
   }
-  const shoulders=(side?6:19)*width;
-  const supportX=side?(bow?32:4+sway):(-hand)*(bow?5:29);
+  // Bridge early combo cancels from the visible grip, taking the shorter angular path.
+  if(!large){
+    const last=v.grip,link=kind==='attack'&&last?.weapon===weapon&&last.view===view&&last.kind==='attack';
+    if(link&&sequence!==last.sequence&&now-last.now<.12)v.bridge=last;
+    if(!link||t>wind*.64)v.bridge=null;
+    if(v.bridge){
+      const prior=v.bridge,mix=1-smooth(t/(wind*.64));
+      hx+=(prior.hx-hx)*mix;hy+=(prior.hy-hy)*mix;
+      angle+=Math.atan2(Math.sin(prior.angle-angle),Math.cos(prior.angle-angle))*mix;
+    }
+    v.grip={weapon,kind,view,sequence,now,hx,hy,angle};
+  }
+  const shoulders=(side?6+backhand*(lift*4-push*9):19-4*lift)*width;
+  const supportX=side?(bow?32:4+sway+lift*10-push*22):(-hand)*(bow?5:29);
   const items=shape.items;
   const supportY=side?(bow?-16+follow*2-run*8:10-run*11-follow*2):bow?-6+walk*4-run*6:12-walk*4-run*6;
   function support(){arm(c,items,-hand*shoulders,-31,great?hx+14*Math.sin(angle):supportX,great?hy-14*Math.cos(angle):supportY-ready*20,hand,null,0);}
@@ -292,7 +334,11 @@ function paint(c,who,v,x,y,scale,now,large=false){
   c.scale(v.heading===3?-scale:scale,scale);
   if(who.alive===false||who.hp===0)c.rotate(1.48);
   c.translate(-128,-228);
-  if(!large)legs(c,v,view===1,view===2,outfit(who,view,false));
+  if(!large){
+    const p=weight(who,v);
+    legs(c,v,view===1,view===2,outfit(who,view,false),p);
+    c.translate(view===1?p.shift:p.turn*p.sink*.7,p.sink);
+  }
   body(c,who,v,view,large,now);
   c.restore();
 }

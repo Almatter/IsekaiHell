@@ -1,4 +1,4 @@
-import {cleared} from './orders.mjs?v=2';
+import {cleared} from './orders.mjs?v=5';
 
 const tactics=[
   {name:'The Calling',rule:'Patrols move faster and alert their group on sight.'},
@@ -6,7 +6,7 @@ const tactics=[
   {name:'White Hunt',rule:'The Horde pursues 30% faster and farther.'}
 ];
 const routes={
-  watchfire:[['western','Western road'],['southern','Southern ice']],
+  watchfire:[['scouts','Western road'],['southern','Southern ice']],
   beacon:[['beacon-bank','Western bank'],['beacon-tent','Signal tent'],['beacon-screen','Keep approach'],['beacon-hex','Northeast relay'],['beacon-tail','Southeast ruins']]
 };
 // Each omitted pair gives a different three-group route. The tactics rotate independently.

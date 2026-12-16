@@ -95,7 +95,6 @@
     <button id="next" class="primary">Continue</button>
   </div>
   <aside id="controls" hidden>
-    <div class="key-help">WASD Move · Shift Sprint · Ctrl Crouch · Left click Strike or hold to charge<span id="bash-help" hidden> · F Crossbow bash</span> · Right hold Guard · Space Dodge · Wheel Select power · Middle click / Q Cast · H Heal · E Interact · Tab Character</div>
     <div id="stick" aria-label="Movement"><i></i></div>
     <div class="touch-actions">
       <button data-action="crouch" aria-pressed="false">Crouch</button><button data-action="attack">Strike</button>
@@ -241,6 +240,12 @@
   </dialog>
   <dialog id="options">
     <h2>Settings</h2>
+    <details class="field-guide"><summary>Controls &amp; combat</summary>
+      <p><b>Move</b> with WASD, arrows or the left stick. Hold Shift or Sprint to run. Ctrl or C toggles stealth.</p>
+      <p><b>Attack</b> in your facing direction with left click, J or Strike. Tap again as you follow through to chain hits. Hold and release for a charged melee strike. F bashes with the crossbow.</p>
+      <p><b>Defend</b> with right click or Guard. Raise it just before impact to recover the stamina cost. Space or Dodge evades in your movement direction.</p>
+      <p><b>Arts</b> cycle with the wheel. Cast with middle click, Q or the power button. H heals. E takes loot and interacts. Tab opens your character sheet. On touch, use the matching action buttons.</p>
+    </details>
     <label>Music <input id="music" type="range" min="0" max="1" step=".05" value=".65"></label>
     <label>Narration <input id="voice" type="range" min="0" max="1" step=".05" value=".85"></label>
     <label>Effects volume <input id="sound" type="range" min="0" max="1" step=".05" value=".75"></label>
@@ -250,6 +255,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=27"></script>
+  <script type="module" src="./game.mjs?v=28"></script>
 </body>
 </html>

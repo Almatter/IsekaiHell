@@ -21,11 +21,13 @@ export function lastStand(all){
   for(const e of all.values())if(isFinalist(e)&&e.hp>0)return 'Break the last escort';
   return '';
 }
+import {words} from './chronicle.mjs';
 export function epilogue(w){
+  const ending=Number(w.southern)+2*Number(w.cacheClaims.filter(id=>id.startsWith('beacon-')).length===2);
   return [
-    ['Three white flashes','The lantern gutters. For a long moment the ice gives back only your own light. Then, far out to sea, three white flashes answer. A second lantern takes up the signal. Then a hundred.'],
-    ['Hornbach · Dawn','The Queen’s Fullers turn west. Behind them the road the Hag marked in violet splits open. By sunrise the last supply sledge is ashore. The Second Continent has its warning, and a day to prepare.'],
-    [w.name+' · Last of the watch',w.relic?'At muster, the clerk asks for your company’s strength. You set the Church reliquary on his desk. He reaches for a fresh page as you begin to tell him their names.':'At muster, the clerk asks for your company’s strength. “One,” you say. When he moves to the next line, you take his pen. There are names to write.'],
-    ['Winter Crossing · The End','The dispatch reached Hornbach. '+(w.southern?'No raiders followed the sledges. ':'')+(w.cacheClaims.length===2?'Both lost stores were recovered. ':'')+'The watchfires remain open. Return to either shore to hunt the remnants of the Horde.']
+    ['Three white flashes',words.signal],
+    ['Hornbach · Dawn',words.dawn],
+    [w.name+' · Last of the watch',words['muster'+Number(w.relic)]],
+    ['Winter Crossing · The End',words['end'+ending]]
   ];
 }

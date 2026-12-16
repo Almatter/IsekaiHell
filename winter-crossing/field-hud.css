@@ -1,0 +1,149 @@
+/* Rotian field insignia. Keep the paint local to the HUD, clear of the scene. */
+#hud {
+  --brass: #e6c894;
+  --frost: #a3f1ff;
+  --cut: polygon(0 12px, 12px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+  width: min(315px, 56vw);
+  padding: 1px;
+  clip-path: var(--cut);
+  background: linear-gradient(118deg, #fff1c6, #ab8d5f 22%, #658d9a 59%, #b0edfb 85%, #d9b779);
+}
+
+#hud .status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: none;
+  padding: 7px 15px 12px;
+  border: 0;
+  clip-path: var(--cut);
+  background:
+    radial-gradient(ellipse at 9% 0, #22536a, transparent 55%),
+    linear-gradient(118deg, #0a2339, #08172a 78%);
+  box-shadow: inset 0 0 0 3px #071528, inset 0 0 0 4px #81b5c533;
+}
+
+#hud #hero-sheet-button {
+  min-height: 36px;
+  padding: 0 0 0 36px;
+  border-bottom: 1px solid #b4dcea35;
+  background: transparent;
+}
+
+/* Four-point crystal set in an open brass compass. */
+#hud #hero-sheet-button::before,
+#hud #hero-sheet-button::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 50%;
+}
+#hud #hero-sheet-button::before {
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--brass);
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #091c30;
+  box-shadow: inset 0 0 0 2px #091c30, inset 0 0 0 3px #6ab6c992, 0 0 9px #7ae8ff52;
+}
+#hud #hero-sheet-button::after {
+  width: 25px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  clip-path: polygon(50% 0, 62% 39%, 100% 50%, 62% 61%, 50% 100%, 38% 61%, 0 50%, 38% 39%);
+  background: conic-gradient(from 0deg, #77d8ed, white 25%, #51a8bd 25%, #98eaf8 50%, white 50%, #8ceaff 75%, #4599bf 75%, #d3fbff);
+}
+#hud #hero-name {
+  color: #fff3d3;
+  font: 600 1.09rem/1.2 Georgia, serif;
+  letter-spacing: .025em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#hud #hero-sheet-button span {
+  color: var(--brass);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  font-size: .64rem;
+}
+#hud #hero-sheet-button:is(:hover, :focus-visible) span { color: white; }
+#hud #hero-sheet-button:focus-visible { outline-offset: 0; }
+
+#hud .meter {
+  position: relative;
+  height: 10px;
+  margin: 7px 0 0;
+  padding: 2px;
+  background: #04111e;
+  box-shadow: inset 0 0 0 1px #b79e73;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+#hud .meter i {
+  background: linear-gradient(90deg, #bc3550, #ff7565 80%, #ffc699);
+  box-shadow: inset 0 1px #fff9, inset -2px 0 #ffe7bd;
+}
+#hud .stamina { margin: 3px 12px 5px 0; height: 8px; }
+#hud .stamina i { background: linear-gradient(90deg, #1488aa, #51dacd 72%, #ccffff); }
+
+#hud small {
+  color: #d6e6ef;
+  font: 500 .75rem/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+#hud #power-hud { color: var(--frost); }
+#hud #relic-hud { color: var(--brass); margin: 0; }
+#hud #objective {
+  order: 1;
+  margin: 7px 0 0;
+  padding: 6px 0 0 14px;
+  position: relative;
+  color: #e4f6ff;
+  font: 500 .78rem/1.35 system-ui, sans-serif;
+  border-top: 1px solid #8cb4c446;
+}
+#hud #objective::before {
+  content: "";
+  position: absolute;
+  top: calc(6px + .4em);
+  left: 1px;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: var(--brass);
+  box-shadow: 0 0 6px #edba6e66;
+}
+#hud #status-badge {
+  justify-self: start;
+  text-align: left;
+  color: #f5ddff;
+  border-color: #ac9ac980;
+  background: #49396575;
+}
+#hud:not([hidden]) ~ #fps {
+  color: #bbf4ff;
+  background: #071b2dec;
+  border: 1px solid #5d8699;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 680px), (max-height: 480px) {
+  #hud {
+    left: max(8px, env(safe-area-inset-left));
+    top: max(8px, env(safe-area-inset-top));
+    width: min(260px, 59vw);
+  }
+  #hud .status { padding: 4px 10px 8px; }
+  #hud #hero-sheet-button { min-height: 32px; padding-left: 31px; gap: 4px; }
+  #hud #hero-sheet-button::before { width: 14px; height: 14px; }
+  #hud #hero-sheet-button::after { width: 22px; height: 27px; }
+  #hud #hero-name { font-size: .94rem; }
+  #hud #hero-sheet-button span { font-size: .58rem; letter-spacing: .06em; }
+  #hud .health { margin-top: 4px; height: 9px; }
+  #hud .stamina { margin: 2px 10px 3px 0; height: 7px; }
+  #hud small, #hud #objective { font-size: .7rem; line-height: 1.25; }
+  #hud #objective { margin-top: 4px; padding-top: 4px; }
+  #hud #objective::before { top: calc(4px + .4em); }
+  #hud:not([hidden]) ~ #fps { font-size: .65rem; padding: .2rem .3rem; right: 8px; }
+}

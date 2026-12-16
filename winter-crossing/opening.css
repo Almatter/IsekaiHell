@@ -1,0 +1,44 @@
+@font-face{font-family:Cinzel;src:url('./assets/cinzel.ttf') format('truetype');font-weight:400 900;font-display:swap}
+.cover{padding:4vh 5vw;overflow:auto;justify-items:start}
+.cover::before{background:linear-gradient(90deg,#020919db,#05152d88 34%,transparent 72%),linear-gradient(0deg,#020918b8,transparent 42%)}
+.title{width:min(43vw,64vh,610px);text-align:center;margin:0;container-type:inline-size}
+.series,.chapter span,#speaker{font:600 .82rem Cinzel,Georgia,serif;color:#f4d194;text-transform:uppercase;letter-spacing:.32em}
+.series{margin:0 0 4%;display:flex;align-items:center;gap:5%;justify-content:center;font-size:clamp(11px,3.2cqw,18px)}
+.series::before,.series::after,.seal::before,.seal::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#ebce90)}
+.series::after,.seal::after{transform:scaleX(-1)}
+.title h1{margin:0;font:600 20cqw/.93 Cinzel,Georgia,serif;letter-spacing:-.045em;text-transform:uppercase;color:#e4f9ff;text-shadow:none;filter:drop-shadow(0 3px 1px #000d1c) drop-shadow(0 0 13px #3687ad63)}
+.title h1 span{display:block;font-size:16cqw;letter-spacing:.012em}
+@supports(background-clip:text){
+.title h1,.title h1 span{background:linear-gradient(#fdf9e9 11%,#c3e2ec 48%,#87b6ce 51%,#efffff 83%,#79a4bf);background-clip:text;color:transparent}
+}
+.seal{display:flex;align-items:center;gap:4%;margin:4% 2% 7%}
+.seal i{display:grid;place-items:center;width:5cqw;aspect-ratio:1;transform:rotate(45deg);border:1px solid #dfbf80;box-shadow:0 0 12px #99eaff63,inset 0 0 8px #96e6f8a3}
+.seal i::before{content:"";width:235%;height:235%;transform:rotate(-45deg);background:linear-gradient(90deg,#9fcadd,#ffffed,#78a8bf);clip-path:polygon(50% 0,56% 43%,100% 50%,56% 57%,50% 100%,44% 57%,0 50%,44% 43%)}
+.title-actions{width:88%;margin:auto;gap:6px}
+.title-actions button,.title #press-start,#dialogue #next{font:600 clamp(.78rem,3.35cqw,1.09rem) Cinzel,Georgia,serif;letter-spacing:.04em;text-align:center;padding:9px 5px;background:linear-gradient(110deg,#132a40ed,#091827ee);border:1px solid #789da9;clip-path:var(--edge)}
+.title-actions .primary,.title #press-start,#dialogue #next{background:linear-gradient(100deg,#172738,#344656,#13253b);border-color:#f2d398;color:#ffe4ae;box-shadow:inset 0 0 0 3px #0e1b2a,inset 0 0 0 4px #c9ad7266}
+.title #press-start{letter-spacing:.2em;min-width:80%;font-size:clamp(14px,4.3cqw,23px);padding:.75em}
+.title button:enabled:is(:hover,:focus-visible),#dialogue #next:is(:hover,:focus-visible){background:linear-gradient(105deg,#22405a,#43667a,#1f3850);color:white;border-color:#ffdc93}
+.title button:disabled{opacity:.64}
+.chapter{background:linear-gradient(90deg,#040e20ed,#0b2337dc 65%,transparent);padding:12px 46px 14px 22px;border:0;clip-path:none;box-shadow:none}
+.chapter::after{content:"";position:absolute;inset:auto 0 0 0;height:1px;background:linear-gradient(90deg,#dbb475,transparent)}
+.chapter h2{font:500 clamp(18px,2.7vw,36px) Cinzel,Georgia,serif;color:#edf9ff}
+.dialogue{width:min(850px,94vw);bottom:max(5vh,env(safe-area-inset-bottom));background:linear-gradient(112deg,#eaC580,#739ab0 28%,#27465a 60%,#e6c287);padding:clamp(19px,3vw,36px);align-items:center}
+.dialogue::before{background:linear-gradient(120deg,#112c43f7,#071526 63%,#0f2135);inset:1px}
+.dialogue::after{border-color:#c9ad735e}
+#line{font:400 clamp(17px,1.55vw,22px)/1.52 Georgia,serif;color:#edf4f4;text-wrap:pretty}
+#dialogue #next{font-size:.87rem;padding:11px 18px;flex:none;max-width:185px}
+@media(max-aspect-ratio:4/5){
+.cover{align-items:end;justify-items:center;background-position:83% center;padding-bottom:6vh}
+.cover::before{background:linear-gradient(0deg,#020918fa 8%,#06172ab5 40%,transparent 76%)}
+.title{width:min(88vw,54vh)}
+}
+@media(max-height:510px){
+.title{width:min(43vw,76vh)}
+.title h1{font-size:16cqw}.title h1 span{font-size:13cqw}
+.seal{margin:2% 5% 4%}.series{margin-bottom:2%}
+.title-actions{gap:3px;width:100%}.title-actions button{min-height:34px;padding:5px}
+.dialogue{flex-direction:row;bottom:8px;gap:12px;padding:15px 19px}
+#line{font-size:16px;line-height:1.32}
+.chapter{padding:6px 22px 7px 10px}.chapter h2{font-size:18px}
+}

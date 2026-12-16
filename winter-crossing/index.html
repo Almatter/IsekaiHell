@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#08131c">
   <meta name="description" content="An Isekai Hell action RPG. Follow the last watchfire across the frozen sea.">
   <link rel="stylesheet" href="./game.css?v=9">
+  <link rel="preload" href="./assets/cinzel.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./opening.css">
+  <link rel="stylesheet" href="./field-hud.css">
   <title>Winter Crossing | Isekai Hell</title>
 </head>
 <body>
@@ -13,8 +16,9 @@
   <canvas id="world" aria-label="The frozen crossing" tabindex="-1" hidden></canvas>
   <div id="cover" class="cover">
     <section class="title">
-      <p class="series">ISEKAI HELL</p>
-      <h1>Winter<br>Crossing</h1>
+      <p class="series">Isekai Hell</p>
+      <h1>Winter <span>Crossing</span></h1>
+      <div class="seal" aria-hidden="true"><i></i></div>
       <button id="press-start" class="primary" disabled>Press Start</button>
       <nav id="title-menu" class="title-actions" aria-label="Play" hidden>
         <button id="begin" class="primary" disabled>New crossing</button>
@@ -163,6 +167,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=20"></script>
+  <script type="module" src="./game.mjs?v=21"></script>
 </body>
 </html>

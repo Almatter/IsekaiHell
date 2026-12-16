@@ -35,9 +35,9 @@ const keys = new Set(), stick = {id:null,x:0,y:0};
 const player = {x:startPoint.x,y:startPoint.y,hp:100,stamina:100,focus:3,id:'',name:'',armor:readArmor(),portrait:'neutral',rank:1,renown:0,weapon:'sword',spell:'shadow',zone:'watchfire',cacheClaims:[],powerRanks:{},powerTier:0,veilKind:'',rally:0,venom:0,venomTick:0,scavenged:false,fire:false,dx:1,dy:0,crouch:false,guard:false,moving:false,action:null,step:0,walk:0,vx:0,vy:0,hurt:0,block:0,recoilX:0,recoilY:0,veil:0,reveal:0};
 let encounters=prepareEncounters(new Map(),1);
 const story = [
-  'The snow had nearly covered them all.',
-  'Draegath ordered the company to hold until Hornbach’s Fullers arrived. Their horns never came.',
-  'One watchfire still burns. Recover the company dispatch. Rotia needs to know where the line broke.'
+  'Someone tucked a blanket around you before the snow came. You call the roll. Only the ice answers.',
+  'The last order was to hold the line until Hornbach’s Fullers reached the frozen sea. In the dark, you heard their horns. Then the Horde came out of the fog.',
+  'One watchfire still burns. Somewhere under this snow, your captain has the dispatch. If you can reach the relay, Rotia will know where the line broke.'
 ];
 const effects = [];
 const shots=new Map();
@@ -1469,12 +1469,14 @@ function compareActorDepth(a,b){return actorDepth(a)-actorDepth(b);}
 function draw(){
   if(!drawTerrain||state==='start'||state==='title'||!viewport) return;
   const {width,height,scale}=viewport;
+  const cinematic=['waking','intro','reveal','customization'].includes(state);
+  const openingZoom=1.48+.16*Math.min(1,wake/1.36);
   camera.zoom=Math.max(width/1150,height/650,.58);
+  if(cinematic)camera.zoom=Math.min(camera.zoom*(state==='waking'?openingZoom:1.64),height/320);
   camera.w=width/camera.zoom;
   camera.h=height/camera.zoom;
-  const cinematic=['waking','intro','reveal','customization'].includes(state);
-  camera.x=clamp(player.x-camera.w*.46,0,Math.max(0,world.width-camera.w));
-  camera.y=clamp(player.y-camera.h*(cinematic?.36:.50),0,Math.max(0,world.height-camera.h));
+  camera.x=clamp(player.x-camera.w*(cinematic?.5:.46),0,Math.max(0,world.width-camera.w));
+  camera.y=clamp(player.y-camera.h*(cinematic?.53:.50),0,Math.max(0,world.height-camera.h));
   const zoom=camera.zoom*scale;
   ctx.setTransform(zoom,0,0,zoom,-camera.x*zoom,-camera.y*zoom);
   drawTerrain(ctx,camera,settings.quality==='low');

@@ -1,5 +1,5 @@
 export const crossbowBash=Object.freeze({damage:9,reach:66,cost:18,windup:.23,end:.57});
-export const castTiming=Object.freeze({windup:.24,end:.51});
+export const castTiming=Object.freeze({windup:.19,end:.39});
 
 export function inArc(origin, target, reach, cosine) {
   const x=target.x-origin.x,y=target.y-origin.y;

@@ -16,10 +16,10 @@ export function statusTime(hero,id) {
 }
 
 export function learnRanks(raw,powers) {
-  return Object.fromEntries(powers.map(id=>[id,Number.isInteger(raw?.[id])?Math.max(0,Math.min(4,raw[id])):0]));
+  return Object.fromEntries(powers.map(id=>[id,Number.isInteger(raw?.[id])?Math.max(0,Math.min(5,raw[id])):0]));
 }
 
-export function powerTierCost(rank){return [4,9,18,36][rank]??Infinity;}
+export function powerTierCost(rank){return [4,9,18,36,64][rank]??Infinity;}
 
 export function cyclePower(powers,powerRanks,current,rank,step) {
   const choices=powers.flatMap(id=>Array.from({length:(powerRanks[id]??0)+1},(_,tier)=>({id,tier})));

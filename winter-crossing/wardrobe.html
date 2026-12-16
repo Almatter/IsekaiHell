@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./field-hud.css">
   <link rel="stylesheet" href="./survivor.css">
-  <link rel="stylesheet" href="./expedition.css">
+  <link rel="stylesheet" href="./expedition.css?v=2">
   <title>Wardrobe · Winter Crossing | Isekai Hell</title>
   <style>
     #save-list .save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
@@ -73,6 +73,7 @@
       <div class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <div class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <small id="resources"></small>
+      <small id="chain" hidden></small>
       <small id="power-hud"></small>
       <button id="status-badge" hidden aria-label="Read active effects"></button>
       <small id="relic-hud" hidden></small>
@@ -113,13 +114,15 @@
     <p id="camp-district"></p>
     <button id="camp-jump" hidden>Thirty nights on the ice ↓</button>
     <div class="camp-sections"><div>
+    <label>Active grade<select id="art-grade"></select></label>
     <div class="rest-grid">
       <label>Weapon<select id="weapon"></select></label>
-      <label>Magic<select id="spell"></select></label>
+      <label>Equipped art<select id="spell"></select></label>
       <button id="power-upgrade" type="button">Train power</button>
       <div class="item-detail"><span id="weapon-art" class="item-art" aria-hidden="true"></span><span id="weapon-note"></span></div>
       <div class="item-detail"><span id="spell-art" class="item-art" aria-hidden="true"></span><span id="spell-note"></span></div>
     </div>
+    <p id="art-guide"></p>
     <label>Armor<select id="gear"></select></label>
     <div class="item-detail"><span id="gear-art" class="item-art" aria-hidden="true"></span><span id="gear-note"></span></div>
     <button id="change-armor">Refit armor</button>
@@ -247,6 +250,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=26"></script>
+  <script type="module" src="./game.mjs?v=27"></script>
 </body>
 </html>

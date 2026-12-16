@@ -61,3 +61,8 @@
 @media(max-width:720px){
   #camp-jump:not([hidden]){display:block;width:100%;margin-bottom:1rem;color:#f9d8a0;border-color:#b59568}
 }
+
+#hud #chain{color:#a5f5ff;letter-spacing:.105em;font-weight:700;text-transform:uppercase}
+#hud #chain[data-final="true"]{color:#ffdc8b;text-shadow:0 0 8px #ff9e52aa}
+#art-grade{font-weight:600;color:#ffe0a2}
+#art-guide{font-size:.84rem;line-height:1.4;color:#a6c8da}

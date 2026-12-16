@@ -33,7 +33,7 @@ export function plan(w){
 }
 export function brief(w){
   const p=plan(w);
-  return 'Night '+w.night+' of 30 · '+p.name+'. '+p.rule+' Break the seals at '+p.required.map(i=>sites[i].name).join(' and ')+' after clearing their guards. Defeat the keeper at the dial. Each extra seal adds 3 renown to its drop. Rest or retreat resets unfinished seals.';
+  return 'Night '+w.night+' of 30 · '+p.name+'. '+p.rule+' Break the seals at '+p.required.map(i=>sites[i].name).join(' and ')+' after clearing their guards. Defeat the keeper at the dial. Each extra seal adds 3 renown to its drop. Break all four to learn Cinderwake (C). Rest or retreat resets unfinished seals.';
 }
 export function watchOrders(w){
   const p=plan(w);

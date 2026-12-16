@@ -1,8 +1,9 @@
+import {beat} from './arts.mjs';
 import {loadArbalist,createRigVisual,sampleArbalist,savedMotion} from './arbalist-rig.mjs?v=11';
 import {loadImage} from './terrain.mjs?v=9';
 import {portraits,armorChoices,readArmor} from './saves.mjs?v=14';
 import {protection,weapons} from './progression.mjs?v=9';
-import {castTiming,crossbowBash} from './combat.mjs?v=7';
+import {castTiming,crossbowBash} from './combat.mjs?v=8';
 
 const art={}, masks={}, colors=new Map(), poses=new WeakMap();
 const motion=savedMotion();
@@ -181,7 +182,7 @@ function body(c,who,v,view,large,now){
   const action=who.action,kind=action?.kind,weapon=who.weapon||'sword';
   const great=weapon==="heavy"&&!large;
   const bow=!large&&weapon==='crossbow',staff=!large&&weapon==='staff';
-  const timing=kind==='cast'?castTiming:kind==='bash'?crossbowBash:weapons[weapon];
+  const timing=kind==='cast'?castTiming:kind==='bash'?crossbowBash:kind==='attack'?(action.beat??beat(weapon,action.step,who.rank)):weapons[weapon];
   const t=action?.t||0,wind=timing.windup,end=timing.end+(action?.charged?.16:0);
   const active=['attack','bash','cast'].includes(kind);
   const prep=active?smooth(t/(wind*.76)):0;
@@ -194,8 +195,10 @@ function body(c,who,v,view,large,now){
   const run=v.runWeight;
   const ax=v.axis,w=v.world;
   const x=side?w[0]:ax[16]+ax[18]/2,y=side?w[1]+4:ax[17]+9;
-  const roll=kind==='dodge'?Math.sin(t/.36*Math.PI):0;
-  const windTorso=active&&!bow&&!staff?(great?.16:.10)*(push*2-lift):0;
+  const roll=kind==='dodge'?Math.sin(t/.295*Math.PI):0;
+  const sequence=kind==='attack'?action.step||0:0;
+  const backhand=sequence%2===1?-1:1;
+  const windTorso=active?(great?.23:staff?.17:bow?.06:.145)*(push*2-lift)*backhand:0;
   const tilt=windTorso*(side?1:north?-1:1)+(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
   const build=shape.build,width=[1,.93,1.16][build];
   const coatW=large?[67,67,75][build]:(side?[34,36,39]:[55,56,63])[row]*width,coatH=large?66:55;
@@ -224,6 +227,28 @@ function body(c,who,v,view,large,now){
     hy=-6-22*lift+9*push;
     angle=side?-2.63-1.31*lift+2.47*push+.05*follow:hand*(2.5+.42*lift-2.02*push);
   }else if(weapon==='sword'&&!active&&!brace)angle=(side?-1:hand*-1)*1.04;
+  if(kind==='attack'){
+    const arc=hand*(side?1:.8),sweep=push*2-lift;
+    if(great){
+      if(sequence===1){angle+=arc*(2.05*lift-4.3*push);hy+=21*lift-38*push;}
+      if(sequence===2){hy-=19*lift-24*push;hx+=hand*7*push;angle+=arc*(1.2*lift-.72*push);}
+    }else if(weapon==='sword'){
+      if(sequence===1){angle+=arc*(4*lift-5*push);hy+=12*lift-21*push;}
+      if(sequence===2){hx+=hand*11*push;hy+=6*lift;angle+=arc*(1.95*lift-2.1*push);}
+      if(sequence===3){hy-=14*lift-18*push;angle+=arc*1.45*sweep;}
+    }else if(weapon==='dirk'){
+      hy+=backhand*8*lift;
+      hx+=hand*((sequence===4?14:6)*push-7*lift);
+      angle=hand*(-1+backhand*sweep*(sequence===4?1.93:1.06)-.51*lift);
+    }else if(staff){
+      angle+=arc*([-.83,1.48,-1.94][sequence])*sweep;
+      hy+=sequence===2?22*sweep:10*backhand*lift;
+    }else if(bow){
+      const kick=Math.max(0,Math.sin(Math.PI*Math.min(1,(t-wind)/(end-wind))));
+      hx-=hand*kick*(sequence===2?13:6);hy+=sequence===1?7*lift:-kick*6;
+      angle-=hand*kick*(sequence===2?.35:.17);
+    }
+  }
   const shoulders=(side?6:19)*width;
   const supportX=side?(bow?32:4+sway):(-hand)*(bow?5:29);
   const items=shape.items;
@@ -309,7 +334,7 @@ export function draw(c,who,x,y,d,alpha,now,identity){
   if(!v){v=createRigVisual(rig);poses.set(identity,v);}
   const a=who.action;
   const action=['bash','cast'].includes(a?.kind)?a.kind:undefined;
-  const timing=action==='bash'?crossbowBash:action==='cast'?castTiming:weapons[who.weapon];
+  const timing=action==='bash'?crossbowBash:action==='cast'?castTiming:a?.kind==='attack'?(a.beat??beat(who.weapon,a.step,who.rank)):weapons[who.weapon];
   sampleArbalist(rig,v,{x,y,now,heading:a?.heading??d,aiming:a?.kind==='attack'&&who.weapon==='crossbow',
     action,attack:a?.t||0,windup:timing.windup,end:timing.end,guard:who.guard,block:who.block||0,
     sprint:who.sprint,crouch:who.crouch||a?.kind==='dodge'},motion);

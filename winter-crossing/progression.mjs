@@ -1,3 +1,4 @@
+import {techniques} from './arts.mjs';
 export const statNames=['Strength','Precision','Intelligence','Vitality','Speed'];
 export const grades=['F','E','D','C','B','A'];
 export const gradeCost=7;
@@ -26,7 +27,7 @@ export const protection={
   valcoriCloth:{name:'Valcori field vestments',type:'Cloth',stat:'Character grade',base:83},
   banditLeather:{name:'Rimecut bandit leathers',type:'Light',stat:'Speed',base:100}
 };
-export const powerNames={shadow:'Shadow-woven Veil',ward:'Ranthor’s Ward',orb:'Black Orb',lance:'Elara’s Radiant Lance',rally:'Rotian Rally'};
+export const powerNames={...Object.fromEntries(Object.entries(techniques).map(([id,a])=>[id,a[1]])),shadow:'Shadow-woven Veil',ward:'Ranthor’s Ward',orb:'Black Orb',lance:'Elara’s Radiant Lance',rally:'Rotian Rally'};
 export const statDescriptions={
   Strength:'Adds 5 melee damage per grade.',
   Precision:'Adds 3 crossbow damage per grade, reduces detection, and widens melee strikes.',

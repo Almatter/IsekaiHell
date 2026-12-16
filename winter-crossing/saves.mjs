@@ -1,8 +1,8 @@
-import {readWatch} from './watch.mjs';
+import {readWatch} from './watch.mjs?v=2';
 import {readPatrol} from './patrols.mjs';
-import {readRelay} from './orders.mjs?v=3';
-import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=9';
-import {learnRanks} from './field-magic.mjs?v=9';
+import {readRelay} from './orders.mjs?v=4';
+import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=10';
+import {learnRanks} from './field-magic.mjs?v=10';
 
 const key = 'ih-winter-crossing.campaigns.v2';
 const oldKey = 'ih-winter-crossing.v1';
@@ -68,7 +68,8 @@ function validate(data) {
     gear:inventory.armor.includes(data.gear)?data.gear:startingKits[kit].gear,
     spell:data.spell===''||inventory.powers.includes(data.spell)?data.spell:startingKits[kit].spell,
     powerRanks:learnRanks(data.powerRanks,inventory.powers),
-    powerTier:Math.min(number(data.powerTier,0,4),number(data.powerRanks?.[data.spell],0,4)),
+    slots:Array.from({length:6},(_,i)=>inventory.powers.includes(data.slots?.[i])?data.slots[i]:null),
+    powerTier:number(data.powerTier,0,5),
     watch:readWatch(data.watch),zone:data.zone==='dial'&&data.relay===3?'dial':data.zone==='beacon'?'beacon':'watchfire',cacheClaims:Array.isArray(data.cacheClaims)?data.cacheClaims.filter(id=>['beacon-tail','beacon-tent'].includes(id)):[],
     patrol:readPatrol(data.patrol),western:data.western===true,southern:data.southern===true,hexers:data.hexers===true||readRelay(data.relay)>1,
     checkpoint:readCheckpoint(data),relay:readRelay(data.relay),

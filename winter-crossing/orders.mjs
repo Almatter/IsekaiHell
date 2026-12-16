@@ -80,6 +80,6 @@ export function journal(w){
 }
 export function sideOrders(w){
   return w.zone==='watchfire'?
-    [[w.relic,'Recover Sylithia’s reliquary beside the fallen company.'],[w.southern,'Clear the bandit patrol on the southern ice.']]:
-    [[w.cacheClaims.includes('beacon-tent'),'Salvage the crossbow in the southern tent.'],[w.cacheClaims.includes('beacon-tail'),'Recover the lance spell from the southeast ruins.']];
+    [[w.relic,'Recover Sylithia’s reliquary beside the fallen company.'],[w.southern,'Clear the southern bandits to learn Rimecut Reversal (E).']]:
+    [[w.cacheClaims.includes('beacon-tent'),'Salvage the crossbow in the southern tent.'],[w.cacheClaims.includes('beacon-tail'),'Recover Radiant Lance and Black Tide (D) from the southeast ruins.']];
 }

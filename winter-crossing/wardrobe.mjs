@@ -1,6 +1,6 @@
 import {loadArbalist,createRigVisual,sampleArbalist,savedMotion} from './arbalist-rig.mjs?v=11';
 import {loadImage} from './terrain.mjs?v=9';
-import {portraits,armorChoices,readArmor} from './saves.mjs?v=11';
+import {portraits,armorChoices,readArmor} from './saves.mjs?v=13';
 import {protection,weapons} from './progression.mjs?v=9';
 import {castTiming,crossbowBash} from './combat.mjs?v=7';
 
@@ -22,9 +22,9 @@ function layer(w,h){
 }
 export async function load(){
   const [skeleton,metadata]=await Promise.all([
-    loadArbalist(),fetch('./assets/wardrobe.json?v=2').then(r=>r.json()),
-    ...['head','coat','waist','props','limbs','broad','fitted'].map(async k=>art[k]=await loadImage('./assets/wardrobe-'+k+'.webp')),
-    ...['coat','waist','limbs','head','broad','fitted'].map(async k=>masks[k]=await loadImage('./assets/'+k+'-mask.png?v=2'))
+    loadArbalist(),fetch('./assets/wardrobe.json?v=3').then(r=>r.json()),
+    ...['head','coat','waist','props','limbs','broad','fitted','bust'].map(async k=>art[k]=await loadImage('./assets/wardrobe-'+k+'.webp')),
+    ...['coat','waist','limbs','head','broad','fitted','bust'].map(async k=>masks[k]=await loadImage('./assets/'+k+'-mask.png?v=3'))
   ]);
   rig=skeleton;rects=metadata;
   // Split the tall staff and adjacent bow at the offset gutters of the atlas.
@@ -100,6 +100,10 @@ const pigments=[
  [null,[255,219,204],[245,174,135],[194,135,91],[143,86,60],[94,55,46]],
  [null,[59,178,245],[54,195,125],[252,174,41],[185,105,251],[222,41,62]]
 ];
+export function swatch(group,index,portrait){
+  if(index===0)return [['#382d54','#ad3928','#dbcfc6'],['#f6bc98','#f5b694','#d99a69'],['#6caad9','#96bd4f','#f4b13d']][group][portraits.indexOf(portrait)];
+  return 'rgb('+pigments[group][index].join(',')+')';
+}
 function outfit(who,view,large){
   const row=({Light:0,Cloth:1,Heavy:2})[protection[who.gear]?.type]??0;
   const {cloak,plate,trim}=who.armor;
@@ -113,7 +117,7 @@ function outfit(who,view,large){
   const hairBase=[61,148,200][build];
   const faceTones=[null,...pigments.map((p,i)=>p[face[i]]?{rgb:p[face[i]],base:[hairBase,build===2?215:247,162][i]}:null)];
   const result={row,build,head:fabric('head',build*3+view,faceTones,large?440:86),
-    coat:fabric(['coat','fitted','broad'][build],row*3+view,tones,size),
+    coat:large?fabric('bust',row*3+build,tones,size):fabric(['coat','fitted','broad'][build],row*3+view,tones,size),
     waist:fabric('waist',row*3+view,tones,size),
     boot:fabric('limbs',row*5+2+view,tones,size),
     items:[...(large?art.items:small.items)]};
@@ -193,9 +197,10 @@ function body(c,who,v,view,large,now){
   const roll=kind==='dodge'?Math.sin(t/.36*Math.PI):0;
   const tilt=(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
   const build=shape.build,width=[1,.93,1.16][build];
-  const coatW=(side?[34,36,39]:[55,56,63])[row]*width,coatH=55;
+  const coatW=large?[67,67,75][build]:(side?[34,36,39]:[55,56,63])[row]*width,coatH=large?66:55;
   const skirtW=(side?[39,46,40]:[56,77,61])[row]*(build===2?1.12:1),skirtH=[43,69,49][row];
   c.save();c.translate(x,y);
+  if(!large){
   c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.45+follow*(row===1?.08:.037));
   c.drawImage(shape.waist,-skirtW/2,-9,skirtW,skirtH);c.restore();
   c.rotate(tilt);
@@ -234,16 +239,23 @@ function body(c,who,v,view,large,now){
     primary();
     if(great||brace>.12)support();
   }
+  }else c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
   const index=Math.max(0,portraits.indexOf(who.portrait))*3+view,rect=rects.head[index];
   const h=[36,35,33][build],W=h*rect[2]/rect[3];
-  c.translate(0,-coatH+(view===0?8.6:10));
-  c.rotate((side?(w[8]-tilt)*.55:v.axisAngles[6])+.025*walk);
-  // Let the scarf cover the base of the neck, preserving the rear hair line.
-  c.beginPath();c.moveTo(-W,-h-1);c.lineTo(W,-h-1);
-  const tuck=view===0?5.2:7; c.lineTo(W,-tuck);c.lineTo(8,-tuck);c.lineTo(0,-tuck+1);c.lineTo(-8,-tuck);
-  c.lineTo(-W,-5);c.closePath();c.clip();
+  c.save();
+  const neckX=(side?-.018:build===2?-.038:-.019)*W;
+  c.translate(neckX,-coatH+(side?9:north?9.5:large?7.9:6.6));
+  c.rotate((side?(w[8]-tilt)*.48:v.axisAngles[6])+.018*walk);
   c.drawImage(shape.head,-W*(side?.45:.5),-h,W,h);
   c.restore();
+  // Replace only the front fold of the collar over the neck.
+  c.save();c.translate(0,-coatH);
+  const seam=side?5:north?4:large?3:2.9;
+  c.beginPath();c.moveTo(-10,seam-.9);
+  c.quadraticCurveTo(0,seam+3,10,seam-.9);
+  c.lineTo(10,13);c.lineTo(-10,13);c.closePath();c.clip();
+  c.drawImage(shape.coat,-coatW/2,0,coatW,coatH+2);
+  c.restore();c.restore();
 }
 function paint(c,who,v,x,y,scale,now,large=false){
   const view=v.heading===3?1:v.heading;
@@ -288,7 +300,7 @@ export function preview(canvas,draft,kit,large){
   const heading=large?0:draft.facing;
   sampleArbalist(rig,v,{x:0,y:0,now:0,heading},motion);
   const who={...kit,...draft};
-  if(large)paint(c,who,v,410,1800,9.55,0,true);
+  if(large)paint(c,who,v,410,1914,9.55,0,true);
   else {walker=mode?null:v;distance=0;lastStep=0;paint(c,who,v,192,333,1.51,0);}
 }
 export function draw(c,who,x,y,d,alpha,now,identity){

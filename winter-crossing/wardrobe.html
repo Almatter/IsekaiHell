@@ -12,6 +12,12 @@
   <link rel="stylesheet" href="./survivor.css">
   <title>Wardrobe · Winter Crossing | Isekai Hell</title>
   <style>
+    #save-list .save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+    #save-list .save-row button{min-width:0;overflow-wrap:anywhere;font-size:.9rem}
+    #save-list .save-row small{font-size:.75rem}
+    #save-note{line-height:1.5;color:#c8e2ef}
+  </style>
+  <style>
   #class-label,.features label {font:12px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#b7d2e4}
   #character #appearance-panel {gap:8px}
   #character #armor-choices {gap:6px}
@@ -19,8 +25,12 @@
   #character .creator-scroll {scrollbar-width:thin}
   @media(max-height:850px){#character #appearance-panel .choice-group canvas{height:56px}}
   #class-label select,.features select{display:block;width:100%;background:#0d2032;min-width:0;margin-top:4px;min-height:36px;padding:6px;font-size:14px}
-  .features {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .dye-mode{display:flex;gap:8px}
+  #character .dye-mode button{flex:1;font-size:13px;min-height:35px;padding:4px;background:#0b2238;border:1px solid #3c6076}
+  #character .dye-mode button[aria-pressed=true]{color:#ffe3a4;border-color:#c8aa73;background:#1b3950}
+  #armor-choices fieldset[hidden]{display:none!important}
   #kit-summary{white-space:pre-line}
+  body:not([data-wardrobe]) .try-gear{display:none}
   .try-gear {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
   .try-gear select {min-width:0;max-width:100%;text-overflow:ellipsis}
   #character .choice-group label::before {display:none}
@@ -149,10 +159,7 @@
           <label><input type="radio" name="portrait" value="feminine"> Feminine</label>
           <label><input type="radio" name="portrait" value="masculine"> Masculine</label>
         </fieldset>
-        <div class="features">
-          <label>Hair<select id="hair"></select></label><label>Skin<select id="skin"></select></label><label>Eyes<select id="eyes"></select></label>
-        </div>
-        <div id="armor-choices"></div>
+        <div class="dye-mode"><button type="button" id="face-tab">Face colors</button><button type="button" id="gear-tab">Armor colors</button></div><div id="armor-choices"></div>
         </section>
         <section id="starting-kit" class="starting-kit" hidden>
           <label>Starting kit<select id="kit-select" name="kit"></select></label>
@@ -176,7 +183,7 @@
   </dialog>
   <dialog id="hero-sheet">
     <div class="chart-heading"><h2 id="sheet-name"></h2><button id="field-chart">Chart</button><button id="close-sheet">Close</button></div>
-    <p id="sheet-rank"></p>
+    <p id="sheet-rank"></p><h3>Company orders</h3><p id="company-orders"></p>
     <div class="sheet-columns">
       <section><h3>Active effects</h3><dl id="active-statuses"></dl><h3>Attributes</h3><p id="sheet-points"></p><div id="sheet-stats"></div></section>
       <section><h3>Equipment and powers</h3><dl id="sheet-loadout"></dl><h3>Personal inventory</h3><dl id="sheet-inventory"></dl><h3>Field skills</h3><dl id="sheet-skills"></dl></section>
@@ -185,8 +192,10 @@
   </dialog>
   <dialog id="saves">
     <h2>Load hero</h2>
+    <p id="save-note" role="status"></p>
     <div id="save-list"></div>
-    <div class="dialog-actions"><button id="close-saves">Back</button></div>
+    <input id="hero-file" type="file" accept=".json,application/json" hidden>
+    <div class="dialog-actions"><button id="import-hero">Import hero</button><button id="close-saves">Back</button></div>
   </dialog>
   <dialog id="coop">
     <h2 id="coop-title"></h2>
@@ -218,6 +227,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=wardrobe2"></script>
+  <script type="module" src="./game.mjs?v=23"></script>
 </body>
 </html>

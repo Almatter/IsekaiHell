@@ -1,3 +1,4 @@
+import {readRelay} from './orders.mjs';
 import {gradeCost,powerNames,readInventory,readStats,startingKits} from './progression.mjs?v=9';
 import {learnRanks} from './field-magic.mjs?v=9';
 
@@ -67,7 +68,7 @@ function validate(data) {
     powerRanks:learnRanks(data.powerRanks,inventory.powers),
     powerTier:Math.min(number(data.powerTier,0,4),number(data.powerRanks?.[data.spell],0,4)),
     zone:data.zone==='beacon'?'beacon':'watchfire',cacheClaims:Array.isArray(data.cacheClaims)?data.cacheClaims.filter(id=>['beacon-tail','beacon-tent'].includes(id)):[],
-    checkpoint:readCheckpoint(data),
+    checkpoint:readCheckpoint(data),relay:readRelay(data.relay),
     relic:data.relic===true,scavenged:data.scavenged===true,fire:data.fire===true,updatedAt:number(data.updatedAt,0,Number.MAX_SAFE_INTEGER)
   };
 }
@@ -97,12 +98,35 @@ export function createSaveBook(storage) {
     const next=validate({...data,updatedAt:Date.now()});
     if(!next) return false;
     refresh();
-    entries.delete(next.id);
-    entries.set(next.id,next);
+    const pending=[next,...ordered().filter(slot=>slot.id!==next.id)];
     try{
-      storage.setItem(key,JSON.stringify({version:2,entries:ordered()}));
+      storage.setItem(key,JSON.stringify({version:2,entries:pending}));
+      entries.delete(next.id);entries.set(next.id,next);
       return true;
     }catch{return false;}
   };
   return {all,save};
+}
+
+// Single-hero transfer. Never reuse the sender's slot ID or timestamp.
+export const heroFileLimit=65536;
+export function heroFile(entry,trial){
+  const hero=validate(entry);
+  if(!hero)throw Error('Choose an existing hero.');
+  return JSON.stringify({format:'winter-crossing.hero',version:1,edition:trial?'wardrobe':'campaign',hero},null,2);
+}
+export function restoreHeroFile(text,trial,book){
+  if(typeof text!=='string'||text.length>heroFileLimit)throw Error('This file is too large.');
+  let file;
+  try{file=JSON.parse(text);}catch{throw Error('Choose a Winter Crossing hero file.');}
+  if(file?.format!=='winter-crossing.hero'||file.version!==1)throw Error('This hero file is not supported.');
+  if(file.edition!==(trial?'wardrobe':'campaign'))throw Error('Wardrobe and campaign saves are separate. Open the matching game page.');
+  const hero=file.hero;
+  if(!hero||typeof hero.kit!=='string'||!Object.hasOwn(startingKits,hero.kit)||!cleanName(hero.name)||
+     hero.economy!==1||!hero.stats||!hero.inventory||!['weapons','powers','armor'].every(k=>Array.isArray(hero.inventory[k])&&hero.inventory[k].every(v=>typeof v==='string'))||
+     !['watchfire','beacon'].includes(hero.zone)||!['start','watchfire','beacon'].includes(hero.checkpoint)||
+     !Number.isInteger(hero.renown)||!Number.isInteger(hero.rank))throw Error('This hero file is incomplete.');
+  const copy=validate({...hero,id:crypto.randomUUID()});
+  if(!book.save(copy))throw Error('Could not store this hero. Check browser storage.');
+  return copy;
 }

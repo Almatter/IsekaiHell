@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="./opening.css">
   <link rel="stylesheet" href="./field-hud.css">
   <link rel="stylesheet" href="./survivor.css">
-  <link rel="stylesheet" href="./expedition.css?v=4">
+  <link rel="stylesheet" href="./expedition.css?v=5">
   <title>Wardrobe · Winter Crossing | Isekai Hell</title>
   <style>
     #save-list .save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
@@ -72,6 +72,7 @@
       <strong id="objective">Reach the watchfire</strong>
       <div class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <div class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <div id="focus-track" aria-hidden="true"></div>
       <small id="resources"></small>
       <small id="chain" hidden></small>
       <small id="power-hud"></small>
@@ -243,9 +244,9 @@
     <h2>Settings</h2>
     <details class="field-guide"><summary>Controls &amp; combat</summary>
       <p><b>Move</b> with WASD, arrows or the left stick. Hold Shift or Sprint to run. Ctrl or C toggles stealth.</p>
-      <p><b>Attack</b> toward the last direction you moved. Turn with the stick or movement keys. Strike with left click, J or Strike. Tap again as you follow through to chain hits. Hold and release for a charged melee strike. F bashes with the crossbow. Queue an art on the last strike to cast during the follow-through.</p>
+      <p><b>Attack</b> toward the last direction you moved. Turn with the stick or movement keys. Strike with left click, J or Strike. Tap again as you follow through to chain hits. Hold and release for a charged melee strike. F bashes with the crossbow. A finisher breaks the enemy’s guard for 1.25 seconds. Queue a damaging art on the last strike to deal 35% extra damage on the first linked hit. Sprint into a melee strike for extra reach, or dodge after contact to leave the chain.</p>
       <p><b>Counter</b> after an enemy swings. Step out of the red arc, then hit during the glowing opening for 35% more damage and a stagger.</p>
-      <p><b>Defend</b> with right click or Guard. Raise it just before impact to recover the stamina cost. Space or Dodge evades in your movement direction.</p>
+      <p><b>Defend</b> with right click or Guard. Raise it just before impact to recover the stamina cost and gain one focus. Space or Dodge evades in your movement direction. Evading at the last moment refunds half the stamina cost.</p>
       <p><b>Arts</b> are labeled by grade from F through A. Cycle with the wheel. Cast with middle click, Q or the power button. Land three basic hits to recover one focus. H heals. Four hits refill your reliquary. E takes loot and interacts. Tab opens your character sheet. On touch, use the matching action buttons.</p>
     </details>
     <label>Music <input id="music" type="range" min="0" max="1" step=".05" value=".65"></label>
@@ -257,6 +258,6 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=32"></script>
+  <script type="module" src="./game.mjs?v=33"></script>
 </body>
 </html>

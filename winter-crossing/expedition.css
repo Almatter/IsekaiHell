@@ -75,3 +75,16 @@
 #lesson-options b{color:#ffe1a1}
 #lesson-options small{color:#c3dfec;text-transform:none;letter-spacing:normal;font:normal .86rem/1.35 system-ui}
 #art-guide{font-size:.84rem;line-height:1.4;color:#a6c8da}
+
+#hud #focus-track{display:flex;gap:3px;margin:3px 21px 4px 0;transform:skewX(-28deg)}
+#focus-track i{height:5px;flex:1;background:linear-gradient(90deg,#a8faff,#6fdcff var(--charge),#1f3a58 var(--charge));box-shadow:0 0 0 1px #060e20,inset 0 1px #c6f5ff52}
+#hud #chain:not([hidden]){position:absolute;top:6px;right:16px;font:italic 700 13px Georgia;letter-spacing:.04em;pointer-events:none;background:#0b1e33;padding:4px 0 4px 9px}
+#hud #chain:not([hidden])~#power-hud{color:#cefbff}
+#hud .status:has(#chain:not([hidden])) #hero-sheet-button span{visibility:hidden}
+#notice:not(:empty){border:0;max-width:min(540px,88vw);width:max-content;padding:.63rem 1.6rem;color:#fff0d0;font:600 .87rem/1.38 Georgia,serif;letter-spacing:.025em;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);background:linear-gradient(110deg,#08263deb,#091121ee);box-shadow:inset 0 1px #d2b581,inset 0 -1px #67d9ff84}
+@media(max-width:720px){
+  #hud #chain:not([hidden]){font-size:10px;top:5px;right:9px;max-width:47%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #focus-track i{height:4px}
+  #hud #focus-track{margin:1px 16px 3px 0}
+  #notice:not(:empty){top:26%;font-size:.78rem}
+}

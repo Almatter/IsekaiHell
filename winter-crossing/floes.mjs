@@ -42,7 +42,9 @@ export function makeFloes(run){
     const objective=col===1+((row*5+theme)%8);
     const kind=objective?pick([2,3,4,5]):pick([6,7,8]);
     if(objective||rng()<.65){
-      sites.push([kind,x,y]);walls.push([x-82,y-113,164,83]);
+      const tower=objective&&(row+theme)%3!==1;
+      sites.push([tower?9+(depth-1)%3:kind,x,y]);
+      walls.push(tower?[x-117,y-136,234,114]:[x-82,y-113,164,83]);
     }
     if(objective){
       caches.push({id:'drift-'+row,x,y:y+30,guards:[],item:pick(['shadow','rally','quarrel','ward','orb','lance','banditLeather','dirk','crossbow','well','rime'])});
@@ -88,11 +90,16 @@ export function driftGoal(w,z,enemies){
   return 'Drift '+w.run.depth+' · '+(n<quota?label+' '+n+'/'+quota:w.run.complete?'East arch':'Slay the warden')+' · '+dir;
 }
 // Feather atlas edges once. Draw only visible cells, including on the low quality path.
-export function landmark(g,art,i,x,y){
+export function landmark(g,art,i,x,y,spires){
+  if(i>=9&&spires){
+    const frame=i-9,w=[378,452,405][frame];
+    g.drawImage(spires,frame*512,0,512,1024,x-w/2,y-w*1.965,w,w*2);
+    return;
+  }
   const w=[555,442,470,592,408,390,245,390,246][i];
   g.drawImage(art,i%3*640,Math.floor(i/3)*688,640,688,x-w/2,y-w*.98,w,w*1.075);
 }
-export function floeRenderer(z,ice,art){
+export function floeRenderer(z,ice,art,spires){
   const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
   const tiles=Array.from({length:9},(_,i)=>{
     const c=canvas(416,416),g=c.getContext('2d');
@@ -112,9 +119,33 @@ export function floeRenderer(z,ice,art){
       const [tile,angle]=z.tiles[r*30+c];
       g.save();g.translate(c*320+160,r*320+160);g.rotate(angle*Math.PI/2);g.drawImage(tiles[tile],-208,-208);g.restore();
     }
+    // Break up the ice with broad, stationary pools of coloured light.
+    const theme=(z.mission.mode==='hunt'?2:z.mission.mode==='raid'?1:0);
+    g.save();
+    g.fillStyle=['#75cbef19','#09143942','#2b10464a'][theme];
+    g.fillRect(v.x,v.y,v.w,v.h);
+    for(const [i,x,y] of z.sites){
+      if(x<v.x-420||x>v.x+v.w+420||y<v.y-420||y>v.y+v.h+420)continue;
+      if(i>=9){
+        if(!low&&!chart){
+          g.save();g.translate(x,y);g.scale(1,-.38);g.globalAlpha=.115;
+          landmark(g,art,i,0,0,spires);g.restore();
+        }
+        const glow=g.createRadialGradient(x,y,8,x,y,388);
+        const color=['#4eeaff','#ff8633','#c946ff'][i-9];
+        glow.addColorStop(0,color+'85');glow.addColorStop(1,color+'00');
+        g.globalCompositeOperation='screen';g.fillStyle=glow;g.fillRect(x-388,y-388,776,776);
+        g.globalCompositeOperation='source-over';
+      }
+      g.save();g.translate(x,y-19);g.scale(1,.29);
+      const shadow=g.createRadialGradient(0,0,0,0,0,224);
+      shadow.addColorStop(0,'#051431be');shadow.addColorStop(1,'#05143100');
+      g.fillStyle=shadow;g.fillRect(-224,-224,448,448);g.restore();
+    }
+    g.restore();
     if(chart)for(const [i,x,y] of z.sites){
       if(x<v.x-310||x>v.x+v.w+310||y<v.y-40||y>v.y+v.h+580)continue;
-      landmark(g,art,i,x,y);
+      landmark(g,art,i,x,y,spires);
     }
   }
   draw.chart=()=>{

@@ -1,0 +1,267 @@
+import {loadArbalist,createRigVisual,sampleArbalist,savedMotion} from './arbalist-rig.mjs?v=11';
+import {loadImage} from './terrain.mjs?v=9';
+import {portraits,armorChoices,readArmor} from './saves.mjs?v=11';
+import {protection,weapons} from './progression.mjs?v=9';
+import {castTiming,crossbowBash} from './combat.mjs?v=7';
+
+const art={}, masks={}, colors=new Map(), poses=new WeakMap();
+const motion=savedMotion();
+const small={};
+function cut(name,rect,h){
+  const c=layer(Math.round(h*rect[2]/rect[3]),h);
+  c.imageSmoothingQuality='high';
+  c.drawImage(art[name],...rect,0,0,c.canvas.width,h);
+  return c.canvas;
+}
+let rig,rects;
+const clamp=t=>Math.max(0,Math.min(1,t));
+function smooth(t){t=clamp(t);return t*t*(3-2*t);}
+function layer(w,h){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  return c.getContext('2d',{willReadFrequently:true});
+}
+export async function load(){
+  const [skeleton,metadata]=await Promise.all([
+    loadArbalist(),fetch('./assets/wardrobe.json').then(r=>r.json()),
+    ...['head','coat','waist','props'].map(async k=>art[k]=await loadImage('./assets/wardrobe-'+k+'.webp')),
+    ...['coat','waist'].map(async k=>masks[k]=await loadImage('./assets/'+k+'-mask.png'))
+  ]);
+  rig=skeleton;rects=metadata;
+  // Split the tall staff and adjacent bow at the offset gutters of the atlas.
+  const staff=layer(211,713);
+  staff.drawImage(art.props,725,5,211,210,0,0,211,210);
+  staff.drawImage(art.props,725,215,165,503,0,210,165,503);
+  const bow=layer(435,506);
+  bow.drawImage(art.props,960,152,391,89,44,0,391,89);
+  bow.drawImage(art.props,916,241,435,417,0,89,435,417);
+  art.items=rects.props.map((r,i)=>i===3?staff.canvas:i===4?bow.canvas:cut('props',r,r[3]));
+  small.head=rects.head.map(r=>cut('head',r,86));
+  small.items=art.items.map((src,i)=>{
+    const h=[162,180,90,296,128,60,66,32][i];
+    const c=layer(Math.round(h*src.width/src.height),h);
+    c.imageSmoothingQuality='high';c.drawImage(src,0,0,c.canvas.width,h);
+    return c.canvas;
+  });
+  document.querySelectorAll('.choice-group label').forEach((label,i)=>{
+    if(label.querySelector('canvas'))return;
+    const c=layer(180,154);
+    c.drawImage(art.head,...rects.head[i*3],20,1,140,160);
+    label.prepend(c.canvas);
+  });
+}
+function pigment(hex){
+  const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+  const peak=Math.max(...rgb);
+  return rgb.map(c=>c/peak);
+}
+function tone(part,id){
+  const style=armorChoices[part].find(o=>o.id===id);
+  if(style===armorChoices[part][0])return null;
+  return {rgb:pigment(style.color),gain:part==='cloak'?1.32:1-(style.shade||0)};
+}
+function fabric(name,index,dyes,size){
+  const [x,y,w,h]=rects[name][index];
+  const factor=Math.min(1,size/h);
+  const W=Math.round(w*factor),H=Math.round(h*factor);
+  const work=layer(W,H);
+  work.imageSmoothingQuality='high';
+  work.drawImage(art[name],x,y,w,h,0,0,W,H);
+  if(dyes.some(Boolean)){
+    const source=work.getImageData(0,0,W,H),px=source.data;
+    work.clearRect(0,0,W,H);
+    work.imageSmoothingEnabled=false;
+    work.drawImage(masks[name],x,y,w,h,0,0,W,H);
+    const ids=work.getImageData(0,0,W,H).data;
+    for(let i=0;i<px.length;i+=4){
+      const dye=dyes[Math.round(ids[i]/80)];
+      if(!dye||!px[i+3])continue;
+      const peak=Math.max(px[i],px[i+1],px[i+2]),light=clamp((peak-188)/67);
+      for(let j=0;j<3;j++)px[i+j]=peak*dye.gain*(dye.rgb[j]*(1-light)+light);
+    }
+    work.putImageData(source,0,0);
+  }
+  return work.canvas;
+}
+function outfit(who,view,large){
+  const row=({Light:0,Cloth:1,Heavy:2})[protection[who.gear]?.type]??0;
+  const {cloak,plate,trim}=who.armor;
+  const id=[row,view,cloak,plate,trim,large].join(':');
+  if(colors.has(id)){
+    const hit=colors.get(id);colors.delete(id);colors.set(id,hit);return hit;
+  }
+  const dye=readArmor(who.armor),tones=[null,...['cloak','plate','trim'].map(k=>tone(k,dye[k]))];
+  const result={row};
+  for(const k of ['coat','waist'])result[k]=fabric(k,row*3+view,tones,large?440:130);
+  colors.set(id,result);
+  while(colors.size>22)colors.delete(colors.keys().next().value);
+  return result;
+}
+function legs(c,v,side,north){
+  if(side){
+    for(const which of ['far','near']){
+      const idx=rig.ids.get(which+'Thigh'),boot=rig.ids.get(which+'Boot');
+      for(const j of [idx,boot]){
+        const b=rig.bones[j],p=j*3,w=v.world;
+        c.save();c.translate(w[p],w[p+1]);c.rotate(w[p+2]);
+        if(j===idx)c.drawImage(rig.atlas,...b.rect,b.x,b.y-3,b.w,b.h+6);
+        else{
+          const [x,y,W,H]=b.rect;
+          c.drawImage(rig.atlas,x,y,W,H*.75,b.x,b.y,b.w,b.h*.75);
+          const k=which==='near'?0:3;
+          c.restore();c.save();c.translate(v.feet[k],v.feet[k+1]);c.rotate(v.feet[k+2]);
+          c.drawImage(rig.atlas,x,y+H*.65,W,H*.35,-b.w*.285,-b.h*.05,b.w,b.h*.35);
+        }
+        c.restore();
+      }
+    }
+  }else{
+    const parts=rig.axial.views[north?'north':'south'].parts,a=v.axis;
+    for(const i of [0,2,1,3]){
+      const j=i*4,w=a[j+2],h=a[j+3];
+      c.save();c.translate(a[j]+w/2,a[j+1]);c.rotate(v.axisAngles[i]);
+      c.drawImage(rig.axial.atlas,...parts[i%2?'boot':'thigh'],-w/2,-2,w,h+3);
+      c.restore();
+    }
+  }
+}
+const tools={sword:[0,24,79,.13],heavy:[1,30,91,.13],dirk:[2,19,46,.21],staff:[3,34,162,.60],crossbow:[4,50,60,.61]};
+function arm(c,items,sx,sy,hx,hy,pole,weapon,angle,depth=1){
+  const dx=hx-sx,dy=hy-sy,dist=Math.hypot(dx,dy)||1;
+  const bend=Math.sqrt(Math.max(0,26*26-dist*dist/4))*.49*pole;
+  const ex=sx+dx*.48-bend*dy/dist,ey=sy+dy*.48+bend*dx/dist;
+  function segment(i,x,y,u,v,w){
+    const h=Math.hypot(u-x,v-y);
+    c.save();c.translate(x,y);c.rotate(Math.atan2(x-u,v-y));
+    c.drawImage(items[i],-w/2,-6,w,h+12);
+    c.restore();
+  }
+  segment(5,sx,sy,ex,ey,16);segment(6,ex,ey,hx,hy,13);
+  if(!weapon)return;
+  const [i,w,h,grip]=tools[weapon];
+  c.save();c.translate(hx,hy);c.rotate(angle);c.scale(1,depth);
+  c.drawImage(items[i],-w*.5,-grip*h,w,h);
+  c.restore();
+  c.drawImage(items[7],hx-5.6,hy-6,11.2,13);
+}
+function body(c,who,v,view,large,now){
+  const side=view===1,north=view===2;
+  const shape=outfit(who,view,large),row=shape.row;
+  const action=who.action,kind=action?.kind,weapon=who.weapon||'sword';
+  const bow=weapon==='crossbow',staff=weapon==='staff';
+  const timing=kind==='cast'?castTiming:kind==='bash'?crossbowBash:weapons[weapon];
+  const t=action?.t||0,wind=timing.windup,end=timing.end+(action?.charged?.16:0);
+  const active=['attack','bash','cast'].includes(kind);
+  const prep=active?smooth(t/(wind*.76)):0;
+  const strike=active&&!action.holding?smooth((t-wind*.73)/(wind*.33)):0;
+  const finish=active?smooth((t-wind)/(end-wind)):0;
+  const lift=prep*(1-finish),push=strike*(1-finish),brace=v.guardWeight;
+  const walk=v.walkWeight*Math.sin(v.stridePhase*2*Math.PI);
+  const ax=v.axis,w=v.world;
+  const x=side?w[0]:ax[16]+ax[18]/2,y=side?w[1]+4:ax[17]+9;
+  const roll=kind==='dodge'?Math.sin(t/.36*Math.PI):0;
+  const tilt=(side?w[5]:v.axisAngles[5])+(side?.4:.08)*roll-(who.hurt||0)*.55;
+  const coatW=(side?[34,36,39]:[55,56,63])[row],coatH=55;
+  const skirtW=(side?[39,46,40]:[56,77,61])[row],skirtH=[43,69,49][row];
+  c.save();c.translate(x,y);
+  c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.75);
+  c.drawImage(shape.waist,-skirtW/2,-9,skirtW,skirtH);c.restore();
+  c.rotate(tilt);
+  const breath=Math.sin(now*2.4)*.55;
+  c.translate(0,breath);
+  const sway=walk*(side?12:4)*(1-brace);
+  const hand=side||north?1:-1;
+  const ready=brace+lift;
+  const reach=side?(staff?27:16)+push*16+brace*10-sway*(staff||bow?.24:.75):29+push*4-brace*19;
+  const hx=reach*hand,hy=side?12-(bow?19:0)-ready*31-push*6:14-(bow?11:0)-ready*27+walk*3;
+  const swing=side?(staff?.22:bow?2.02:-.88):(staff?hand*.14:bow?(north?.8:-.8):hand*-.69);
+  let angle=swing;
+  if(large&&staff)angle=0;
+  if(bow)angle+=lift*(side?-.45:north?-.8:-2.34);
+  else if(staff)angle+=(side?1:hand)*(.64*push-.24*lift);
+  else if(side)angle+=-2.6*lift+2.05*push-2.3*brace;
+  else angle+=hand*(-2.25*lift+4.15*push-1.55*brace);
+  const shoulders=side?6:19;
+  const supportX=side?(bow?32:4+sway):(-hand)*(bow?5:29);
+  const items=large?art.items:small.items;
+  const supportY=side?(bow?-16:11):bow?-6:14-walk*3;
+  function support(){arm(c,items,-hand*shoulders,-31,supportX,supportY-ready*20,hand,null,0);}
+  function primary(){arm(c,items,hand*shoulders,-31,hx,hy,-hand,weapon,angle,bow&&!side?1-.6*lift:1);}
+  support();
+  if(!side)primary();
+  c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
+  if(side)primary();
+  // Hands cross the chest during guard and release, in front of the breastplate.
+  if(!side&&!north&&(brace>.12||lift>.12)){
+    primary();
+    if(brace>.12)support();
+  }
+  const index=Math.max(0,portraits.indexOf(who.portrait))*3+view,rect=rects.head[index];
+  const h=36.5,W=h*rect[2]/rect[3];
+  c.translate(side?1:0,-coatH+6.35);
+  c.rotate((side?(w[8]-tilt)*.55:v.axisAngles[6])+.025*walk);
+  // Let the scarf cover the base of the neck, preserving the rear hair line.
+  c.beginPath();c.moveTo(-W,-h-1);c.lineTo(W,-h-1);
+  c.lineTo(W,-5);c.lineTo(8,-5);c.lineTo(0,-1.8);c.lineTo(-8,-5);
+  c.lineTo(-W,-5);c.closePath();c.clip();
+  if(large)c.drawImage(art.head,...rect,-W*.5,-h,W,h);
+  else c.drawImage(small.head[index],-W*(side?.45:.5),-h,W,h);
+  c.restore();
+}
+function paint(c,who,v,x,y,scale,now,large=false){
+  const view=v.heading===3?1:v.heading;
+  c.save();c.imageSmoothingEnabled=true;c.translate(x,y);
+  if(!large){
+    c.fillStyle='rgba(5,20,32,.27)';c.beginPath();c.ellipse(0,-1,25*scale,6*scale,0,0,Math.PI*2);c.fill();
+  }
+  c.scale(v.heading===3?-scale:scale,scale);
+  if(who.alive===false||who.hp===0)c.rotate(1.48);
+  c.translate(-128,-228);
+  if(!large)legs(c,v,view===1,view===2);
+  body(c,who,v,view,large,now);
+  c.restore();
+}
+let mode=0,walker,lastStep=0,distance=0;
+const cycles=['Walk','Run','Stop'];
+document.getElementById('cycle-preview').onclick=event=>{
+  mode=(mode+1)%3;
+  event.currentTarget.textContent=cycles[mode];
+  walker=null;
+};
+export function animate(canvas,draft,kit,now){
+  if(!mode){
+    if(!walker)preview(canvas,draft,kit,false);
+    return;
+  }
+  const heading=draft.facing,run=mode===2;
+  if(!walker||walker.heading!==heading){
+    walker=createRigVisual(rig);distance=0;lastStep=now;
+  }
+  distance+=(now-lastStep)*(run?286:74);
+  lastStep=now;
+  const c=canvas.getContext('2d');
+  const x=[0,1,0,-1][heading]*distance,y=[1,0,-1,0][heading]*distance;
+  sampleArbalist(rig,walker,{x,y,now,heading,sprint:run},motion);
+  c.clearRect(0,0,canvas.width,canvas.height);
+  paint(c,{...kit,...draft},walker,192,333,1.51,now);
+}
+export function preview(canvas,draft,kit,large){
+  const c=canvas.getContext('2d'),v=createRigVisual(rig);
+  c.clearRect(0,0,canvas.width,canvas.height);
+  const heading=large?0:draft.facing;
+  sampleArbalist(rig,v,{x:0,y:0,now:0,heading},motion);
+  const who={...kit,...draft};
+  if(large)paint(c,who,v,410,1845,9.55,0,true);
+  else {walker=v;distance=0;lastStep=0;paint(c,who,v,192,333,1.51,0);}
+}
+export function draw(c,who,x,y,d,alpha,now,identity){
+  let v=poses.get(identity);
+  if(!v){v=createRigVisual(rig);poses.set(identity,v);}
+  const a=who.action;
+  const action=['bash','cast'].includes(a?.kind)?a.kind:undefined;
+  const timing=action==='bash'?crossbowBash:action==='cast'?castTiming:weapons[who.weapon];
+  sampleArbalist(rig,v,{x,y,now,heading:a?.heading??d,aiming:a?.kind==='attack'&&who.weapon==='crossbow',
+    action,attack:a?.t||0,windup:timing.windup,end:timing.end,guard:who.guard,block:who.block||0,
+    sprint:who.sprint,crouch:who.crouch||a?.kind==='dodge'},motion);
+  c.save();c.globalAlpha*=alpha;paint(c,who,v,x,y,.78,now);c.restore();
+}
+export {arbalistWalkSpeed,arbalistGuardSpeed,arbalistCrouchSpeed} from './arbalist-rig.mjs?v=11';

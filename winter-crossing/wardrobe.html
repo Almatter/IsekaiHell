@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#08131c">
+  <meta name="description" content="An Isekai Hell action RPG. Follow the last watchfire across the frozen sea.">
+  <link rel="stylesheet" href="./game.css?v=9">
+  <link rel="preload" href="./assets/cinzel.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="./opening.css">
+  <link rel="stylesheet" href="./field-hud.css">
+  <link rel="stylesheet" href="./survivor.css">
+  <title>Wardrobe · Winter Crossing | Isekai Hell</title>
+  <style>
+  .try-gear {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+  .try-gear select {min-width:0;max-width:100%;text-overflow:ellipsis}
+  #character .choice-group label::before {display:none}
+  #character .choice-group canvas {width:100%;height:clamp(56px,10vh,88px);object-fit:contain;mask:linear-gradient(black 78%,transparent)}
+  #character .choice-group label {align-items:center}
+  @media (max-width:720px) and (orientation:portrait){#cycle-preview{position:absolute;right:10px;bottom:46px}}
+  @media (orientation:landscape) and (max-height:540px){.preview-controls button{padding-inline:8px;font-size:.71rem}}
+  @media (max-height:540px){#character .choice-group canvas {height:46px}}
+  </style>
+</head>
+<body data-wardrobe>
+<main id="game" aria-label="Winter Crossing">
+  <canvas id="world" aria-label="The frozen crossing" tabindex="-1" hidden></canvas>
+  <div id="cover" class="cover">
+    <section class="title">
+      <p class="series">Wardrobe trial · Separate saves</p>
+      <h1>Winter <span>Crossing</span></h1>
+      <div class="seal" aria-hidden="true"><i></i></div>
+      <button id="press-start" class="primary" disabled>Press Start</button>
+      <nav id="title-menu" class="title-actions" aria-label="Play" hidden>
+        <button id="begin" class="primary" disabled>Create hero</button>
+        <button id="resume" disabled>Continue</button>
+        <button id="load" disabled>Load hero</button>
+        <button id="host" disabled>Host co-op</button>
+        <button id="join" disabled>Join co-op</button>
+      </nav>
+      <p id="loading" role="status">Loading the crossing…</p>
+      <div id="load-progress">
+        <progress id="asset-progress" value="0" max="1" aria-label="Field art loaded"></progress>
+        <label><input id="startup-low" type="checkbox" disabled> Low graphics</label>
+        <button id="retry-load" hidden>Retry loading</button>
+      </div>
+    </section>
+  </div>
+  <header id="hud" hidden>
+    <div class="status">
+      <button id="hero-sheet-button" title="Open character sheet (Tab)"><strong id="hero-name"></strong><span>Character</span></button>
+      <strong id="objective">Reach the watchfire</strong>
+      <div class="meter health" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <div class="meter stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <small id="resources"></small>
+      <small id="power-hud"></small>
+      <button id="status-badge" hidden aria-label="Read active effects"></button>
+      <small id="relic-hud" hidden></small>
+    </div>
+  </header>
+  <button id="settings" class="settings" aria-label="Settings" title="Settings" hidden>⚙</button>
+  <output id="fps" aria-label="Frames per second" hidden></output>
+  <aside id="party-chat" aria-label="Party chat" hidden>
+    <button id="chat-toggle" aria-expanded="false" aria-controls="chat-panel">Party chat <span id="chat-unread" aria-label="Unread messages" hidden>◆</span></button>
+    <section id="chat-panel" hidden>
+      <ol id="chat-history" role="log" aria-label="Recent party messages"></ol>
+      <form id="chat-form"><input id="chat-text" type="text" maxlength="280" placeholder="Message your party" aria-label="Party message" autocomplete="off"><button type="submit">Send</button></form>
+      <small id="chat-length">0 / 140</small>
+    </section>
+  </aside>
+  <div id="chapter" class="chapter" hidden><span>Chapter I</span><h2>The Winter Surge</h2></div>
+  <div id="dialogue" class="dialogue" role="dialog" aria-modal="true" aria-labelledby="dialogue-label" hidden>
+    <div id="dialogue-label"><p id="speaker"></p><p id="line"></p></div>
+    <button id="next" class="primary">Continue</button>
+  </div>
+  <aside id="controls" hidden>
+    <div class="key-help">WASD Move · Shift Sprint · Ctrl Crouch · Left click Strike or hold to charge<span id="bash-help" hidden> · F Crossbow bash</span> · Right hold Guard · Space Dodge · Wheel Select power · Middle click / Q Cast · H Heal · E Interact · Tab Character</div>
+    <div id="stick" aria-label="Movement"><i></i></div>
+    <div class="touch-actions">
+      <button data-action="crouch" aria-pressed="false">Crouch</button><button data-action="attack">Strike</button>
+      <button data-action="dodge">Dodge</button><button data-action="cast">Spell</button>
+      <button class="guard-control" data-action="guard" aria-pressed="false">Hold guard</button>
+      <button data-action="sprint" aria-pressed="false">Hold sprint</button>
+      <button data-action="heal">Heal</button>
+      <button id="next-power" hidden>Next power</button>
+      <button data-action="bash" hidden>Bash</button>
+    </div>
+    <button id="interact" class="primary" hidden></button>
+  </aside>
+  <div id="notice" role="status"></div>
+  <dialog id="rest">
+    <h2>Last Watchfire</h2>
+    <p>Rotian watch post · Western line</p>
+    <div class="rest-grid">
+      <label>Weapon<select id="weapon"></select></label>
+      <label>Magic<select id="spell"></select></label>
+      <button id="power-upgrade" type="button">Train power</button>
+      <div class="item-detail"><span id="weapon-art" class="item-art" aria-hidden="true"></span><span id="weapon-note"></span></div>
+      <div class="item-detail"><span id="spell-art" class="item-art" aria-hidden="true"></span><span id="spell-note"></span></div>
+    </div>
+    <label>Armor<select id="gear"></select></label>
+    <div class="item-detail"><span id="gear-art" class="item-art" aria-hidden="true"></span><span id="gear-note"></span></div>
+    <button id="change-armor">Refit armor</button>
+    <p id="rest-info"></p>
+    <div class="dialog-actions">
+      <button id="heal" class="primary">Rest and save</button>
+      <button id="rest-sheet">Character</button>
+      <button id="chart-button">Crossing chart</button>
+      <button id="leave">Leave</button>
+    </div>
+  </dialog>
+  <dialog id="character" aria-labelledby="character-title">
+    <form id="character-form" class="character-layout">
+      <div class="portrait-stage">
+        <div class="astrolabe" aria-hidden="true"></div>
+        <canvas id="portrait" width="820" height="897" aria-label="Close-up of your chosen hero"></canvas>
+        <canvas id="field-preview" width="384" height="384" hidden aria-label="Field appearance"></canvas>
+        <div class="preview-controls">
+          <button type="button" id="turn-left" aria-label="Turn left" hidden>‹</button>
+          <button type="button" id="change-view">Field view</button>
+          <button hidden id="cycle-preview" type="button">Walk</button><button type="button" id="turn-right" aria-label="Turn right" hidden>›</button>
+        </div>
+        <button type="button" hidden id="portrait-retry">Retry portrait</button>
+      </div>
+      <section class="character-controls">
+        <header class="creator-head">
+          <h2 id="character-title">The Survivor</h2>
+          <label for="character-name">Hero name</label>
+          <input id="character-name" name="name" required maxlength="56" placeholder="Enter a name" autocomplete="off" spellcheck="false">
+        </header>
+        <nav id="creator-tabs" aria-label="Hero options">
+          <button id="tab-appearance" type="button" aria-controls="appearance-panel" aria-pressed="true">Appearance</button>
+          <button id="tab-training" type="button" aria-controls="starting-kit" aria-pressed="false">Kit &amp; training</button>
+        </nav>
+        <div class="creator-scroll">
+        <section id="appearance-panel">
+        <fieldset class="choice-group"><legend>Portrait</legend>
+          <label><input type="radio" name="portrait" value="neutral" checked> Androgynous</label>
+          <label><input type="radio" name="portrait" value="feminine"> Feminine</label>
+          <label><input type="radio" name="portrait" value="masculine"> Masculine</label>
+        </fieldset>
+        <div id="armor-choices"></div>
+        </section>
+        <section id="starting-kit" class="starting-kit" hidden>
+          <label>Starting kit<select id="kit-select" name="kit"></select></label>
+          <div class="try-gear">
+            <label>Armor<select id="try-armor"></select></label>
+            <label>Weapon<select id="try-weapon"></select></label>
+          </div>
+          <p id="kit-summary"></p>
+          <label>Extra training<select id="training-select" name="training"></select></label>
+          <dl id="kit-stats" class="kit-stats" aria-label="Starting statistics"></dl>
+          <p id="training-summary"></p>
+          <dl id="kit-vitals" aria-live="polite"></dl>
+        </section>
+        </div>
+        <div class="dialog-actions">
+          <button id="cancel-character" type="button">Back</button>
+          <button id="confirm-character" class="primary" type="submit">Begin crossing</button>
+        </div>
+      </section>
+    </form>
+  </dialog>
+  <dialog id="hero-sheet">
+    <div class="chart-heading"><h2 id="sheet-name"></h2><button id="field-chart">Chart</button><button id="close-sheet">Close</button></div>
+    <p id="sheet-rank"></p>
+    <div class="sheet-columns">
+      <section><h3>Active effects</h3><dl id="active-statuses"></dl><h3>Attributes</h3><p id="sheet-points"></p><div id="sheet-stats"></div></section>
+      <section><h3>Equipment and powers</h3><dl id="sheet-loadout"></dl><h3>Personal inventory</h3><dl id="sheet-inventory"></dl><h3>Field skills</h3><dl id="sheet-skills"></dl></section>
+    </div>
+    <small id="sheet-context"></small>
+  </dialog>
+  <dialog id="saves">
+    <h2>Load hero</h2>
+    <div id="save-list"></div>
+    <div class="dialog-actions"><button id="close-saves">Back</button></div>
+  </dialog>
+  <dialog id="coop">
+    <h2 id="coop-title"></h2>
+    <p id="coop-status" role="status"></p>
+    <label id="host-save-label" hidden>Host world<select id="host-save"></select></label>
+    <label id="output-label" hidden>Invite link<textarea id="coop-output" readonly spellcheck="false"></textarea></label>
+    <button id="coop-copy" hidden>Copy invite link</button>
+    <label id="input-label">Invite link<input id="coop-input" type="url" autocomplete="off" spellcheck="false" maxlength="1024"></label>
+    <div class="dialog-actions">
+      <button id="coop-create" class="primary" hidden>Create invite link</button>
+      <button id="coop-submit" class="primary">Join crossing</button>
+      <button id="coop-back">Back</button>
+    </div>
+  </dialog>
+  <dialog id="chart">
+    <div class="chart-heading"><h2>The Frozen Crossing</h2><button id="close-chart" aria-label="Close crossing chart">Close</button></div>
+    <figure class="chart-art">
+      <span id="chart-marker"></span><img id="chart-image" alt="Painted survey of the ice bridge showing the Kingdom watch line, fortress, signal beacon and sunken ruins.">
+      <figcaption>Rotia’s western watch line begins at the Last Watchfire. The relay towers lead east toward the beacon that guides Hornbach’s Fuller columns across the ice.</figcaption>
+    </figure>
+  </dialog>
+  <dialog id="options">
+    <h2>Settings</h2>
+    <label>Music <input id="music" type="range" min="0" max="1" step=".05" value=".65"></label>
+    <label>Effects volume <input id="sound" type="range" min="0" max="1" step=".05" value=".75"></label>
+    <label>Visual quality<select id="quality"><option value="auto">Standard</option><option value="low">Low</option></select></label>
+    <label class="toggle-setting"><input id="fps-toggle" type="checkbox"> Show FPS counter</label>
+    <p><a href="./sprite-editor.html" target="_blank" rel="noopener">Open Sprite Workshop</a> · <a href="./arbalist-lab.html" target="_blank" rel="noopener">Try Arbalist Lab</a></p>
+    <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
+  </dialog>
+</main>
+  <script type="module" src="./game.mjs?v=wardrobe1"></script>
+</body>
+</html>

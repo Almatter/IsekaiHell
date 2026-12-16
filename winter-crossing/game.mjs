@@ -1,3 +1,4 @@
+import {lord,invoke,drawLord} from './court.mjs';
 import {profiles,schools,training} from './schools.mjs';
 import {words} from './chronicle.mjs';
 import {driftGoal,driftLoot,guarded,landmark,floeRenderer,isDrift,makeFloes,marks,readRun,warden} from './floes.mjs?v=3';
@@ -36,12 +37,12 @@ let zone=zones.watchfire;
 const zoneTerrain=new Map();
 
 const relicCharges=1,relicHealing=22;
-const scoutStrike = {prepare:.54,contact:.73,follow:.90,end:1.25,reach:88};
 const bombStrike={contact:.42,end:.94,recover:.35,fuse:.94};
 const hexStrike = {prepare:.38,contact:.85,follow:1.10,end:1.48,reach:380};
 const banditCut={prepare:.28,contact:.49,follow:.63,end:.89,reach:76,recover:.34};
 const stalkerPounce={prepare:.39,contact:.63,follow:.79,end:1.05,reach:86,recover:.22};
-const attackOf=e=>e.type==='cinder'?bombStrike:e.type==='hexer'?hexStrike:warden(e)?scoutStrike:e.type==='bandit'?banditCut:stalkerPounce;
+const bossOf=e=>lord(e,player.watch?.night);
+const attackOf=e=>bossOf(e)??(e.type==='cinder'?bombStrike:e.type==='hexer'?hexStrike:e.type==='bandit'?banditCut:stalkerPounce);
 const exposed=e=>e.swing>=attackOf(e).contact+.04&&e.swing<attackOf(e).end;
 const headings=[[0,1],[1,0],[0,-1],[-1,0]];
 const inRestArea=(x,y)=>!!campAt(player,{x,y});
@@ -989,19 +990,19 @@ function sealOrder(hero,peer){
   sound.play('save');updateHud();
   if(coopStarted)sendWorld();
 }
-function lightFuse(x,y,delay=1.45,origin=null,powder=false){
+function lightFuse(x,y,delay=1.45,origin=null,powder=false,kind='fire'){
   if(fires.length>=36||!Number.isFinite(x+y))return;
-  const life=delay+(cursed(0)?1.3:0);
+  const life=delay+(kind==='venom'?2.2:cursed(0)?1.3:0);
   const from=origin&&Number.isFinite(origin.x+origin.y)?{x:origin.x,y:origin.y}:null;
-  fires.push({x,y,left:life,life,delay,from,powder,hit:new Set()});
-  if(coopStarted&&!isGuest())coop.send({kind:'fuse',x,y,delay,from});
+  fires.push({x,y,left:life,life,delay,from,powder,kind,hit:new Set()});
+  if(coopStarted&&!isGuest())coop.send({kind:'fuse',x,y,delay,from,element:kind});
 }
 function updateFires(dt){
   for(let i=fires.length-1;i>=0;i--){
     const f=fires[i],before=f.life-f.left;
     f.left-=dt;
     if(before+dt>=f.delay){
-      if(before<f.delay){burst('fire',f.x,f.y-18,.48);sound.play('blast');
+      if(before<f.delay){burst(f.kind==='venom'?'well':f.kind==='ice'?'rime':f.kind==='echo'?'judgment':'fire',f.x,f.y-18,.48);sound.play(f.kind==='fire'?'blast':'spell');
         if(f.powder&&!isGuest())for(const e of encounters.values()){
           if(liveEnemy(e)&&distance(e,f)<=86)strikeEnemy(e,115,f,true);
         }
@@ -1009,8 +1010,8 @@ function updateFires(dt){
       if(!isGuest())for(const h of [player,...readyTeammates()]){
         if(f.hit.has(h.id)||h.hp===0||h.alive===false||distance(f,h)>86)continue;
         f.hit.add(h.id);
-        if(h===player)hurtPlayer(enemyDamage(21),f);
-        else coop.send({kind:'scorch',x:f.x,y:f.y},h.id);
+        if(h===player){if(f.kind==='venom')hexHit(f);else hurtPlayer(enemyDamage(21),f);}
+        else coop.send({kind:f.kind==='venom'?'hex-hit':'scorch',x:f.x,y:f.y},h.id);
       }
     }
     if(f.left<=0)fires.splice(i,1);
@@ -1022,16 +1023,17 @@ function drawFires(){
     if(f.from&&progress<1){
       const t=clamp(progress/.86,0,1);
       const x=f.from.x+(f.x-f.from.x)*t;
-      const y=f.from.y+(f.y-f.from.y)*t-74*(1-t)-316*t*(1-t);
+      const y=f.from.y+(f.y-f.from.y)*t-93*(1-t)-316*t*(1-t);
       paintEffect('fire',x,y,62,now*5,1);
     }
     ctx.save();ctx.translate(f.x,f.y);
-    ctx.fillStyle=progress>=1?'#ff66157a':'#b1212038';
+    const color={ice:'#17bcff',venom:'#8dc82a',echo:'#9b46fa',fire:'#cd2815'}[f.kind];
+    ctx.fillStyle=color+(progress>=1?'83':'40');
     ctx.beginPath();ctx.arc(0,0,86,0,2*Math.PI);ctx.fill();
-    ctx.strokeStyle='#ffd999';ctx.lineWidth=3;
+    ctx.strokeStyle=({ice:'#c5ffff',venom:'#e4ff85',echo:'#f5cdff'})[f.kind]??'#ffd999';ctx.lineWidth=3;
     ctx.beginPath();ctx.arc(0,0,86,-Math.PI/2,2*Math.PI*Math.min(1,progress)-Math.PI/2);ctx.stroke();
     ctx.restore();
-    paintEffect(progress>=1?'impact':'marker',f.x,f.y,progress>=1?182:45+progress*45,now*2,.94);
+    paintEffect(progress>=1?(f.kind==='venom'?'well':'impact'):'marker',f.x,f.y,progress>=1?182:45+progress*45,now*2,.94);
   }
 }
 
@@ -1601,6 +1603,11 @@ function recoverOnStrike(){
   }
   updateHud();
 }
+function swingFlash(e,x,y,angle){
+  const b=bossOf(e);
+  const length=b?100:45;
+  burst(b?.row===0?'impact':b?.row===1?'sword':'heavy',x+Math.cos(angle)*length,y-(b?85:38)+Math.sin(angle)*length,.24,angle);
+}
 function updateEnemy(scout,dt,targets) {
   applyRecoil(scout,dt);
   if (scout.hp<=0) {scout.dead=Math.max(0,scout.dead-dt);return;}
@@ -1625,6 +1632,7 @@ function updateEnemy(scout,dt,targets) {
       if(distance(player,scout)<285){sound.play('alert');notify(scout.type==='horde'?'The Horde stalker noticed movement':scout.type==='cinder'?'Cinderkin · Watch the ice':scout.type==='hexer'?'The hexer spotted movement':'The bandit spotted movement');}
     }
   }
+  const boss=bossOf(scout);
   const caster=scout.type==='hexer'||scout.type==='cinder',attack=attackOf(scout);
   if(scout.alert&&gap>(caster?500:360)*(activeMode(player)===2?1.3:1))scout.alert=false;
   scout.recover=Math.max(0,scout.recover-dt);
@@ -1632,32 +1640,34 @@ function updateEnemy(scout,dt,targets) {
     const before=scout.swing;
     scout.swing+=dt*(warden(scout)&&scout.hp<scout.maxHP*.45?1.18:1);
     if(!caster&&scout.swing>=attack.prepare&&scout.swing<attack.follow){
-      const speed=scout.swing<attack.contact?(warden(scout)?182:scout.type==='bandit'?125:252):46;
+      const speed=scout.swing<attack.contact?(boss?.row===1?497:warden(scout)?182:scout.type==='bandit'?125:252):46;
       const step=Math.min(speed*dt,Math.max(0,gap-(warden(scout)?56:42)));
       move(scout,scout.dx*step,scout.dy*step);
     }
-    if(warden(scout)&&!caster&&scout.swing<.36&&target&&gap>1){
+    if(boss&&!caster&&scout.swing<(boss.row===1?.19:.36)&&target&&gap>1){
       scout.dx=(target.x-scout.x)/gap;scout.dy=(target.y-scout.y)/gap;
     }
     if(crossesContact(before,scout.swing,attack.contact)){
+      if(boss){
+        invoke(scout,boss,fireShot,lightFuse);
+        if(caster){sound.play('spell');return;}
+      }
       if(caster){
         if(scout.type==='cinder'){
           lightFuse(scout.aimX,scout.aimY,bombStrike.fuse,scout);
-          if(scout.id==='keeper-0'||warden(scout))for(const sign of [-1,1])lightFuse(scout.aimX+sign*140*scout.dy,scout.aimY-sign*140*scout.dx,bombStrike.fuse,scout);
           sound.play('spell');return;
         }
         fireShot(scout,'hex');
-        if(scout.id==='keeper-0'&&player.watch.night===30)lightFuse(scout.aimX,scout.aimY);
-        if(warden(scout)||scout.id===herald||scout.id==='keeper-0'||cursed(4)){
+        if(cursed(4)){
           const angle=Math.atan2(scout.dy,scout.dx);
-          for(const offset of scout.enraged||warden(scout)&&scout.hp<scout.maxHP*.45?[-.56,-.28,.28,.56]:[-.32,.32]){
+          for(const offset of [-.32,.32]){
             fireShot({...scout,dx:Math.cos(angle+offset),dy:Math.sin(angle+offset)},'hex');
           }
         }
         sound.play('spell');return;
       }
       const angle=Math.atan2(scout.dy,scout.dx);
-      burst('heavy',scout.x+scout.dx*45,scout.y-38+scout.dy*45,.24,angle);
+      swingFlash(scout,scout.x,scout.y,angle);
       sound.play('strike');
       if(coopStarted)coop.send({kind:'enemy-swing',id:scout.id,angle});
       for(const victim of targets){
@@ -1669,11 +1679,12 @@ function updateEnemy(scout,dt,targets) {
     }
     if(scout.swing>=attack.end){
       scout.swing=-1;scout.recover=attack.recover??(caster?.65:.20);
-      if(target&&(caster||scout.type==='bandit')){
-        const side=scout.index%2?-1:1;
+      if(target&&(caster||scout.type==='bandit'||boss?.row===1)){
+        const side=boss?(scout.turn%2?1:-1):scout.index%2?-1:1;
         const back=gap<(caster?210:96)?152:0;
-        scout.vx=-back*scout.dx-side*scout.dy*122;
-        scout.vy=-back*scout.dy+side*scout.dx*122;
+        const slip=boss?[0,320,308,87,45,415][boss.row]:122;
+        scout.vx=-back*scout.dx-side*scout.dy*slip;
+        scout.vy=-back*scout.dy+side*scout.dx*slip;
       }
     }
     return;
@@ -1688,8 +1699,9 @@ function updateEnemy(scout,dt,targets) {
     }
     return;
   }
-  if(scout.alert && target && gap<(caster?350:warden(scout)?89:scout.type==='bandit'?79:122) && gap>1) {
+  if(scout.alert && target && gap<(boss?.range??(caster?350:scout.type==='bandit'?79:122)) && gap>1) {
     scout.dx=(target.x-scout.x)/gap;scout.dy=(target.y-scout.y)/gap;
+    scout.turn=(scout.turn??0)+1;
     scout.aimX=target.x;scout.aimY=target.y;
     scout.vx=scout.vy=0;scout.swing=0;sound.play('alert');return;
   }
@@ -1698,7 +1710,7 @@ function updateEnemy(scout,dt,targets) {
   const d=distance(scout,goal);
   if(d<8 && !scout.alert){scout.patrol=(scout.patrol+1)%route.length;return;}
   if(d<1) return;
-  const rate=scout.alert?(cursed(3)||activeMode(player)===2?214:166):(activeMode(player)===0?106:71);
+  const rate=scout.alert?(boss?.speed??(cursed(3)||activeMode(player)===2?214:166)):(activeMode(player)===0?106:71);
   const damping=1-Math.exp(-10*dt);
   const flank=scout.alert&&target&&!caster&&scout.index&&d<260?(scout.index%2?-1:1)*.64*clamp((d-80)/74,0,1):0;
   const ux=(goal.x-scout.x)/d,uy=(goal.y-scout.y)/d;
@@ -1918,12 +1930,13 @@ function hero(who=player){
   }
 }
 function enemy(scout){
+  const chief=bossOf(scout);
   if(scout.hp>0&&scout.swing>=0){
     const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y;
     const a=attackOf(scout),p=scout.swing/a.contact;
     if(exposed(scout)){
       paintEffect('marker',x,y-13,46,-scout.swing*2,.75);
-    }else if(p<1&&a!==bombStrike&&a!==hexStrike){
+    }else if(p<1&&scout.type!=='hexer'&&scout.type!=='cinder'){
       const bearing=Math.atan2(scout.dy,scout.dx),half=Math.acos(scout.type==='bandit'?.38:.59);
       ctx.save();ctx.translate(x,y);ctx.rotate(bearing);
       const light=ctx.createRadialGradient(0,0,0,0,0,a.reach);
@@ -1933,9 +1946,14 @@ function enemy(scout){
       ctx.fillStyle=light;ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,a.reach,-half,half);ctx.fill();ctx.restore();
     }
   }
+  if(chief){
+    const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y;
+    drawLord(ctx,enemyArt.court,chief,scout,x,y,now,player);
+    return;
+  }
   if(scout.type==='hexer'||scout.type==='cinder'){
-    const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y,d=direction(scout),art=scout.id===herald||scout.id==='keeper-0'&&player.watch.night===30?enemyArt.bell:enemyArt[scout.type];
-    const height=warden(scout)||scout.id===herald||scout.id==='keeper-0'?184:scout.type==='cinder'?109:136;
+    const x=isGuest()?scout.viewX:scout.x,y=isGuest()?scout.viewY:scout.y,d=direction(scout),art=enemyArt[scout.type];
+    const height=scout.type==='cinder'?109:136;
 
     if(!scout.hp){actorFrame(art,1,d,x,y,height,{alpha:scout.drop?.76:.45,twist:1.35});return;}
     if(scout.swing>=0){
@@ -1945,14 +1963,14 @@ function enemy(scout){
       timedPoses(x,y+load*4,height,[[0,art,0,d],[timing.contact*.42,art,2,d],[timing.contact,art,3,d],[timing.end*.93,art,0,d]],scout.swing,{twist:scout.dx*(.16*snap-.12*load)});
       if(scout.swing>timing.contact*.32&&scout.swing<timing.contact)paintEffect('marker',x,y-110,36,0,.8);
     }else if(scout.hurt>0)actorFrame(art,0,d,x,y,height,{twist:-.16});
-    else if(Math.hypot(scout.vx,scout.vy)>15)cycle(art,[[0,d],[1,d]],scout.walk*3,x,y,height);
-    else actorFrame(art,0,d,x,y,height);
+    else if(Math.hypot(scout.vx,scout.vy)>15)cycle(art,[[0,d],[1,d]],scout.walk*3,x,y-4*Math.abs(Math.sin(scout.walk*3*Math.PI)),height,{twist:.055*Math.sin(scout.walk*3*Math.PI)});
+    else actorFrame(art,0,d,x,y+Math.sin(now*3+scout.x)*1.6,height,{twist:.026*Math.sin(now*2.4+scout.y)});
     return;
   }
   const [scoutAtlas,scoutVertical]=enemyArt[scout.type];
   const remote=isGuest();
   const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
-  const height=warden(scout)?183:136;
+  const height=136;
 
   const opts={flip:scout.dx>0};
   const heading=direction(scout);
@@ -1972,20 +1990,21 @@ function enemy(scout){
     const lean=Math.sin(Math.PI*clamp(scout.swing/a.contact,0,1));
     const drive=Math.sin(Math.PI*clamp((scout.swing-a.prepare)/(a.end-a.prepare),0,1));
     const twist=(lean*.13-drive*.18)*Math.abs(scout.dx);
-    if(vertical)timedPoses(x,y+lean*5-drive*3,height,[
+    const hop=scout.type==='horde'?16*Math.sin(Math.PI*clamp((scout.swing-a.prepare)/(a.contact-a.prepare),0,1)):0;
+    if(vertical)timedPoses(x,y+lean*5-drive*3-hop,height,[
       [0,scoutVertical,walkRows,0],[a.prepare*.76,scoutVertical,swingRows,0],[a.contact,scoutVertical,swingRows,1],
       [a.follow,scoutVertical,swingRows,2],[a.end-.12,scoutVertical,swingRows,3]
     ],scout.swing,{});
-    else timedPoses(x,y+lean*5-drive*3,height,[
+    else timedPoses(x,y+lean*5-drive*3-hop,height,[
       [0,scoutAtlas,2,0],[a.prepare*.76,scoutAtlas,1,0],[a.contact,scoutAtlas,1,1],
       [a.follow,scoutAtlas,1,2],[a.end-.12,scoutAtlas,1,3]
     ],scout.swing,{...opts,twist});
   }else if(Math.hypot(scout.vx,scout.vy)>18){
     const row=vertical?walkRows:scout.alert?3:0;
-    cycle(vertical?scoutVertical:scoutAtlas,[[row,0],[row,1],[row,2],[row,3]],scout.walk*4,x,y,height,vertical?{}:opts);
+    cycle(vertical?scoutVertical:scoutAtlas,[[row,0],[row,1],[row,2],[row,3]],scout.walk*4,x,y-(scout.alert?5:2)*Math.abs(Math.sin(scout.walk*2*Math.PI)),height,{...(vertical?{}:opts),twist:.035*Math.sin(scout.walk*2*Math.PI)});
   }else{
     if(vertical)actorFrame(scoutVertical,walkRows,0,x,y,height);
-    else actorFrame(scoutAtlas,2,0,x,y,height,opts);
+    else actorFrame(scoutAtlas,2,0,x,y,height,{...opts,twist:.032*Math.sin(now*2.6+scout.x)});
   }
 }
 function drawChatBubble(id,x,y){
@@ -2054,7 +2073,7 @@ function boltBehindHero(shot){
 }
 function paintShot(shot){
   // Keep flight level with the raised hands. Collision stays on the ground plane.
-  const x=shot.x,y=shot.y-(shot.kind==='hex'?42:(shot.kind==='bolt'||shot.kind==='skillBolt')?103:94);
+  const x=shot.x,y=shot.y-(shot.kind==='hex'?(bossOf(encounters.get(shot.owner)??{})?103:65):(shot.kind==='bolt'||shot.kind==='skillBolt')?103:94);
   if(!onCamera(x,y,56,56,56,56))return;
   ctx.save();ctx.translate(x,y);ctx.rotate(shot.angle);
   if(shot.kind==='bolt'||shot.kind==='skillBolt')ctx.drawImage(boltArt,-26,-4,52,8);
@@ -2107,7 +2126,7 @@ function draw(){
   if(!cinematic){
     for(const scout of encounters.values()){
       const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
-      if(presentEnemy(scout)&&onCamera(x,y,135,135,32,210))actorLayers.push(scout);
+      if(presentEnemy(scout)&&onCamera(x,y,225,225,65,275))actorLayers.push(scout);
     }
     for(const {hero:member} of party.values()){
       if(member?.alive&&onCamera(member.viewX,member.viewY,105,105,32,160))actorLayers.push(member);
@@ -2163,12 +2182,13 @@ function draw(){
     }
     for(const scout of encounters.values()){
       const x=remote?scout.viewX:scout.x,y=remote?scout.viewY:scout.y;
-      if(scout.hp&&(warden(scout)||scout.id===herald||scout.id==='keeper-0')&&onCamera(x,y,70,70,20,198)){
-        const name=scout.id===herald?'Bellwether':scout.id==='keeper-0'?'Keeper':scout.id==='western-0'?'Gate warden':'Drift warden';
+      if(scout.hp&&(warden(scout)||scout.id===herald||scout.id==='keeper-0')&&onCamera(x,y,110,110,20,270)){
+        const b=bossOf(scout),name=scout.swing>=0?b.tell:b.name;
+        const top=y-b.height-(b.float?37:16);
         const label=(exposed(scout)?'COUNTER':name)+' · '+Math.ceil(scout.hp)+' HP';
         ctx.save();ctx.textAlign='center';ctx.font='bold 14px system-ui';ctx.lineWidth=4;
         ctx.strokeStyle='#071423';ctx.fillStyle=exposed(scout)?'#a2fff7':scout.swing>=0?'#ffb898':'#ffe1ad';
-        ctx.strokeText(label,x,y-174);ctx.fillText(label,x,y-174);ctx.restore();
+        ctx.strokeText(label,x,top);ctx.fillText(label,x,top);ctx.restore();
       }
       if(scout.drop&&onCamera(x,y,80,80,30,110))drawLoot(scout);
       if(player.reveal>0&&liveEnemy(scout)){
@@ -2217,7 +2237,7 @@ function frame(timestamp){
         const x=scout.viewX,y=scout.viewY;
         scout.viewX+=(scout.x-scout.viewX)*blend;scout.viewY+=(scout.y-scout.viewY)*blend;
         scout.walk+=Math.hypot(scout.viewX-x,scout.viewY-y)/91;
-        if(scout.swing>=0)scout.swing+=dt;
+        if(scout.swing>=0)scout.swing=Math.min(attackOf(scout).end,scout.swing+dt);
         scout.hurt=Math.max(0,scout.hurt-dt);
         scout.dead=Math.max(0,scout.dead-dt);
       }
@@ -2698,7 +2718,7 @@ function receiveCoop(packet,peerId){
     if(packet.kind==='party-state'&&typeof packet.id==='string'&&packet.id!==guestId){setPartyHero(packet.id,packet.hero);return;}
     if(packet.kind==='party-left'){party.delete(packet.id);chatBubbles.delete(packet.id);return;}
     if(packet.kind==='guarded')notify(zone.groups?'Defeat both marked sentries to recover the log.':'Defeat the guards of this seal first.');
-    if(packet.kind==='fuse'&&[1,1.45,bombStrike.fuse].includes(packet.delay))lightFuse(packet.x,packet.y,packet.delay,packet.from);
+    if(packet.kind==='fuse'&&Number.isFinite(packet.delay)&&packet.delay>=.5&&packet.delay<=3)lightFuse(packet.x,packet.y,packet.delay,packet.from,false,['venom','ice','echo'].includes(packet.element)?packet.element:'fire');
     if(packet.kind==='scorch'&&state==='play'&&[packet.x,packet.y].every(Number.isFinite))hurtPlayer(enemyDamage(21),packet);
     if(packet.kind==='world'){receiveWorld(packet);return;}
   }else if(packet.kind==='state'){
@@ -2780,8 +2800,7 @@ function receiveCoop(packet,peerId){
     if(packet.kind==='enemy-swing'&&Number.isFinite(packet.angle)){
       const enemy=encounters.get(packet.id);
       if(enemy){
-        const x=enemy.viewX+Math.cos(packet.angle)*45,y=enemy.viewY-38+Math.sin(packet.angle)*45;
-        burst('heavy',x,y,.24,packet.angle);
+        swingFlash(enemy,enemy.viewX,enemy.viewY,packet.angle);
         if(distance(player,enemy)<290)sound.play('strike');
       }
     }
@@ -2930,7 +2949,7 @@ fpsControl.addEventListener('change',()=>{
 updateFPS();
 sound.volume(settings.music,settings.sound);
 let artsAtlas;
-const loadNames=['floes','landmarks','arts','bellwether','astrolabe','cinderkin','beacon-overview','terrain-overview','wake-sequence','effects','horde-stalker','horde-stalker-vertical','winter-bandit','winter-bandit-vertical','interaction-glint','radiant-lance','sylithia-reliquary','hag-caster','crossbow-bolt','hag-hex'];
+const loadNames=['floes','landmarks','arts','hag-court','astrolabe','cinderkin','beacon-overview','terrain-overview','wake-sequence','effects','horde-stalker','horde-stalker-vertical','winter-bandit','winter-bandit-vertical','interaction-glint','radiant-lance','sylithia-reliquary','hag-caster','crossbow-bolt','hag-hex'];
 const loadedArt=new Map();
 const startupLow=$('startup-low');
 startupLow.checked=settings.quality==='low';
@@ -2960,11 +2979,11 @@ async function loadCrossing(){
     $('retry-load').hidden=false;
     return;
   }
-  const [floes,landmarks,artEffects,bellwether,astrolabe,cinderkin,beaconOverview,overview,intro,visualEffects,horde,hordeVertical,bandit,banditVertical,glint,lance,reliquary,caster,bolt,hex]=loadNames.map(name=>loadedArt.get(name));
+  const [floes,landmarks,artEffects,courtAtlas,astrolabe,cinderkin,beaconOverview,overview,intro,visualEffects,horde,hordeVertical,bandit,banditVertical,glint,lance,reliquary,caster,bolt,hex]=loadNames.map(name=>loadedArt.get(name));
   artsAtlas=artEffects;introAtlas=intro;effectAtlas=visualEffects;
   enemyArt.horde=[horde,hordeVertical];enemyArt.bandit=[bandit,banditVertical];
   glintArt=glint;lanceArt=lance;relicArt=reliquary;
-  enemyArt.bell=bellwether;enemyArt.cinder=cinderkin;
+  enemyArt.court=courtAtlas;enemyArt.cinder=cinderkin;
   zoneTerrain.set('dial',Object.assign((ctx)=>ctx.drawImage(astrolabe,0,0,zones.dial.width,zones.dial.height),{release(){}}));
   enemyArt.hexer=caster;boltArt=bolt;hexArt=hex;
   zoneTerrain.set('watchfire',terrainRenderer(overview,zones.watchfire));

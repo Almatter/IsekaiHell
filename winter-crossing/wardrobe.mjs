@@ -1,5 +1,5 @@
 import {beat} from './arts.mjs?v=2';
-import {loadArbalist,createRigVisual,sampleArbalist,savedMotion} from './arbalist-rig.mjs?v=11';
+import {loadArbalist,createRigVisual,sampleArbalist,savedMotion,braceLegs,paintScarf} from './arbalist-rig.mjs?v=12';
 import {loadImage} from './terrain.mjs?v=9';
 import {portraits,armorChoices,readArmor} from './saves.mjs?v=14';
 import {protection,weapons} from './progression.mjs?v=9';
@@ -105,6 +105,24 @@ export function swatch(group,index,portrait){
   if(index===0)return [['#382d54','#ad3928','#dbcfc6'],['#f6bc98','#f5b694','#d99a69'],['#6caad9','#96bd4f','#f4b13d']][group][portraits.indexOf(portrait)];
   return 'rgb('+pigments[group][index].join(',')+')';
 }
+// Preserve the embroidered tip and linework when dyeing the cloth.
+function streamer(dye){
+  const b=rig.bones[rig.ids.get('tail')],rect=b.rect;
+  const canvas=document.createElement('canvas');
+  canvas.width=rect[2];canvas.height=rect[3];
+  const c=canvas.getContext('2d');
+  c.drawImage(rig.atlas,...rect,0,0,canvas.width,canvas.height);
+  if(dye){
+    const image=c.getImageData(0,0,canvas.width,canvas.height),p=image.data;
+    for(let i=0;i<p.length;i+=4){
+      if(!p[i+3]||p[i]>p[i+2])continue;
+      const light=Math.min(248,p[i+2]*1.65);
+      for(let j=0;j<3;j++)p[i+j]=light*dye.rgb[j]+light*.08;
+    }
+    c.putImageData(image,0,0);
+  }
+  return {canvas,bone:{...b,rect:[0,0,canvas.width,canvas.height]}};
+}
 function outfit(who,view,large){
   const row=({Light:0,Cloth:1,Heavy:2})[protection[who.gear]?.type]??0;
   const {cloak,plate,trim}=who.armor;
@@ -117,7 +135,7 @@ function outfit(who,view,large){
   const size=large?440:130;
   const hairBase=[61,148,200][build];
   const faceTones=[null,...pigments.map((p,i)=>p[face[i]]?{rgb:p[face[i]],base:[hairBase,build===2?215:247,162][i]}:null)];
-  const result={row,build,head:fabric('head',build*3+view,faceTones,large?440:86),
+  const result={row,build,tail:large?null:streamer(tones[1]),head:fabric('head',build*3+view,faceTones,large?440:86),
     coat:large?fabric('bust',row*3+build,tones,size):fabric(['coat','fitted','broad'][build],row*3+view,tones,size),
     waist:fabric('waist',row*3+view,tones,size),
     boot:fabric('limbs',row*5+2+view,tones,size),
@@ -132,7 +150,7 @@ function outfit(who,view,large){
 function weight(who,v){
   const a=who.action,blade=who.weapon,p=v.plant??={};
   const hit=smooth((who.hurt||0)/.36);
-  let load=0,drive=0,turn=1,land=0,kick=0;
+  let load=0,drive=0,land=0,kick=0;
   if(a?.kind==='attack'||a?.kind==='bash'||a?.kind==='cast'){
     const b=a.kind==='cast'?castTiming:a.kind==='bash'?crossbowBash:a.beat??beat(blade,a.step,who.rank);
     const recovery=(a.t-b.windup)/(b.end+(a.charged?.1:0)-b.windup);
@@ -143,10 +161,12 @@ function weight(who,v){
     kick=shot?rebound*(b.final?6:4):0;
     load=power*smooth(a.t/(b.windup*.7))*(1-smooth((recovery-.14)/.86));
     drive=a.holding?0:load*smooth((a.t/b.windup-.66)/.38);
-    turn=a.step%2?-1:1;
   }
-  p.shift=drive*14-load*5+land*2-6*hit-kick;
-  p.turn=turn;p.spread=load*8+drive*7;p.sink=load*5-drive*3+land*4+hit*5;
+  const evade=a?.kind==='dodge'?Math.sin(Math.PI*clamp(a.t/.295)):0;
+  // The same foot leads through the return cut. Reversing it on every
+  // combo step used to make the legs cross twice in a fraction of a second.
+  p.shift=drive*16-load*6+land*2-6*hit-kick+evade*4;
+  p.turn=1;p.spread=load*7+drive*5+evade*6;p.sink=(v.pivot||0)*5+load*6-drive*2+land*4+hit*5;
   return p;
 }
 function legs(c,v,side,north,shape,p){
@@ -158,17 +178,18 @@ function legs(c,v,side,north,shape,p){
     c.translate(dx,dy);
   };
   if(side){
+    braceLegs(rig,v,p.shift,p.sink,p.spread);
     for(const which of ['far','near']){
       const idx=rig.ids.get(which+'Thigh'),boot=rig.ids.get(which+'Boot');
       for(const j of [idx,boot]){
         const b=rig.bones[j],p=j*3,w=v.world;
-        c.save();plant(which==='near'?1:-1,w[p+1]);c.translate(w[p],w[p+1]);c.rotate(w[p+2]+(v.plant.shift-(which==='near'?1:-1)*v.plant.turn*v.plant.spread)/95);
+        c.save();c.translate(w[p],w[p+1]);c.rotate(w[p+2]);
         if(j===idx)c.drawImage(rig.atlas,...b.rect,b.x,b.y-3,b.w,b.h+6);
         else{
           const {width:W,height:H}=shape.boot;
           c.drawImage(shape.boot,0,0,W,H*.76,-10,-6,32,b.h*.76+4);
           const k=which==='near'?0:3;
-          c.restore();c.save();plant(which==='near'?1:-1,v.feet[k+1]);c.translate(v.feet[k],v.feet[k+1]);c.rotate(v.feet[k+2]);
+          c.restore();c.save();c.translate(v.feet[k],v.feet[k+1]);c.rotate(v.feet[k+2]);
           c.drawImage(shape.boot,0,H*.65,W,H*.35,-10,-b.h*.06,32,b.h*.36);
         }
         c.restore();
@@ -194,9 +215,9 @@ const cuts={
     [[-9,-19,-1.88],[51,-29,-1.57],[48,-28,-1.55]],
     [[-12,-54,-3.89],[48,-30,-1.65],[32,3,-.36]]],
   heavy:[
-    [[7,-59,-3.65],[43,-30,-1.58],[29,-3,-.51]],
-    [[17,-1,-.22],[43,-21,-1.5],[22,-52,-2.74]],
-    [[4,-66,-3.38],[41,-33,-1.67],[24,0,-.43]]],
+    [[7,-59,-3.65],[43,-30,-1.58],[34,-9,-.84]],
+    [[24,-9,-.83],[43,-21,-1.5],[22,-52,-2.74]],
+    [[4,-66,-3.38],[41,-33,-1.67],[36,-11,-.85]]],
   dirk:[
     [[-8,-30,-2.1],[50,-31,-1.65],[45,-25,-1.34]],
     [[15,6,-.15],[45,-21,-1.62],[23,-51,-2.69]],
@@ -239,7 +260,6 @@ function attackGrip(weapon,step,t,wind,end,held,side,north,rest){
         d=[thrust?sign*7:-axis*reach,thrust?-27+up*18:keys[2][1],base+up*axis*(thrust?.13:1.39),thrust?.42:.92][i];
       }
     }
-    // One quadratic passes through the strike without a pause at the middle key.
     // Two eased segments share a contact tangent. A reversal stops at the contact
     // key instead of overshooting the handle before the weapon recoils.
     const u=phase<.5?phase*2:phase*2-1;
@@ -254,10 +274,12 @@ function attackGrip(weapon,step,t,wind,end,held,side,north,rest){
   return pose;
 }
 const tools={sword:[0,26,106,.13],heavy:[1,32,143,.195],dirk:[2,19,46,.21],staff:[3,34,162,.60],crossbow:[4,50,60,.61]};
-function arm(c,items,sx,sy,hx,hy,pole,weapon,angle,depth=1){
+function arm(c,items,sx,sy,hx,hy,pole,weapon,angle,depth=1,behind=false){
   const dx=hx-sx,dy=hy-sy,dist=Math.hypot(dx,dy)||1;
   const bend=Math.sqrt(Math.max(0,25*25-dist*dist/4));
-  const ex=sx+dx*.5-pole*bend*dy/dist,ey=sy+dy*.5+pole*bend*dx/dist;
+  const ex=sx+dx*.5-pole*bend*dy/dist;
+  // The hidden elbow tucks behind the ribs as the grip passes the chest.
+  const ey=Math.max(behind?sy+Math.min(6,dy*.5+12):-Infinity,sy+dy*.5+pole*bend*dx/dist);
   function segment(i,x,y,u,v,w){
     const h=Math.hypot(u-x,v-y);
     c.save();c.translate(x,y);c.rotate(Math.atan2(x-u,v-y));
@@ -276,6 +298,31 @@ function arm(c,items,sx,sy,hx,hy,pole,weapon,angle,depth=1){
   c.save();c.translate(hx,hy);c.rotate(Math.atan2(hy-ey,hx-ex)-1.57);
   c.drawImage(items[7],-6,-6,12,13);c.restore();
 }
+// Trace the rendered edge from the actual grip, including foreshortening.
+function edge(c,v,weapon,t,wind,step,angle,x,y,depth,charged){
+  const old=v.edge;
+  v.edge={step,t,angle,x,y,depth,weapon};
+  if(!old||old.weapon!==weapon||old.step!==step||t<wind*.73||t>wind+.105||t<=old.t||t-old.t>.08)return;
+  const delta=Math.atan2(Math.sin(angle-old.angle),Math.cos(angle-old.angle));
+  if(Math.abs(delta)<.034)return;
+  const [, ,height,grip]=tools[weapon];
+  const length=height*(weapon==='staff'?-grip:1-grip);
+  const hot=charged||weapon==='heavy';
+  const tint=hot?'#ffbb53':weapon==='staff'?'#db97ff':'#56eaff';
+  const sweep=Math.min(.73,Math.abs(delta)*1.45);
+  c.save();c.globalAlpha*=Math.min(1,sweep+.22);c.globalCompositeOperation='lighter';
+  const path=(u,r)=>{
+    const a=old.angle+delta*u,len=length*r*(old.depth+(depth-old.depth)*u);
+    c.lineTo(old.x+(x-old.x)*u-len*Math.sin(a),old.y+(y-old.y)*u+len*Math.cos(a));
+  };
+  for(const [width,color] of [[.62,tint+'32'],[.24,tint+'58'],[.047,'#fffbd6cd']]){
+    c.beginPath();
+    for(let k=0;k<=12;k++)path(k/12,.99);
+    for(let k=12;k>=0;k--)path(k/12,.99-width*k/12);
+    c.closePath();c.fillStyle=color;c.fill();
+  }
+  c.restore();
+}
 function body(c,who,v,view,large,now){
   const side=view===1,north=view===2;
   const shape=outfit(who,view,large),row=shape.row;
@@ -293,7 +340,7 @@ function body(c,who,v,view,large,now){
   const cycle=v.stridePhase*2*Math.PI;
   const walk=v.walkWeight*(1-.85*lift)*Math.cos(cycle-.25);
   const follow=v.walkWeight*(1-.8*lift)*Math.sin(cycle-.45);
-  const run=v.runWeight;
+  const run=v.runWeight*(1-lift);
   const ax=v.axis,w=v.world;
   const x=side?w[0]:ax[16]+ax[18]/2,y=side?w[1]+4:ax[17]+9;
   const roll=kind==='dodge'?Math.sin(t/.295*Math.PI):0;
@@ -302,18 +349,26 @@ function body(c,who,v,view,large,now){
   const followThrough=active?Math.sin(Math.PI*clamp(recovery/.53)):0;
   const force=timing.final||action?.charged?1.16:1;
   const windTorso=active?(great?.24:staff?.19:bow?.07:.17)*force*(push*2-lift+followThrough*(bow?-1.4:.35))*(side?1:backhand):0;
-  const tilt=windTorso*(side?1:north?-1:1)+(side?w[5]*.82+.035*follow+.035*run:v.axisAngles[5]*.65)+(side?.4:.08)*roll-(who.hurt||0)*.55;
+  const tilt=windTorso*(side?1:north?-1:1)+(side?.044+w[5]*.77+.059*walk+.117*run:v.axisAngles[5]*.88)+(side?.17:.045)*roll-(who.hurt||0)*.55;
   const build=shape.build,width=[1,.93,1.16][build];
   const coatW=large?[67,67,75][build]:(side?[34,36,39]:[55,56,63])[row]*width,coatH=large?66:55;
   const skirtW=(side?[39,46,40]:[56,77,61])[row]*(build===2?1.12:1),skirtH=[43,69,49][row];
   c.save();c.translate(x,y);
   if(!large){
-  c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.45-windTorso*.55+follow*(row===1?.08:.037));
+  c.save();c.rotate((side?v.skirt:v.axisAngles[4])*.37-windTorso*.38+follow*(row===1?.073:.034)+(side?run*.095:0));
   c.drawImage(shape.waist,-skirtW/2,-9,skirtW,skirtH);c.restore();
-  c.rotate(tilt);
+  c.rotate(tilt-(side?.095:.045)*(v.pivot||0));
   const breath=Math.sin(now*2.4)*.55;
   c.translate(0,breath);
-  const sway=walk*(side?9+run*5:3)*(1-brace)*(1-lift);
+  const trail=()=>{
+    c.save();c.translate(side?-9:-5,-coatH+7);
+    c.rotate((side?.18+.49*v.walkWeight+.15*run:north?-.22+.28*walk:.63)+.075*Math.sin(now*2.5)-tilt*.65);
+    c.scale(1.42,1.56);
+    paintScarf(c,shape.tail.canvas,shape.tail.bone,v.cloth);
+    c.restore();
+  };
+  if(!north)trail();
+  const sway=walk*(side?14+run*8:4)*(1-brace);
   const hand=side||north?1:-1;
   const ready=Math.min(1,brace+lift);
   const reach=side?(staff?27:14)+push*16+brace*10-sway*(staff||bow?.24:.88):29+push*4-brace*19;
@@ -328,12 +383,30 @@ function body(c,who,v,view,large,now){
   if(great){
     hx=side?25+push*11:hand*(9-push*17);
     hy=-6-22*lift+9*push;
-    angle=side?-2.63-1.31*lift+2.47*push+.05*follow:hand*(2.5+.42*lift-2.02*push);
-  }else if(weapon==='sword'&&!active&&!brace)angle=(side?-1:hand*-1)*1.04;
+    angle=side?-1.19-2.6*lift+2.47*push+.05*follow-1.2*brace:hand*(1.27+1.65*lift-2.02*push+.86*brace);
+  }else if(weapon==='sword'&&!active)angle-=hand*.16*(1-brace);
+  // On the sprint keep light blades trailing clear of the knees. Paired
+  // weapons stay tight to the body, with the head tracking the horizon.
+  if(side&&!great&&!staff&&!bow){
+    hx-=run*26+roll*9;
+    hy-=run*9+walk*run*5;
+    // Take the blade out to the side through the turn instead of dragging
+    // the point down between the legs as running starts and stops.
+    angle+=run*2.16+.11*follow+.12*roll;
+  }else if(!side&&!great&&!staff&&!bow){
+    hx+=hand*(run*4+follow*2);
+    angle+=hand*(.1*follow-.18*run);
+  }else if(side&&great){
+    angle-=.33*run;
+    hy-=5*run;
+  }else if(side&&staff){
+    angle+=.33*run+.09*follow;
+  }
   let depth=bow&&!side?1-.6*lift:1;
+  if(side&&!great&&!staff&&!bow&&!active)depth-=Math.sin(run*Math.PI)*.4;
   if(kind==='attack'){
-    const idle=great?(side?-2.63:hand*2.5):weapon==='sword'?-hand*1.04:swing;
-    const rest=[side?(great?25:staff?27:14):hand*(great?9:29),great?-6:bow?(side?-10:1):10,idle,1];
+    const idle=great?(side?-1.19:hand*1.27):weapon==='sword'?(side?-1.04:hand*-.85):swing;
+    const rest=[side?(great?25:staff?27:14):hand*(great?9:29),great?-6:bow?(side?-10:1):side?9:12,idle,1];
     [hx,hy,angle,depth]=attackGrip(weapon,sequence,t,wind,end,action.holding,side,north,rest);
     angle-=tilt*lift;
   }
@@ -346,22 +419,49 @@ function body(c,who,v,view,large,now){
   }
   // Bridge early combo cancels from the visible grip, taking the shorter angular path.
   if(!large){
-    const last=v.grip,link=active&&last?.weapon===weapon&&last.view===view&&['attack','bash','cast'].includes(last.kind);
-    if(link&&(sequence!==last.sequence||kind!==last.kind)&&now-last.now<.15)v.bridge=last;
-    if(!link||t>wind*.64)v.bridge=null;
-    if(v.bridge){
-      const prior=v.bridge,mix=1-smooth(t/(wind*.64));
-      depth+=(prior.depth-depth)*mix;
-      hx+=(prior.hx-hx)*mix;hy+=(prior.hy-hy)*mix;
-      angle+=Math.atan2(Math.sin(prior.angle-angle),Math.cos(prior.angle-angle))*mix;
+    const last=v.grip,link=active&&last?.weapon===weapon&&last.view===view;
+    if(link&&(sequence!==last.sequence||kind!==last.kind||t<last.t-.025)&&now-last.now<.15){
+      v.bridge=last;
+      if(kind==='attack'){
+        // Select one arc to the wind-up once, including a sprint or
+        // interrupted return cut that starts across the ±π boundary.
+        const key=attackGrip(weapon,sequence,wind,wind,end,true,side,north,[0,0,0,1]);
+        v.bridge.ready=key;
+      }
     }
-    v.grip={weapon,kind,view,sequence,now,hx,hy,angle,depth};
+    const duration=wind*(bow?.84:.73);
+    if(!link||t>=duration)v.bridge=null;
+    if(v.bridge){
+      const prior=v.bridge,progress=smooth(t/duration);
+      if(prior.ready){
+        const [tx,ty,ta,td]=prior.ready;
+        depth=prior.depth+(td-prior.depth)*progress;
+        hx=prior.hx+(tx-prior.hx)*progress;hy=prior.hy+(ty-prior.hy)*progress;
+        angle=prior.angle+Math.atan2(Math.sin(ta-prior.angle),Math.cos(ta-prior.angle))*progress-tilt*lift;
+      }else{
+        depth+=(prior.depth-depth)*(1-progress);
+        hx+=(prior.hx-hx)*(1-progress);hy+=(prior.hy-hy)*(1-progress);
+        angle+=Math.atan2(Math.sin(prior.angle-angle),Math.cos(prior.angle-angle))*(1-progress);
+      }
+    }
+    v.grip={weapon,kind,view,sequence,now,hx,hy,angle,depth,t};
+  }
+  // Keep the long blade clear of the ice in low guards and between strikes.
+  if(side&&great&&Math.cos(angle+tilt)>0){
+    const height=222-(y+v.plant.sink+hy*Math.cos(tilt)+hx*Math.sin(tilt));
+    const limit=Math.acos(Math.max(0,Math.min(1,height/116)));
+    const current=Math.atan2(Math.sin(angle+tilt),Math.cos(angle+tilt));
+    if(Math.abs(current)<limit)angle+=(current>0?limit:-limit)-current;
   }
   const shoulders=(side?6+backhand*(lift*4-push*9):19-4*lift)*width;
-  const supportX=side?(bow?32:4+sway+lift*10-push*22):(-hand)*(bow?5:29);
+  const supportX=side?(bow?32:8+sway+lift*10-push*22+run*14):(-hand)*(bow?5:29);
   const items=shape.items;
-  const supportY=side?(bow?-16+follow*2-run*8:10-run*11-follow*2):bow?-6+walk*4-run*6:12-walk*4-run*6;
+  const supportY=side?(bow?-16+follow*2-run*8:9-run*27-follow*4-walk*run*9):bow?-6+walk*4-run*6:12-walk*(7+run*8)-run*10;
   const paired=great||bow||staff;
+  if(paired&&!active){
+    hx+=walk*(side?4:3)*(1-brace);
+    hy+=(follow*3-run*walk*2)*(1-brace);
+  }
   const spacing=(great?14:bow?16:21)*depth;
   const casting=kind==='cast';
   const secondX=supportX+(side?(casting?35*push:9*lift-17*push):hand*(casting?16*push:-7*push));
@@ -374,14 +474,19 @@ function body(c,who,v,view,large,now){
     const r=Math.hypot(dx,dy);
     if(r>49){hx-=dx*(1-49/r);hy-=dy*(1-49/r);}
   }
-  const offX=paired?hx+spacing*Math.sin(angle):secondX;
-  const offY=paired?hy-spacing*Math.cos(angle):secondY;
-  function support(){arm(c,items,-hand*shoulders,-31,offX,offY,side?1:-hand,null,0);}
-  function primary(){arm(c,items,hand*shoulders,-31,hx,hy,hand,weapon,angle,depth);}
+  const freeReach=Math.min(1,48/(Math.hypot(secondX+hand*shoulders,secondY+31)||1));
+  const offX=paired?hx+spacing*Math.sin(angle):(secondX+hand*shoulders)*freeReach-hand*shoulders;
+  const offY=paired?hy-spacing*Math.cos(angle):(secondY+31)*freeReach-31;
+  function support(){arm(c,items,-hand*shoulders,-31,offX,offY,side?1:-hand,null,0,1,side);}
+  function primary(){
+    if(kind==='attack'&&!bow)edge(c,v,weapon,t,wind,sequence,angle,hx,hy,depth,action.charged);
+    else v.edge=null;
+    arm(c,items,hand*shoulders,-31,hx,hy,hand,weapon,angle,depth);}
   const raised=!side&&!north&&(paired||brace>.12||active);
   if((!raised||!paired)&&!(casting&&!paired&&!north))support();
   if(north)primary();
   c.drawImage(shape.coat,-coatW/2,-coatH,coatW,coatH+2);
+  if(north)trail();
   if(!north)primary();
   if(raised&&paired||casting&&!paired&&!north)support();
   if(side&&paired)c.drawImage(items[7],offX-5,offY-6,11,12);
@@ -391,7 +496,7 @@ function body(c,who,v,view,large,now){
   c.save();
   const neckX=(side?-.018:build===2?-.038:-.019)*W;
   c.translate(neckX,-coatH+(side?9:north?9.5:large?7.9:6.6));
-  c.rotate((side?(w[8]-tilt)*.48:v.axisAngles[6])+.018*walk-windTorso*.48);
+  c.rotate((side?(w[8]-tilt)*.56-run*.12:v.axisAngles[6])+.018*walk-windTorso*.48);
   c.drawImage(shape.head,-W*(side?.45:.5),-h,W,h);
   c.restore();
   // Replace only the front fold of the collar over the neck.
@@ -422,11 +527,11 @@ function paint(c,who,v,x,y,scale,now,large=false){
 }
 let mode=0,walker,lastStep=0,distance=0;
 const cycles=['Walk','Run','Stop'];
-document.getElementById('cycle-preview').onclick=event=>{
+globalThis.document?.getElementById('cycle-preview')?.addEventListener('click',event=>{
   mode=(mode+1)%3;
   event.currentTarget.textContent=cycles[mode];
   walker=null;
-};
+});
 export function animate(canvas,draft,kit,now){
   if(!mode){
     if(!walker)preview(canvas,draft,kit,false);
@@ -459,9 +564,9 @@ export function draw(c,who,x,y,d,alpha,now,identity){
   const a=who.action;
   const action=['bash','cast'].includes(a?.kind)?a.kind:undefined;
   const timing=action==='bash'?crossbowBash:action==='cast'?castTiming:a?.kind==='attack'?(a.beat??beat(who.weapon,a.step,who.rank)):weapons[who.weapon];
-  sampleArbalist(rig,v,{x,y,now,heading:a?.heading??d,aiming:a?.kind==='attack'&&who.weapon==='crossbow',
+  sampleArbalist(rig,v,{x,y,now,field:true,planted:!!a||who.hurt>0,heading:a?.heading??d,aiming:a?.kind==='attack'&&who.weapon==='crossbow',
     action,attack:a?.t||0,windup:timing.windup,end:timing.end,guard:who.guard,block:who.block||0,
     sprint:who.sprint,crouch:who.crouch||a?.kind==='dodge'},motion);
   c.save();c.globalAlpha*=alpha;paint(c,who,v,x,y,.78,now);c.restore();
 }
-export {arbalistWalkSpeed,arbalistGuardSpeed,arbalistCrouchSpeed} from './arbalist-rig.mjs?v=11';
+export {arbalistWalkSpeed,arbalistGuardSpeed,arbalistCrouchSpeed} from './arbalist-rig.mjs?v=12';

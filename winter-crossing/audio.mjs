@@ -144,6 +144,10 @@ export function createSoundscape() {
     if (audio?.state !== 'running') return;
     const t = audio.currentTime;
     layer(id,t,step,heavy);
+    if(id==='finish'){
+      [740,1109,1480,2217].forEach((hz,i)=>cue(hz,.46,'sine',.057,effects,t+i*.041,hz*1.006));
+      grit(.23,'highpass',3600,1200,.13,effects,t);return
+    }
     const profiles={sword:[2350,.23,620],dirk:[4200,.14,1230],heavy:[980,.39,238],staff:[1510,.29,175],crossbow:[3400,.16,355]};
     if(Object.hasOwn(profiles,id)){
       const [hz,dur,body]=profiles[id],pitch=(1+.065*step)*(heavy?.76:1);
@@ -174,7 +178,7 @@ export function createSoundscape() {
     }
     if (id === 'step' || id === 'snow') {
       const snow = id === 'snow';
-      grit(.12,'lowpass',snow ? 430 : 730,snow ? 130 : 260,.025,effects,t);
+      grit(.12,'lowpass',snow ? 430 : 730,snow ? 130 : 260,snow?.025:.086,effects,t);
       return;
     }
     if(id==='block'){

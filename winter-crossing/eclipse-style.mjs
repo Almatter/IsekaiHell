@@ -1,4 +1,4 @@
-import {sockets,stripBlades} from './eclipse-arms.mjs';
+import {sockets,stripBlades} from './eclipse-arms.mjs?v=5';
 // Attachment coordinates are authored in half-resolution sprite-sheet space.
 // Jaw root x/y, pitch, upper edge of the collar under the original hair.
 const anchors={
@@ -60,6 +60,58 @@ function clean(image){
   if(len<130)for(let j=0;j<len;j++)data[queue[j]*4+3]=0;
  }
 }
+// Near shoulder and sword belt, in pose space. Fit the cuirass along the
+// spine and articulate the skirt separately so it follows the trailing leg.
+const fittings={
+ strike:[[88,47,107,81],[330,79,308,116],[548,89,515,119],[776,81,751,118],
+ [104,296,115,337],[301,345,261,368],[531,296,552,337],[781,311,772,353]],
+ pass:[[101,87,99,127],[316,81,304,119],[535,89,511,122],[759,98,734,130],
+ [159,332,122,348],[295,297,333,328],[551,273,519,300],[762,298,733,337]],
+ stride:[],flight:[[138,108,110,132],[352,81,320,111],[561,53,535,87],[785,53,756,82],
+ [115,269,87,300],[356,330,321,353],[541,298,510,329],[770,306,749,341]]
+};
+fittings.stride=anchors.stride.map(([x,y])=>[x-26,y+3,x-56,y+39]);
+function tailor(art,look,colors){
+ if(!look.armor)return;
+ const heavy=look.armor===1;
+ function piece(sheet,x,y,w,h){
+  const out=canvas(w,h),ctx=out.getContext('2d');
+  ctx.drawImage(art[sheet],x,y,w,h,0,0,w,h);
+  const im=ctx.getImageData(0,0,w,h),px=im.data;
+  for(let i=0;i<px.length;i+=4){
+   const r=px[i],g=px[i+1],b=px[i+2];
+   if(!px[i+3]||Math.max(r,g,b)<40)continue;
+   if(r>b+22&&g>b+8)tint(px,i,colors[6],r/215);
+   else if(g>r+11&&b>r+10)tint(px,i,colors[3],b/100);
+   else if(heavy&&g>98&&b-r<76)tint(px,i,colors[5],g/211);
+   else if(b>r+6)tint(px,i,colors[4],b/(heavy?145:120));
+  }
+  ctx.putImageData(im,0,0);return out
+ }
+ return {
+  coat:piece('coat',...(heavy?[493,845,249,394]:[508,429,232,382])),
+  skirt:piece('waist',...(heavy?[483,863,259,362]:[481,403,243,405]))
+ }
+}
+function dress(ctx,key,n,look,kit,source){
+ if(!kit)return;
+ const [x,y,h,k]=fittings[key][n],plate=look.armor===1;
+ ctx.save();ctx.scale(2,2);ctx.translate(x,y);
+ ctx.rotate(Math.atan2(x-h,k-y));
+ const l=Math.hypot(h-x,k-y);
+ ctx.save();ctx.translate(0,l-3);
+ ctx.rotate(key==='stride'||key==='flight'?.54:n===0&&key==='strike'?.09:.36);
+ ctx.drawImage(kit.skirt,plate?-21:-24,0,plate?36:41,plate?39:73);
+ ctx.restore();
+ ctx.drawImage(kit.coat,plate?-15:-12,-15,plate?41:36,l+20);
+ ctx.restore();
+ // Recover the foreground glove over the new armor.
+ const [gx,gy,tx,ty]=sockets[key][n];
+ ctx.save();ctx.scale(2,2);ctx.translate(gx,gy);ctx.rotate(Math.atan2(ty-gy,tx-gx));
+ const path=new Path2D();path.ellipse(-2,0,10,8,0,0,2*Math.PI);
+
+ ctx.clip();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(source,0,0);ctx.restore()
+}
 export function wardrobe(art){
  const sources={};
  for(const [k,points] of Object.entries(anchors)){
@@ -93,22 +145,28 @@ export function wardrobe(art){
    }else if(v>17&&v<104&&b>=r-10){channels[n]=4;light[n]=(v-13)/56}
   }
   clean(image);
-  const base=px.slice();
+
   stripBlades(px,out.width,sockets[k]);clean(image);
-  sources[k]={out,ctx,base,disarmed:px.slice(),channels,light,image};
+  sources[k]={out,ctx,disarmed:px.slice(),channels,light,image};
  }
  let last='',front;
  return look=>{
-  const key=JSON.stringify([look.form,look.colors,!!look.weapon]);
+  const key=JSON.stringify([look.form,look.armor,look.colors]);
   if(key===last)return front;
   last=key;
   const colors=Object.keys(dyes).map(k=>rgb(look.colors[k]));
   front=face(art.faces,look.form,false,colors);
+  const kit=tailor(art,look,colors);
   const head=face(art.faces,look.form,true,colors);
-  for(const [k,{out,ctx,base,disarmed,channels,light,image}] of Object.entries(sources)){
-   const px=image.data;px.set(look.weapon?disarmed:base);
+  for(const [k,{out,ctx,disarmed,channels,light,image}] of Object.entries(sources)){
+   const px=image.data;px.set(disarmed);
    for(let j=0;j<channels.length;j++)if(channels[j])tint(px,j*4,colors[channels[j]],light[j]);
    ctx.putImageData(image,0,0);
+   if(kit){
+    const source=canvas(out.width,out.height);
+    source.getContext('2d').putImageData(image,0,0);
+    anchors[k].forEach((_,n)=>dress(ctx,k,n,look,kit,source));
+   }
    for(const [x,y,angle] of anchors[k]){
     ctx.save();ctx.translate(x*2,y*2);ctx.rotate(angle*Math.PI/180);
     const m=look.form===2?63:66;

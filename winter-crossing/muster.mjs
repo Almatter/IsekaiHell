@@ -1,7 +1,7 @@
-import {arms,defaults,power} from './eclipse-arms.mjs';
-import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=5';
+import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=5';
 import {grades,statNames} from './progression.mjs';
-import {arts} from './fleet.mjs';
+import {arts} from './fleet.mjs?v=5';
 
 export const schools=[
  ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','A balanced duelist. Every third cut restores 10 stamina.'],
@@ -10,9 +10,10 @@ export const schools=[
  ['Valcori spellblade',[0,1,2,1,0],2,5,'Cloth','A church-trained caster. Arts cost 20% less focus.'],
  ['Hornbach outrider',[1,2,0,0,1],1,3,'Light','A precise skirmisher. Critical hits restore 8 focus.']
 ];
-export const fresh=()=>({name:'Ari',weapon:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
-export function vitality(stats,kit){
- const armor=schools[kit][4];
+export const suits=['Light','Plate','Cloth'],sizes=[1,.88,1.12];
+export const fresh=()=>({name:'Ari',weapon:0,armor:0,size:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
+export function vitality(stats,kit,id){
+ const armor=suits[id]??schools[kit][4];
  return armor==='Plate'?126+stats[3]*14:armor==='Cloth'?96+Math.floor(stats.reduce((a,b)=>a+b,0)/5)*10:108+stats[4]*14;
 }
 export function training(look){
@@ -33,18 +34,19 @@ export function muster(scene,apply,look,existing,currentStats){
  name.value=draft.name;
  const button=(k,j,s,on)=>'<button data-do="'+k+'" data-v="'+j+'" aria-pressed="'+on+'">'+s+'</button>';
  const row=(k,list,on)=>list.map((s,i)=>button(k,i,s,on===i)).join('');
+ const armor=stats=>'<h2>Armor · '+vitality(stats,draft.kit,draft.armor)+' HP</h2><div class="row">'+row('armor',['Scout leathers','Watch plate','Choir robes'],draft.armor)+'</div><p>'+['Light armor · Speed increases health.','Heavy armor · Vitality increases health.','Cloth · Character grade increases health.'][draft.armor]+'</p>';
  const weapons=()=>'<h2>Weapon · '+statNames[arms[draft.weapon][2]]+'</h2><div class="row">'+row('weapon',['Sword','Greatsword','Dirk','Staff','Crossbow'],draft.weapon)+'</div><p>'+arms[draft.weapon][0]+' · '+arms[draft.weapon][4]+' stamina. '+arms[draft.weapon][7]+'</p>';
  const choices=()=>'<div class="row">'+row('kit',schools.map(s=>s[0]),draft.kit)+'</div>';
  const swatches=keys=>keys.map(k=>'<div class="swatches"><span>'+k+'</span>'+dyes[k].map(h=>'<button aria-label="'+k+' #'+h+'" style="--dye:#'+h+'" data-do="dye" data-v="'+k+'" data-hex="'+h+'" aria-pressed="'+(draft.colors[k]===h)+'"></button>').join('')+'<input aria-label="Custom '+k+'" type=color data-key="'+k+'" value="#'+draft.colors[k]+'"></div>').join('');
  function update(){
   const kit=schools[draft.kit],stats=existing?currentStats:training(draft),art=arts[kit[3]];
-  el('#badges').textContent=kit[0]+'   /   '+kit[4]+' armor';
-  el('.tabs').innerHTML=row('tab',existing?['Looks','Colors','Weapons']:['Looks','Colors','Build','Weapons'],tab);
+  el('#badges').textContent=kit[0]+'   /   '+suits[draft.armor]+' armor   /   '+arms[draft.weapon][0];
+  el('.tabs').innerHTML=row('tab',existing?['Looks','Colors','Gear']:['Looks','Colors','Build','Gear'],tab);
   el('#views').innerHTML=row('pose',['Stand','Run','Jump','Strike'],pose)+button('turn',0,'↔',dir<0);
-  if(tab===0)scroll.innerHTML='<h2>Face & hair</h2><div class="row">'+row('form',forms,draft.form)+'</div><h2>Frame</h2><div class="row">'+row('frame',profiles,draft.frame)+'</div>'+swatches(['Hair','Eyes','Skin'])+(existing?'':'<h2>Starting order</h2>'+choices()+'<p>'+kit[5]+'</p>');
+  if(tab===0)scroll.innerHTML='<h2>Face & hair</h2><div class="row">'+row('form',forms,draft.form)+'</div><h2>Frame</h2><div class="row">'+row('frame',profiles,draft.frame)+'</div><h2>Height</h2><div class="row">'+row('size',['Standard','Short','Tall'],draft.size)+'</div>'+swatches(['Hair','Eyes','Skin'])+(existing?'':'<h2>Starting order</h2>'+choices()+'<p>'+kit[5]+'</p>');
   if(tab===1)scroll.innerHTML='<h2>Full palettes</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div><h2>Uniform</h2>'+swatches(['Scarf','Coat','Armor','Trim'])+'<h2>Features</h2>'+swatches(['Hair','Eyes','Skin']);
-  if(tab===(existing?2:3))scroll.innerHTML=weapons()+'<p class="data">'+power(draft.weapon,stats)+' base damage · '+arms[draft.weapon][6]+' reach</p><p>Preview the attack with Strike. Swap weapons later in Loadout.</p>';
-  if(tab===2&&!existing)scroll.innerHTML='<h2>Kingdom orders</h2>'+choices()+'<p>'+kit[5]+'</p>'+weapons()+'<h2>Starting art · '+art[0]+'</h2><p>'+art[2]+' Costs '+Math.ceil(art[1]*(draft.kit===3?.8:1))+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit)+' HP &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+kit[3]*3)+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate draws health from Vitality, light armor from Speed, cloth from overall grade. Vitality also improves guard.</p>';
+  if(tab===(existing?2:3))scroll.innerHTML=armor(stats)+weapons()+'<p class="data">'+power(draft.weapon,stats)+' base damage · '+arms[draft.weapon][6]+' reach</p><p>Tap five times to finish a chain. Hold to break a shield. Select Strike to preview.</p>';
+  if(tab===2&&!existing)scroll.innerHTML='<h2>Kingdom orders</h2>'+choices()+'<p>'+kit[5]+'</p>'+armor(stats)+weapons()+'<h2>Starting art · '+art[0]+'</h2><p>'+art[2]+' Costs '+Math.ceil(art[1]*(draft.kit===3?.8:1))+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+kit[3]*3)+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate draws health from Vitality, light armor from Speed, cloth from overall grade. Vitality also improves guard.</p>';
  }
  const original=scene.onclick;
  scene.onclick=e=>{
@@ -58,8 +60,8 @@ export function muster(scene,apply,look,existing,currentStats){
   if(k==='turn')dir=-dir;
   if(k==='tab'){tab=i;scroll.scrollTop=0}
   if(k==='reset'){Object.assign(draft,structuredClone(look));name.value=look.name}
-  if(k==='kit'){draft.kit=i;draft.weapon=defaults[i];draft.point=schools[i][2]}
-  if(['weapon','frame','point','form'].includes(k))draft[k]=i;
+  if(k==='kit'){draft.kit=i;draft.armor=suits.indexOf(schools[i][4]);draft.weapon=defaults[i];draft.point=schools[i][2]}
+  if(['weapon','size','armor','frame','point','form'].includes(k))draft[k]=i;
   if(k==='preset')draft.colors=palette(i);
   if(k==='dye')draft.colors[b.dataset.v]=b.dataset.hex;
   update();dirty=true;
@@ -77,14 +79,14 @@ export function muster(scene,apply,look,existing,currentStats){
   if(pose===1)a.v=410;
   if(pose===2){const u=t%1.4;if(u<.88){a.ground=false;a.vy=795-1800*u}else if(u<.98)a.land=.1}
   if(pose===3){
-   let u=(t/arms[draft.weapon][5])%1.54;
-   for(let i=0;i<3;i++){
-    const wind=[.095,.13,.16][i],end=wind+(i===2?.135:.185);
-    if(u<end){Object.assign(a,{cut:i,swing:u,wind,end});break}
-    u-=end;
+   const moves=combo.map(cut=>({cut,...timing(cut,draft.weapon)}));
+   let u=t%(moves.reduce((sum,m)=>sum+m.end,0)+.53);
+   for(const move of moves){
+    if(u<move.end){Object.assign(a,move,{swing:u});break}
+    u-=move.end;
    }
   }
-  ctx.clearRect(0,0,820,800);ctx.save();const z=pose===0?(draft.weapon===1?2.86:3.55):draft.weapon===1||draft.weapon===3?2.02:2.62;
-  ctx.translate(410,719-(pose===2&&!a.ground?133*(1-(a.vy/795)**2):0));ctx.scale(z,z);paint(ctx,a,draft.frame,draft.weapon);ctx.restore();
+  ctx.clearRect(0,0,820,800);ctx.save();const z=pose===0?(draft.weapon===1?2.5:3.12):draft.weapon===1||draft.weapon===3?1.81:2.18;
+  ctx.translate(410,719-(pose===2&&!a.ground?133*(1-(a.vy/795)**2):0));ctx.scale(z,z);paint(ctx,a,draft.frame,draft.weapon,draft.size);ctx.restore();
  }};
 }

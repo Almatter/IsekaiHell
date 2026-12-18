@@ -19,6 +19,26 @@ const routes=[
  ['The Bell Loft','abbey',1820,['W','bb'],[[500,125,320],[1010,238,335],[1460,117,310]],'The Hag’s cantor had stitched our prayers into her veil.']
 ];
 export const rooms=routes.map(([name,scene,width,waves,ledges,line],i)=>({name,scene,width,waves,ledges,line,doors:[],id:i}));
+// Extend the far side of each deck without moving existing branch landings.
+const decks=[
+ [244,114,226],[113,241,354,222,112],[105,219,326,205],[121,238,354,216,297],
+ [130,256,387,226],[119,227,116,250,371],[128,264,133,267,380],[124,270,398,246,310],
+ [114,243,130,270,406],[121,256,388,249,125],[133,268,137,277,394],[],
+ [230,119,232],[117,249,377],[248,375,232],[241,112,237,361]
+];
+for(const r of rooms){
+ if(r.id===11){r.width=2660;r.ledges.push([515,120,285],[2145,120,285]);continue}
+ decks[r.id].forEach((h,i)=>{
+  const x=r.ledges.at(-1)[0]+380+(r.id*23+i*37)%63;
+  r.ledges.push([x,h,285+(r.id*41+i*19)%65]);
+  if(!r.cache||r.cache[1]<h)r.cache=r.ledges.at(-1)
+ });
+ r.width=r.ledges.at(-1)[0]+395;
+}
+rooms[0].waves=['fff'];
+rooms[1].waves[0]='hfhf';
+rooms[2].waves[0]='fwfh';
+rooms[13].waves[0]='hS';
 function link(i,j,x,y=0,u=110,v=0,needs=''){
  rooms[i].doors.push({to:j,x,y,needs});
  rooms[j].doors.push({to:i,x:u,y:v,needs:''});

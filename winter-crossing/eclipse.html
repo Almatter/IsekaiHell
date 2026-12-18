@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Eclipse • Winter Crossing</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:#090f1b;color:#fff4d9;font:16px Georgia,serif}canvas,main{position:fixed;inset:0;width:100%;height:100%}
+main{display:grid;align-items:center;padding:4vw 7vw;background:linear-gradient(90deg,#061021fa,#081225dc 28%,transparent 78%);overflow:auto;touch-action:pan-y}
+[hidden]{display:none!important}section{max-width:510px;text-shadow:0 2px 5px #000}small,h2,button{letter-spacing:.14em;text-transform:uppercase;font:600 clamp(11px,1vw,14px) system-ui;letter-spacing:.14em}small{color:#ebc382}
+h1{font-size:clamp(46px,7vw,106px);margin:5px 0;font-weight:400;letter-spacing:.05em}h2{color:#ffdb9b;margin:10px 0}p{line-height:1.55;max-width:410px}
+button{color:inherit;background:#0b1524e8;padding:13px 18px;border:1px solid #cfa467;margin:4px 5px 4px 0;cursor:pointer}button:hover,button:focus-visible,.gold{color:#101722;background:#ffdc9c;text-shadow:none}
+#menu{position:fixed;top:10px;right:10px;padding:9px 11px}#touch{display:none}#touch button{min-width:48px;min-height:48px;letter-spacing:0;padding:10px;border-radius:50%;background:#071326bf;color:white;border-color:#ffdea7ae}
+#touch button.down{background:#a35d29}aside,footer{position:fixed;bottom:max(8px,env(safe-area-inset-bottom))}aside{left:3vw}footer{right:2vw;text-align:right}
+#turn{display:none}section *{touch-action:pan-y}a{color:#ffc983}
+@media(pointer:coarse),(max-width:850px){#touch{display:block}}
+@media(orientation:portrait){#turn{display:grid;position:fixed;inset:0;background:#091324;place-items:center;text-align:center}}
+@media(max-height:550px){main{padding:16px 5vw}h1{font-size:40px}p{margin:6px 0;font-size:14px}button{padding:9px}section{max-width:460px}}
+</style></head><body>
+<canvas></canvas><button id="menu" hidden aria-label="Pause">Ⅱ</button>
+<div id="touch" hidden><aside><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="shift">Dash</button></aside>
+<footer><button data-k="h">Heal</button><button data-k="q">Art</button><button data-k="w">Jump</button><br><button data-k="g">Guard</button><button data-k="j">Strike</button></footer></div>
+<main><section><small>Winter Crossing &nbsp; / &nbsp; Kingdom</small><h1>ECLIPSE</h1><p id="load">Crossing the ice…</p></section></main>
+<div id="turn">Turn your device sideways to play Eclipse.</div>
+<script type="module" src="./eclipse.mjs"></script></body></html>

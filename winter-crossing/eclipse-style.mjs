@@ -9,7 +9,7 @@ export const dyes={
 };
 export const presets=[
  ['Eclipse',0,0,1,0,0,0,0],['Blood oath',5,3,2,2,0,6,0],['Rime',6,7,0,6,1,7,1],
- ['Verdant',1,1,4,4,2,3,3],['Twilight',3,4,5,1,5,2,5],['Sun guard',4,2,3,3,6,7,2]
+ ['Verdant',1,1,4,4,2,3,3],['Twilight',3,4,5,1,5,2,5],['Sun guard',4,2,3,3,6,7,2],['Nightfall',5,2,1,2,0,6,0],['Ash knight',0,3,2,2,0,2,1]
 ];
 export const palette=i=>Object.fromEntries(Object.keys(dyes).map((k,j)=>[k,dyes[k][presets[i][j+1]]]));
 export const forms=['Windswept','Bob','Veteran','High knot'];
@@ -29,18 +29,43 @@ function face(im,index,side,colors){
   if(px[i+3]<4)continue;
   const r=px[i],g=px[i+1],b=px[i+2],y=Math.floor(i/1772);
   if(b>r+6&&b>=g-8)tint(px,i,hair,(g*.66+b*.34)/174);
-  else if(r>g*1.7&&r>b*1.55&&y>194&&y<268&&g<86)tint(px,i,eyes,r/200);
-  else if(r>g+9&&g>b+9)tint(px,i,skin,(r*.55+g*.45)/225);
+  else if(r>g*1.7&&r>b*1.55&&y>187&&y<277&&g<138)tint(px,i,eyes,r/200);
+  else if(r>g+9&&g>b+5)tint(px,i,skin,(r*.55+g*.45)/225);
  }
  ctx.putImageData(data,0,0);return out
 }
 
 // Equipment drawings end at the cuff. The glove always belongs to the grip.
 const cuts=[
- [[517,10,223,375],[501,45,235,301],[96,8,160,316],[416,14,108,225],[948,9,204,311]],
- [[493,845,249,394],[483,863,259,362],[72,684,197,324],[412,690,116,221],[939,689,229,316]],
- [[508,429,232,382],[481,403,243,405],[88,348,175,314],[416,356,106,222],[952,350,191,308]]
+ [[96,8,160,316],[416,14,108,225],[948,9,204,311]],
+ [[72,684,197,324],[412,690,116,221],[939,689,229,316]],
+ [[88,348,175,314],[416,356,106,222],[952,350,191,308]]
 ];
+// Atlas measured at 880 px wide. Each set is one painted costume, divided
+// at its own belt line for independent weight and cloth follow-through.
+const costumes=[
+ [0,276,190,123],[288,567,494,120],[580,880,817,112]
+];
+function mantle(sheet,armor,colors){
+ const [l,r,axis,belt]=costumes[armor],scale=sheet.width/880;
+ const w=Math.round((r-l)*scale),h=sheet.height;
+ const out=canvas(w,h),ctx=out.getContext('2d');
+ ctx.drawImage(sheet,-Math.round(l*scale),0);
+ const im=ctx.getImageData(0,0,w,h),px=im.data;
+ for(let i=0;i<px.length;i+=4){
+  if(px[i+3]<4)continue;
+  const x=l+(i/4%w)/scale,y=Math.floor(i/4/w)/scale;
+  const red=px[i],green=px[i+1],blue=px[i+2],v=Math.max(red,green,blue);
+  if(v<12)continue;
+  if(y<29&&x>axis-42)tint(px,i,colors[3],v/83);
+  else if(red>blue+11&&green>blue+4&&green>red*.59)tint(px,i,colors[6],red/182);
+  else if(red>green*1.52&&red>blue*1.22)tint(px,i,colors[3],red/100);
+  else if(y<belt&&v>61&&x>axis-20)tint(px,i,colors[5],v/(armor===1?214:168));
+  else tint(px,i,colors[4],v/63);
+ }
+ ctx.putImageData(im,0,0);
+ return {out,axis:(axis-l)*scale,belt:belt*scale,scale}
+}
 function cut(sheet,[x,y,w,h],colors,armor,kind){
  const out=canvas(w,h),ctx=out.getContext('2d');
  ctx.drawImage(sheet,x,y,w,h,0,0,w,h);
@@ -53,7 +78,7 @@ function cut(sheet,[x,y,w,h],colors,armor,kind){
   else if(g>r+9&&b>r+11)tint(px,i,colors[3],b/95);
   else if(r>b+19&&g>b+5&&g>r*.64)tint(px,i,colors[6],r/212);
   else if(armor===1&&g>80&&b-r<72)tint(px,i,colors[5],g/208);
-  else if(armor===0&&kind>=2&&r>b+8)tint(px,i,colors[5],r/212);
+  else if(armor===0&&kind>=2&&r>b+8)tint(px,i,colors[4],r/140);
   else if(v>32)tint(px,i,colors[4],v/(armor===0?143:148));
  }
  ctx.putImageData(im,0,0);return out
@@ -65,9 +90,9 @@ export function wardrobe(art){
   if(key!==last){
    const colors=Object.keys(dyes).map(k=>rgb(look.colors[k]));
    const armor=look.armor;
-   art.body={armor,head:face(art.faces,look.form,true,colors),front:face(art.faces,look.form,false,colors),
+   art.body={armor,costume:mantle(art.mantles,armor,colors),head:face(art.visages,look.form,true,colors),front:face(art.visages,look.form,false,colors),
     parts:[...cuts[armor],[387,131,85,122],[131,131,58,122]].map((rect,i)=>
-      cut([art.coat,art.waist,art.limbs,art.limbs,art.limbs,art.base,art.base][i],rect,colors,armor,i))};
+      cut(i<3?art.limbs:art.base,rect,colors,armor,i+2))};
    last=key;
   }
   return art.body.front

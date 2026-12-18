@@ -57,7 +57,7 @@ function segment(c,im,x,y,u,v,w,top,bottom){
  c.drawImage(im,-w/2,-top,w,Math.hypot(u-x,v-y)+top+bottom);c.restore()
 }
 function pose(c,art,p,id,t){
- const {armor:a,parts:[coat,skirt,sleeve,bracer,boot,tail,thigh],head}=art.body;
+ const {armor:a,costume,parts:[sleeve,bracer,boot,tail,thigh],head}=art.body;
  art.handsets??=weapons(art.grips);
  const grip=art.handsets[id],two=!!grip.dx,gun=id===4;
  const motion=p.swing>0,air=!p.ground,run=!air&&!p.dash&&!motion&&!p.hurt?Math.min(1,Math.abs(p.v)/240):0;
@@ -80,7 +80,7 @@ function pose(c,art,p,id,t){
  if(air&&!motion){lean+=sat((p.vy+440)/1200)*.17;hipY+=6}
  lean+=run*.038*Math.cos(phase*Math.PI/2);
  const neckX=hipX+Math.sin(lean)*57,neckY=hipY-Math.cos(lean)*57;
- const sx=neckX-6-lean*11+run*3*swing,sy=neckY+14;
+ const sx=neckX-9-lean*11+run*3*swing,sy=neckY+14;
  function leg(far){
   const dir=far?1:-1;
   let [x,y,rot]=tween([dir*spread,0,0],key(gaits[a],phase+(far?4:0)),run);
@@ -141,7 +141,7 @@ function pose(c,art,p,id,t){
   let u=far?hx+grip.dx*cos-grip.dy*sin:hx,v=far?hy+grip.dx*sin+grip.dy*cos:hy;
   if(far&&!two){u=x+15+run*(19-9*swing)-drive*43;v=y+47-run*30+drive*2}
   const [ex,ey]=joint(x,y,u,v,31,1);
-  segment(c,sleeve,x,y,ex,ey,a===1?29:24,12,5);
+  segment(c,sleeve,x,y,ex,ey,a===1?33:26,12,5);
   segment(c,bracer,ex,ey,u,v,a===1?18:15,4,2);
   if(far&&!two)c.drawImage(art.limbs,[416,412,416][a],[239,911,571][a],106,82,u-7,v-2,14,12)
  }
@@ -153,13 +153,23 @@ function pose(c,art,p,id,t){
   c.drawImage(tail,0,j*12.2,85,12.2,0,0,51,9.6);c.restore()
  }
  c.restore();
+ const {out,axis,belt,scale}=costume;
+ const k=64/belt,tailHeight=(out.height-belt)*k*[.91,.9,.85][a];
+ const sway=run*(.39+weight*.062*swing)+drive*.19+.043*Math.sin(t*3.6)+.04;
+ const split=axis-20*scale;
+ // The trailing panels pass behind the legs. The outer hip flap stays
+ // in front and follows the near thigh as it lifts.
+ c.save();c.translate(hipX,hipY);c.rotate(sway);
+ c.drawImage(out,0,belt-5,split+3,out.height-belt+5,-axis*k,-3,(split+3)*k,tailHeight+3);
+ c.restore();
  leg(true);arm(true);leg(false);
- c.save();c.translate(hipX,hipY);c.rotate(.06+run*(.44+weight*.13*swing)+drive*.31+(a===2?.036*Math.sin(t*4):0));
- c.drawImage(skirt,-[23,25,28][a],-8,[38,43,46][a],[42,47,80][a]);c.restore();
+ c.save();c.translate(hipX,hipY);c.rotate(sway);
+ c.drawImage(out,split,belt-4,out.width-split,out.height-belt+4,(split-axis)*k,-3,(out.width-split)*k,tailHeight+3);
+ c.restore();
  c.save();c.translate(hipX,hipY);c.rotate(lean);
- c.drawImage(coat,-[21,23,20][a],-62,[40,45,39][a],66);c.restore();
+ c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);c.restore();
  c.save();c.translate(neckX,neckY);c.rotate(lean*.34-.04+run*.021*swing);
- c.drawImage(head,-34,-41,53,53);c.restore();
+ c.drawImage(head,-31,-41,51,51);c.restore();
  arm(false);
  c.save();c.translate(hx,hy);if(changeGrip)c.scale((run>.5?-1:1)*Math.max(.19,Math.abs(1-2*run)),1);
  c.rotate(angle);c.scale(grip.s,grip.s*[1.4,1.12,1.28,1,1][id]);

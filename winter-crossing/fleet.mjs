@@ -39,6 +39,13 @@ rooms[0].waves=['fff'];
 rooms[1].waves[0]='hfhf';
 rooms[2].waves[0]='fwfh';
 rooms[13].waves[0]='hS';
+// Quiet stretches of ice beyond the last deck. The Mainmast side gate
+// remains on its high landing, and a beacon marks each rest on the chart.
+for(const id of [0,2,4,6,8,10,11,13,15]){
+ const r=rooms[id];
+ r.fire=r.width-55;
+ r.width+=465;
+}
 function link(i,j,x,y=0,u=110,v=0,needs=''){
  rooms[i].doors.push({to:j,x,y,needs});
  rooms[j].doors.push({to:i,x:u,y:v,needs:''});

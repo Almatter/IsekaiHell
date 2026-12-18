@@ -1,0 +1,90 @@
+import {arms,defaults,power} from './eclipse-arms.mjs';
+import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs';
+import {grades,statNames} from './progression.mjs';
+import {arts} from './fleet.mjs';
+
+export const schools=[
+ ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','A balanced duelist. Every third cut restores 10 stamina.'],
+ ['Steibach watchguard',[2,0,0,2,0],0,9,'Plate','Heavy strikes break shields. Blocking consumes 25% less stamina.'],
+ ['Draegath scout',[0,1,1,0,2],4,1,'Light','A swift counterfighter. Dash recovery is 30% shorter.'],
+ ['Valcori spellblade',[0,1,2,1,0],2,5,'Cloth','A church-trained caster. Arts cost 20% less focus.'],
+ ['Hornbach outrider',[1,2,0,0,1],1,3,'Light','A precise skirmisher. Critical hits restore 8 focus.']
+];
+export const fresh=()=>({name:'Ari',weapon:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
+export function vitality(stats,kit){
+ const armor=schools[kit][4];
+ return armor==='Plate'?126+stats[3]*14:armor==='Cloth'?96+Math.floor(stats.reduce((a,b)=>a+b,0)/5)*10:108+stats[4]*14;
+}
+export function training(look){
+ const stats=[...schools[look.kit][1]];stats[look.point]++;return stats
+}
+export function muster(scene,apply,look,existing,currentStats){
+ const draft=structuredClone(look);
+ scene.classList.add('muster');
+ scene.innerHTML=`<div id="forge">
+ <div class="stage"><div><small>Winter Crossing &nbsp; / &nbsp; Eclipse</small><h1>THE MUSTER</h1></div>
+ <canvas id="model" width="820" height="800"></canvas><div id="views" class="tools"></div></div>
+ <div class="paper"><div class="identity"><canvas id="face" width="443" height="443"></canvas>
+ <label><small>Soldier’s name</small><input type="text" maxlength="20" autocomplete="off" spellcheck="false" id="soldier"><span class="badges" id="badges"></span></label></div>
+ <div class="tabs"></div><div class="scroll"></div>
+ <div class="bottom"><button data-id="cancel">Cancel</button><button data-do="reset">Reset</button><button class="gold" data-id="deploy">${existing?'Apply look':'Enter fleet  ›'}</button></div></div></div>`;
+ const el=k=>scene.querySelector(k),name=el('#soldier'),scroll=el('.scroll');
+ let tab=0,pose=0,dir=1,dirty=true;
+ name.value=draft.name;
+ const button=(k,j,s,on)=>'<button data-do="'+k+'" data-v="'+j+'" aria-pressed="'+on+'">'+s+'</button>';
+ const row=(k,list,on)=>list.map((s,i)=>button(k,i,s,on===i)).join('');
+ const weapons=()=>'<h2>Weapon · '+statNames[arms[draft.weapon][2]]+'</h2><div class="row">'+row('weapon',['Sword','Greatsword','Dirk','Staff','Crossbow'],draft.weapon)+'</div><p>'+arms[draft.weapon][0]+' · '+arms[draft.weapon][4]+' stamina. '+arms[draft.weapon][7]+'</p>';
+ const choices=()=>'<div class="row">'+row('kit',schools.map(s=>s[0]),draft.kit)+'</div>';
+ const swatches=keys=>keys.map(k=>'<div class="swatches"><span>'+k+'</span>'+dyes[k].map(h=>'<button aria-label="'+k+' #'+h+'" style="--dye:#'+h+'" data-do="dye" data-v="'+k+'" data-hex="'+h+'" aria-pressed="'+(draft.colors[k]===h)+'"></button>').join('')+'<input aria-label="Custom '+k+'" type=color data-key="'+k+'" value="#'+draft.colors[k]+'"></div>').join('');
+ function update(){
+  const kit=schools[draft.kit],stats=existing?currentStats:training(draft),art=arts[kit[3]];
+  el('#badges').textContent=kit[0]+'   /   '+kit[4]+' armor';
+  el('.tabs').innerHTML=row('tab',existing?['Looks','Colors','Weapons']:['Looks','Colors','Build','Weapons'],tab);
+  el('#views').innerHTML=row('pose',['Stand','Run','Jump','Strike'],pose)+button('turn',0,'↔',dir<0);
+  if(tab===0)scroll.innerHTML='<h2>Face & hair</h2><div class="row">'+row('form',forms,draft.form)+'</div><h2>Frame</h2><div class="row">'+row('frame',profiles,draft.frame)+'</div>'+swatches(['Hair','Eyes','Skin'])+(existing?'':'<h2>Starting order</h2>'+choices()+'<p>'+kit[5]+'</p>');
+  if(tab===1)scroll.innerHTML='<h2>Full palettes</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div><h2>Uniform</h2>'+swatches(['Scarf','Coat','Armor','Trim'])+'<h2>Features</h2>'+swatches(['Hair','Eyes','Skin']);
+  if(tab===(existing?2:3))scroll.innerHTML=weapons()+'<p class="data">'+power(draft.weapon,stats)+' base damage · '+arms[draft.weapon][6]+' reach</p><p>Preview the attack with Strike. Swap weapons later in Loadout.</p>';
+  if(tab===2&&!existing)scroll.innerHTML='<h2>Kingdom orders</h2>'+choices()+'<p>'+kit[5]+'</p>'+weapons()+'<h2>Starting art · '+art[0]+'</h2><p>'+art[2]+' Costs '+Math.ceil(art[1]*(draft.kit===3?.8:1))+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit)+' HP &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+kit[3]*3)+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate draws health from Vitality, light armor from Speed, cloth from overall grade. Vitality also improves guard.</p>';
+ }
+ const original=scene.onclick;
+ scene.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.id){
+   if(b.dataset.id==='deploy'&&!name.value.trim()){name.focus();name.placeholder='Choose a name';return}
+   draft.name=name.value.trim();original(e);return
+  }
+  const k=b.dataset.do,i=+b.dataset.v;
+  if(k==='pose')pose=i;
+  if(k==='turn')dir=-dir;
+  if(k==='tab'){tab=i;scroll.scrollTop=0}
+  if(k==='reset'){Object.assign(draft,structuredClone(look));name.value=look.name}
+  if(k==='kit'){draft.kit=i;draft.weapon=defaults[i];draft.point=schools[i][2]}
+  if(['weapon','frame','point','form'].includes(k))draft[k]=i;
+  if(k==='preset')draft.colors=palette(i);
+  if(k==='dye')draft.colors[b.dataset.v]=b.dataset.hex;
+  update();dirty=true;
+ };
+ scroll.oninput=e=>{
+  const k=e.target.dataset.key;if(!k)return;
+  draft.colors[k]=e.target.value.slice(1);dirty=true;
+  for(const b of e.target.parentElement.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.hex===draft.colors[k])
+ };
+ update();
+ const ctx=el('#model').getContext('2d');
+ return {draft,close(){scene.onclick=original;scene.classList.remove('muster')},draw(t,paint){
+  if(dirty){const c=el('#face').getContext('2d');c.clearRect(0,0,443,443);c.drawImage(apply(draft),0,0);dirty=false}
+  const a={dir,phase:t*13.3,ground:true,v:0,swing:0,wind:.11,charge:0};
+  if(pose===1)a.v=410;
+  if(pose===2){const u=t%1.4;if(u<.88){a.ground=false;a.vy=795-1800*u}else if(u<.98)a.land=.1}
+  if(pose===3){
+   let u=(t/arms[draft.weapon][5])%1.54;
+   for(let i=0;i<3;i++){
+    const wind=[.095,.13,.16][i],end=wind+(i===2?.135:.185);
+    if(u<end){Object.assign(a,{cut:i,swing:u,wind,end});break}
+    u-=end;
+   }
+  }
+  ctx.clearRect(0,0,820,800);ctx.save();const z=pose===0?(draft.weapon===1?2.86:3.55):draft.weapon===1||draft.weapon===3?2.02:2.62;
+  ctx.translate(410,719-(pose===2&&!a.ground?133*(1-(a.vy/795)**2):0));ctx.scale(z,z);paint(ctx,a,draft.frame,draft.weapon);ctx.restore();
+ }};
+}

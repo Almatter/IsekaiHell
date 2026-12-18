@@ -1,0 +1,43 @@
+main.muster{grid-template-rows:minmax(0,1fr);background:radial-gradient(ellipse at 15% 50%,#111e3088,#050912 74%);display:block;padding:0;overflow:hidden}
+#forge{display:grid;grid-template-columns:47% 53%;grid-template-rows:minmax(0,1fr);height:100dvh;max-width:1440px;margin:auto;letter-spacing:.02em}
+#forge *{touch-action:pan-y}
+#forge button{font:600 clamp(10px,1vw,13px) system-ui;letter-spacing:.06em;padding:9px 12px;margin:0;border:1px solid #7e765e;border-radius:2px}
+#forge button[aria-pressed=true],#forge button.gold{background:#f6d89e;color:#171423;border-color:#fff2b9}
+#forge .stage{min-height:0;position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;text-align:center;min-width:0;padding:5vh 1vw;background:linear-gradient(#040d1fd9,transparent 45%,#050912bd)}
+#forge .stage h1{font-size:clamp(25px,4vw,58px);letter-spacing:.12em}
+#forge #model{position:static;display:block;max-height:100%;object-fit:contain;max-width:100%;width:100%;height:100%;filter:drop-shadow(0 5px 6px #08101b80)}
+#forge .paper{min-height:0;background:#0b1422f5;border-inline:1px solid #917854;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-width:0;padding:0 clamp(14px,3vw,50px)}
+#forge .identity{display:flex;align-items:center;gap:20px;padding:2vh 0}
+#forge #face{position:static;height:clamp(75px,17vh,160px);width:auto;aspect-ratio:1;background:radial-gradient(#695742,#1e2938 69%);border:1px solid #b19a72;clip-path:polygon(10% 0,100% 0,100% 90%,90% 100%,0 100%,0 10%)}
+#forge .identity label{flex:1;min-width:0}
+#forge input[type=text]{font:clamp(18px,2.4vw,34px) Georgia;color:white;background:transparent;border:0;border-bottom:1px solid #ad9877;width:100%;padding:5px 0;user-select:text}
+#forge .tools,#forge .tabs,#forge .row,#forge .bottom{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#forge .tools{justify-content:center}
+#forge .tabs button{flex:1;padding:11px 2px}
+#forge .scroll{overflow-y:auto;scrollbar-color:#ac8753 #101b2a;padding:0 7px 14px 0}
+#forge .bottom{border-top:1px solid #7c7055;padding:2vh 0;justify-content:space-between}
+#forge h2{margin:17px 0 8px}
+#forge .row{padding:5px 0}
+#forge p{font:clamp(12px,1.1vw,16px)/1.45 system-ui;color:#d6e1ed;max-width:none;margin:7px 0}
+#forge .swatches{display:grid;gap:6px;grid-template-columns:65px repeat(9,1fr);align-items:center;padding:6px 0}
+#forge .swatches button,#forge input[type=color]{padding:0;border:1px solid #c9d1e377;background:var(--dye);width:100%;height:clamp(26px,4vh,42px);cursor:pointer;min-width:0}
+#forge .swatches button[aria-pressed=true]{background:var(--dye);outline:2px solid #fff;outline-offset:1px}
+#forge .grades{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:10px 0}
+#forge .grades button{padding:6px 0;text-transform:none;letter-spacing:0}
+#forge b{font:24px Georgia;display:block}
+#forge .data{background:#111f33;padding:9px;border-left:2px solid #cda86d}
+#forge .badges{font:12px system-ui;color:#bad8f3;display:block;padding-top:6px}
+@media(max-height:550px),(max-width:850px){
+#forge{grid-template-columns:42% 58%}
+#forge .stage{padding:10px 0}
+#forge .paper{padding:0 10px}
+#forge .identity{gap:10px;padding:6px 0}
+#forge #face{height:65px}
+#forge button{padding:7px 6px}
+#forge .tabs button{padding:7px 0}
+#forge .swatches{grid-template-columns:47px repeat(9,1fr);gap:4px;font-size:13px}
+#forge .bottom{padding:6px 0}
+#forge .badges{font-size:10px}
+#forge h2{margin-top:10px}
+#forge .tools{gap:3px}
+}

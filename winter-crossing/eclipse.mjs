@@ -1,17 +1,18 @@
-import {arms,power,drawArm,combo,timing} from './eclipse-arms.mjs?v=5';
-import {wardrobe,widths} from './eclipse-style.mjs?v=5';
-import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=5';
-import {rooms,arts,missions,names,gear} from './fleet.mjs?v=5';
-import {createSoundscape} from './audio.mjs?v=5';
+import {arms,power,combo,timing} from './eclipse-arms.mjs?v=6';
+import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=6';
+import {wardrobe,widths} from './eclipse-style.mjs?v=6';
+import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=6';
+import {rooms,arts,missions,names,gear} from './fleet.mjs?v=6';
+import {createSoundscape} from './audio.mjs?v=6';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
 const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape();
 let c=canvas.getContext('2d',{alpha:false}),forge;
 const art={},key='ih.eclipse.fleet.1',max=Math.max,min=Math.min,abs=Math.abs,clamp=(v,a,b)=>max(a,min(b,v));
 let n=0;
-await Promise.all('vista ice ruins stride strike witch whale fiend flame pass march beasts deck flight hold grotto abbey faces'.split(' ').map(async k=>{
- const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 18';
+await Promise.all('vista ice ruins witch whale fiend flame march beasts deck hold grotto abbey faces'.split(' ').map(async k=>{
+ const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 14';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
-await Promise.all(Object.entries({coat:'wardrobe-coat',waist:'wardrobe-waist',bow:'arbalist-rig/arbalist-east',props:'wardrobe-props',bolt:'crossbow-bolt'}).map(async([k,file])=>{
+await Promise.all(Object.entries({coat:'wardrobe-coat',waist:'wardrobe-waist',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/grips',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
 }));
 const applyLook=wardrobe(art);
@@ -351,8 +352,9 @@ function swing(dt){
   }
   if(id>=3){
    const staff=id===3;
-   const height=(p.cut===1||launch?85:108)*sizes[run.look.size];
-   const muzzle=(staff?163:124)*sizes[run.look.size]*widths[run.look.frame];
+   const [mx,my]=muzzleAtContact(art,p,id);
+   const height=-my*sizes[run.look.size];
+   const muzzle=mx*sizes[run.look.size]*widths[run.look.frame];
    shots.push({basic:true,staff,heavy,launch,x:p.x+muzzle*p.dir,d:p.dir,y:p.y+height,origin:p.x,v:(staff?720:1030)*([1,1,.94,1.23,1.08,1.31][beat]),
     range:reach-muzzle,hit:new Set(),damage:Math.round(base*(heavy?2.4:launch?1.42:1))});
    burst(staff?0:2,p.x+muzzle*p.dir,Y-p.y-height,staff?94:51,p.dir,.13);
@@ -510,68 +512,18 @@ function tick(dt){
  pan+=(max(0,p.y-174)-pan)*(1-Math.exp(-dt*11));
 }
 
-// Source rectangles in half-resolution atlas coordinates. Last fields anchor the hips and soles.
-const poses=[[3,2,190,195,103,194],[207,44,197,149,325,186],[441,49,258,143,546,184],[691,42,194,151,763,187],
- [3,220,180,211,106,423],[199,296,241,141,275,415],[449,196,177,232,545,418],[684,214,186,215,782,416]];
-poses.push([13,32,191,176,108,200],[234,30,175,177,335,199],[447,31,211,178,530,199],[658,52,228,151,748,197],
- [2,278,222,137,150,408],[233,254,189,162,331,408],[445,237,177,141,546,367],[657,255,219,166,773,415]);
-const runX=[272,273,270,267,270,274,268,265],soles=[384,388,393,390,383,386,391,390];
 function cell(name,i,x,y,w,h,d=1,pivot=.5,base=1,rot=0){
  const im=art[name],cols=['stride','fiend'].includes(name)?4:2,sw=im.width/cols,sh=im.height/2;
  c.save();c.translate(x,y);c.scale(d,1);c.rotate(rot);
  c.drawImage(im,Math.round(i%cols*sw)+2,Math.floor(i/cols)*sh+2,sw-4,sh-4,-w*pivot,-h*base,w,h);c.restore();
 }
 function shadow(x,w,y=0){c.fillStyle='#10163261';c.beginPath();c.ellipse(x,Y+2,w/(1+y/240),6,0,0,7);c.fill()}
-function airborne(x,y,i,weapon){
- const [pivot,base,scale]=[[124,192,1.08],[116,192,1.05],[119,194,1],[115,179,1.03],[105,190,1],[112,193,1.05],[99,177,1.04],[91,168,1]][i];
- c.save();c.translate(x,y);c.scale(p.dir*scale,scale);
- c.drawImage(art.flight,(i%4)*443.5,i>3?443.5:0,443.5,443.5,-pivot,-base,222,222);drawArm(c,art,weapon,'flight',i,(i%4)*221.75+pivot,(i>3?221.75:0)+base);c.restore()
-}
 function hero(x,y,frame=run.look.frame,weapon=run.look.weapon,size=run.look.size){
- c.save();c.translate(x,y);c.scale(widths[frame]*sizes[size],sizes[size]);poseHero(0,0,weapon);c.restore()
+ c.save();c.translate(x,y);c.scale(widths[frame]*sizes[size],sizes[size]);c.scale(p.dir,1);drawSoldier(c,art,p,weapon,age);c.restore()
 }
 function preview(ctx,state,frame,weapon,size){
  const saved=c,player=p;
  try{c=ctx;p=state;hero(0,0,frame,weapon,size)}finally{c=saved;p=player}
-}
-function poseHero(x,y,weapon){
- const t=p.swing,hit=t>=p.wind;
- let i=p.guard?7:p.charge>.28?4:0;
- if(p.hurt)i=13;
- else if(p.dash)i=p.air?14:12;
- else if(p.dive)return airborne(x,y,7,weapon);
- else if(t){
-  if(weapon>=3&&p.cut!==5){
-   const fired=t-p.wind;
-   i=!hit?({0:8,1:7,6:1,7:9,2:4,3:10,4:8})[p.cut]:
-    fired<.085?({0:2,1:11,6:2,7:2,2:11,3:2,4:2})[p.cut]:({0:8,1:5,6:1,7:10,2:15,3:3,4:8})[p.cut]
-  }
-  else if(p.cut===4)return airborne(x,y,t<p.wind*.66?3:t<p.wind+.094?6:7,weapon);
-  const q=t/p.wind,r=(t-p.wind)/(p.end-p.wind);
-  if(weapon<3&&p.cut===6)i=!hit?3:r<.58?10:9;
-  else if(weapon<3&&p.cut===7)i=!hit?4:r<.52?3:5;
-  else if(weapon===2&&p.cut<3)i=!hit?[1,9,5][p.cut]:r<.66?[2,11,6][p.cut]:8;
-  else if(weapon===1&&p.cut<3)i=!hit?[4,9,5][p.cut]:r<.45?[11,2,6][p.cut]:[5,3,14][p.cut];
-  else if(weapon<3||p.cut===5)i=!hit?(q<.52?[9,4,5,4,14,8]:[1,10,1,10,10,9])[p.cut]:
-    (r<.44?[2,11,6,5,11,15]:r<.8?[11,3,6,5,3,15]:[3,5,14,3,5,8])[p.cut];
- }else if(!p.ground)return airborne(x,y,p.vy>620?1:p.vy>220?2:p.vy> -185?3:4,weapon);
- else if(p.land)return airborne(x,y,5,weapon);
- else if(abs(p.v)>20&&!p.guard&&p.charge<.28)i=-1;
- else if(p.delay&&!p.guard||!i&&weapon===4)i=8;
- else if(!i&&weapon===1)i=8;
- if(i<0){
-  const j=Math.floor(p.phase)%8;
-  cell('stride',j,x,y-(j%4===3?6:0),242,242,p.dir,runX[j]/443,soles[j]/443);
-  c.save();c.translate(x,y-(j%4===3?6:0));c.scale(p.dir,1);drawArm(c,art,weapon,'stride',j,(j%4)*221.75+runX[j]/2,(j>3?221.75:0)+soles[j]/2,242/221.75);c.restore();
- }else{
-  const [a,b,w,h,u,v]=poses[i],s=[1,1.06,1.09,1.03,1.02,1.01,1,1.03,1.12,1.12,1.1,1.13,1.08,1.13,1.05,1.12][i];
-  c.save();c.translate(x,y);c.scale(p.dir*s,s);
-  // Follow the contact key with a short settling arc. Pivot at the planted foot.
-  const load=t?Math.sin(Math.PI*min(t/p.wind,1)):0;
-  const finish=hit?Math.sin(Math.PI*clamp((t-p.wind)/(p.end-p.wind),0,1)):0;
-  c.rotate(p.dash?.015:t?finish*.064-load*.061:i===0?Math.sin(age*2.8)*.009:0);
-  c.drawImage(i>=8?art.pass:art.strike,a*2,b*2,w*2,h*2,a-u,b-v,w,h);drawArm(c,art,weapon,i>=8?'pass':'strike',i%8,u,v);c.restore();
- }
 }
 function mob(e){
  const x=e.x-cam,b=e.type==='whale',m=e.type==='witch',t=e.t,hit=t>=e.wind;
@@ -719,7 +671,7 @@ function render(){
 init();panel('title');
 let last=performance.now(),frames=0,mark=last;
 function frame(t){
- const dt=min(.06,(t-last)/1000);last=t;age+=dt;
+ const dt=clamp((t-last)/1000,0,.06);last=t;age+=dt;
  frames++;if(t-mark>=600){fps=Math.round(1000*frames/(t-mark));frames=0;mark=t}
  if(mode==='play'&&innerWidth>innerHeight){
   for(let remaining=dt;remaining>0&&mode==='play';remaining-=1/90)tick(min(remaining,1/90));

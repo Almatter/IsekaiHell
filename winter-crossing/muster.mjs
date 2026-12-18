@@ -1,7 +1,7 @@
-import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=5';
-import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=5';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=6';
+import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=6';
 import {grades,statNames} from './progression.mjs';
-import {arts} from './fleet.mjs?v=5';
+import {arts} from './fleet.mjs?v=6';
 
 export const schools=[
  ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','A balanced duelist. Every third cut restores 10 stamina.'],
@@ -86,7 +86,7 @@ export function muster(scene,apply,look,existing,currentStats){
     u-=move.end;
    }
   }
-  ctx.clearRect(0,0,820,800);ctx.save();const z=pose===0?(draft.weapon===1?2.5:3.12):draft.weapon===1||draft.weapon===3?1.81:2.18;
-  ctx.translate(410,719-(pose===2&&!a.ground?133*(1-(a.vy/795)**2):0));ctx.scale(z,z);paint(ctx,a,draft.frame,draft.weapon,draft.size);ctx.restore();
+  ctx.clearRect(0,0,820,800);ctx.save();const z=pose===0?2.69:pose===3?1.75:2.09;
+  ctx.translate(410-(pose===3?dir*139:pose===1?0:dir*45),719-(pose===2&&!a.ground?133*(1-(a.vy/795)**2):0));ctx.scale(z,z);paint(ctx,a,draft.frame,draft.weapon,draft.size);ctx.restore();
  }};
 }

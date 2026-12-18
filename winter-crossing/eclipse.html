@@ -13,10 +13,23 @@ button{color:inherit;background:#0b1524e8;padding:13px 18px;border:1px solid #cf
 @media(pointer:coarse),(max-width:850px){#touch{display:block}}
 @media(orientation:portrait){#turn{display:grid;position:fixed;inset:0;background:#091324;place-items:center;text-align:center}}
 @media(max-height:550px){main{padding:16px 5vw}h1{font-size:40px}p{margin:6px 0;font-size:14px}button{padding:9px}section{max-width:460px}}
+
+.chart{display:grid;grid-template-columns:1fr 1fr;gap:5px;font:14px system-ui}.chart span{border-left:2px solid #907557;background:#121e31cf;padding:4px}.chart .here{background:#ecc683;color:#141a23;text-shadow:none}
+main:has(.chart),main:has([data-id="play"]){background:linear-gradient(90deg,#060c18fa,#050d1ee0 52%,#0813296b);align-items:start}
+main:has([data-id="play"]) h1{font-size:clamp(30px,5vw,54px)}
+@media(max-height:520px){#touch button{min-width:42px;min-height:42px;padding:6px;margin:1px}section{padding-bottom:40px}main{align-items:start}}
+.exit{position:fixed;top:12px;right:14px;font-size:24px;line-height:1;padding:8px 12px}
+section:has(.chart){max-width:960px;display:grid;grid-template-columns:1fr 1fr;gap:7px 20px}
+section:has(.chart)>:is(small,h1,p:first-of-type){grid-column:1/-1}
+section:has(.chart)>svg{align-self:center;background:#09182bad}
+section:has(.chart) .chart{font-size:12px;align-content:center}
+section:has(.chart) .chart span{padding:4px}
+section:has(.chart)>button{align-self:start}
+@media(max-width:950px){section:has(.chart){display:block}}
 </style></head><body>
 <canvas></canvas><button id="menu" hidden aria-label="Pause">Ⅱ</button>
-<div id="touch" hidden><aside><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="shift">Dash</button></aside>
-<footer><button data-k="h">Heal</button><button data-k="q">Art</button><button data-k="w">Jump</button><br><button data-k="g">Guard</button><button data-k="j">Strike</button></footer></div>
+<div id="touch" hidden><aside><button data-k="s">↓</button><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="shift">Dash</button></aside>
+<footer><button data-k="e">Use</button><button data-k="c">Cycle</button><button data-k="h">Heal</button><button data-k="q">Art</button><button data-k="w">Jump</button><br><button data-k="g">Guard</button><button data-k="j">Strike</button></footer></div>
 <main><section><small>Winter Crossing &nbsp; / &nbsp; Kingdom</small><h1>ECLIPSE</h1><p id="load">Crossing the ice…</p></section></main>
 <div id="turn">Turn your device sideways to play Eclipse.</div>
-<script type="module" src="./eclipse.mjs"></script></body></html>
+<script type="module" src="./eclipse.mjs?v=2"></script></body></html>

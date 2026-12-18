@@ -73,13 +73,14 @@ function doorway(){
 }
 function interact(){
  const d=doorway(),shrine=zone===0&&p.x<320||zone===11&&won(11)&&p.x>right-360;
- rest=shrine&&!mobs.some(e=>e.hp)&&!wait;
- prompt=rest?'E   ◆   Rest & save':d?(locked(d)||((wait||mobs.some(e=>e.hp))?'Defeat the patrol':'E   ◆   '+rooms[d.to].name)):'';
+ const open=run.safe.includes(zone);
+ rest=shrine&&open;
+ prompt=rest?'E   ◆   Rest & save':d?(locked(d)||(!open?(wait>0?'Securing passage…':'Defeat the patrol'):'E   ◆   '+rooms[d.to].name)):'';
  if(!press.has('e'))return false;
  if(rest){
   run.home=zone;run.safe=[zone];p.hp=hp();p.heal=cap();p.focus=p.st=100;checkpoint();sound.play('save');panel('stats');return true;
  }
- if(d&&!locked(d)&&!wait&&!mobs.some(e=>e.hp)){enter(d.to,zone);return true}
+ if(d&&!locked(d)&&open){enter(d.to,zone);return true}
  return false;
 }
 function cycle(n=1){
@@ -410,6 +411,7 @@ function tick(dt){
  });
 
  if(wait>0&&(wait-=dt)<=0){
+  wait=0;
   if(++wave<room.waves.length){mobs=[];group();music();say('Reinforcements   ·   Watch both flanks')}
   else resolve();
  }

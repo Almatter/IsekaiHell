@@ -1,0 +1,79 @@
+/* Dialogue shares the lower rail with the controls. The still is transparent to touch. */
+#speech{z-index:3;bottom:3.6vh;width:min(700px,60vw);min-height:94px;background:linear-gradient(110deg,#071936fc,#050d20f5);border:1px solid #83b6c0;border-left:3px solid #ffda8c;padding:14px 29px;box-shadow:0 8px 28px #020a1de0,inset 0 0 18px #3272af42}
+#speech:has(.speakerArt){left:56%;padding-left:42px}
+#speech .speakerArt{position:absolute;top:auto;left:auto;bottom:-1px;right:calc(100% - 26px);width:min(28vw,400px);height:min(43vh,400px);object-fit:contain;object-position:bottom;filter:drop-shadow(0 3px 10px #06101dcc);pointer-events:none}
+#speech{-webkit-tap-highlight-color:transparent}
+#speech b{font:700 14px system-ui;color:#ffda8b;letter-spacing:.12em;text-transform:uppercase}
+#speech span{display:block}
+@media(pointer:coarse),(max-width:850px){
+ :root{--u:clamp(46px,min(7.15vw,14.7dvh),74px);--edgeL:max(12px,env(safe-area-inset-left));--edgeR:max(12px,env(safe-area-inset-right));--floor:max(12px,env(safe-area-inset-bottom))}
+ #touch{position:fixed;inset:0;pointer-events:none;z-index:2}
+ #touch button,#menu,#steer{touch-action:none;-webkit-tap-highlight-color:transparent;pointer-events:auto;user-select:none}
+ #touch button,#menu{position:absolute;margin:0;min-width:0;min-height:0;width:var(--u);height:var(--u);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;border-radius:50%;color:#ffebbd;font:650 clamp(10px,1.3vw,13px)/1 system-ui;text-transform:none;letter-spacing:.01em;background:radial-gradient(ellipse at 42% 20%,#294368ee,#07162eeb 75%);border:1px solid #bddcf1ba;box-shadow:0 3px 8px #0007,inset 0 0 0 3px #08182acc,inset 0 0 0 4px #b3d5de47}
+ #touch svg{width:43%;height:43%;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+ #touch button>*{pointer-events:none}
+ #touch button.dim{filter:grayscale(.9);opacity:.63}
+ #menu,#touch #quickMap{top:max(env(safe-area-inset-top),9px);right:var(--edgeR);width:46px;height:44px;border-radius:10px;z-index:4;font-size:21px}
+ #touch #quickMap{right:calc(var(--edgeR) + 52px);font-size:10px}
+ #steer{position:absolute;left:var(--edgeL);bottom:var(--floor);width:calc(var(--u)*2.68);height:calc(var(--u)*1.8);background:linear-gradient(#0b1930af,#102036cc);border-radius:50px;border:1px solid #e3cb9b9e;box-shadow:inset 0 0 18px #0008;color:#ffedbe}
+ #steer i{position:absolute;left:9%;top:32%;font:18px sans-serif}
+ #steer i+i{left:auto;right:9%}#steer i+i+i{right:calc(50% - 9px);top:auto;bottom:3%;font-size:15px}
+ #steer b{position:absolute;left:50%;top:42%;height:58%;aspect-ratio:1;translate:-50% -50%;border:1px solid #ffe8a8;background:radial-gradient(#5786a7bd,#092946dc);border-radius:50%;box-shadow:inset 0 0 0 4px #0f213f,0 3px 8px #0007}
+ #steer b:after{content:"✦";position:absolute;inset:0;display:grid;place-items:center;font-size:24px}
+ #steer.down b{background:#9d631f}
+ #touch [data-k=h]{left:calc(var(--edgeL) + var(--u)*.13);bottom:calc(var(--floor) + var(--u)*1.91)}
+ #touch [data-k=c]{left:calc(var(--edgeL) + var(--u)*1.32);bottom:calc(var(--floor) + var(--u)*1.91);color:#88ffca}
+ #touch [data-k=j]{right:var(--edgeR);bottom:var(--floor);width:calc(var(--u)*1.32);height:calc(var(--u)*1.32);background:linear-gradient(#985239,#451f32);border:2px solid #ffcf7e;color:#fff3d1}
+ #touch [data-k=w]{right:calc(var(--edgeR) + var(--u)*1.44);bottom:var(--floor);width:calc(var(--u)*1.13);height:calc(var(--u)*1.13)}
+ #touch [data-k=shift]{right:calc(var(--edgeR) + var(--u)*2.7);bottom:var(--floor)}
+ #touch [data-k=q]{right:var(--edgeR);bottom:calc(var(--floor) + var(--u)*1.48);color:#acf3ff;background:linear-gradient(#215f92,#0a203e)}
+ #touch [data-k=g]{right:calc(var(--edgeR) + var(--u)*1.19);bottom:calc(var(--floor) + var(--u)*1.46)}
+ #touch [data-k=e]{right:calc(var(--edgeR) + var(--u)*2.39);bottom:calc(var(--floor) + var(--u)*1.32);background:#ffd58b;color:#08172a;border-color:white}
+ #touch button.down,#touch button.charged,#menu:active{background:#ffe1a2;color:#101a30;transform:scale(.96)}
+ #touch button.charged{box-shadow:0 0 20px #ffa641,inset 0 0 0 3px white}
+ #speech,#speech:has(.speakerArt){left:calc(var(--edgeL) + var(--u)*2.79);right:calc(var(--edgeR) + var(--u)*3.78);width:auto;min-height:0;transform:none;bottom:var(--floor);padding:8px 13px;font:clamp(13px,1.85vw,17px)/1.28 Georgia}
+ #speech b{font-size:11px;margin-bottom:3px}
+ #speech:has(.speakerArt){--bust:min(15vw,29dvh);padding-left:calc(var(--bust) + 6px)}
+ #speech .speakerArt{position:absolute;left:-4px;right:auto;bottom:0;width:var(--bust);height:var(--bust);object-position:bottom left}
+ #speech:after{right:4px;bottom:3px}
+ /* Keep mobile panels scrollable even when a gesture starts on a button. */
+ main.console,main.console:has([data-id=play]){padding:10px calc(var(--edgeR) + 47px) var(--floor) var(--edgeL);display:block;overscroll-behavior:contain}
+ main.console section,main.console:is(.ui-kit,.ui-stats,.ui-chart) section{margin:auto;padding:12px;width:100%;max-width:900px}
+ main.console section h1,main.console:has([data-id=play]) section h1{font-size:24px;margin:3px 0 8px}
+ main.console button,.console .inventory button,.console .record button,.console nav button{min-height:44px;padding:8px;font-size:13px}
+ main.console .exit{position:fixed;top:10px;right:var(--edgeR);width:42px;margin:0;font-size:22px;padding:0}
+ .console nav{position:sticky;top:-10px;z-index:1;background:#06142a;padding:5px 0}
+ main.ui-pause section{max-width:610px;margin-top:4vh}
+ .ui-pause .inventory{grid-template-columns:1fr 1fr;gap:9px}
+ .ui-pause .inventory button{min-height:52px;padding:10px 16px;text-align:center}
+ .console .split{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .console .sea,.console .sea *{touch-action:pan-x pan-y}
+ .console .sea svg{min-width:820px}
+ .console .order,.console p,.console .record,.console .metrics div{font-size:13px}
+ .console .mix input{height:36px}
+ main.cover nav{margin-top:3vh}
+ main.cover button{min-height:42px;margin:3px auto;font-size:13px;padding:6px 8px;width:90%}
+ main.cover{padding-left:var(--edgeL);padding-block:5px}
+ main.cover h1{font-size:min(8.1vw,13vh)}
+ #forge{grid-template-columns:36% 64%;padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+ #forge button,#forge .orders button,#forge .tabs button{min-height:40px;font-size:12px;letter-spacing:0}
+ #forge .tools{display:grid;grid-template-columns:repeat(5,1fr);padding:0 4px}
+ #forge .tools button{padding:5px 1px;font-size:11px}
+ #forge .bottom{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+ #forge .swatches button,#forge input[type=color]{min-height:36px}
+ #forge .stage h1{font-size:22px}
+ #forge .identity #face{height:50px}
+ #forge .scroll{overscroll-behavior:contain}
+}
+@media(max-width:720px) and (orientation:landscape){
+ #speech,#speech:has(.speakerArt){font-size:12px;padding-block:6px;padding-right:9px;right:calc(var(--edgeR) + var(--u)*2.62);bottom:calc(var(--floor) + var(--u)*1.18)}
+ #touch [data-k=e]{bottom:calc(var(--floor) + var(--u)*2.59);right:var(--edgeR)}
+ #speech:has(.speakerArt){--bust:12vw}
+ #speech,#speech:has(.speakerArt){bottom:var(--floor);right:calc(var(--edgeR) + var(--u)*3.76)}
+ #forge .bottom button{padding:4px;font-size:11px}
+ #forge .identity small,#forge .stage small{display:none}
+ #forge .swatches{grid-template-columns:repeat(5,1fr)}
+ #forge .swatches span{grid-row:span 2}
+ .console .split{grid-template-columns:1fr}
+}
+#turn{z-index:10}

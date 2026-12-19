@@ -1,9 +1,11 @@
+import {setupTouch,mobile} from './touch-controls.mjs?v=20';
+import {dialogueArt} from './dialogue-art.mjs?v=20';
 import {quests} from './watch-story.mjs?v=19';
 import {rooms,active,routes,contracts,beacons,roll} from './expedition.mjs?v=18';
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=18';
-import {createVoices} from './watch-voice.mjs?v=19';
+import {createVoices} from './watch-voice.mjs?v=20';
 import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=18';
 import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=18';
 import {wardrobe,widths} from './eclipse-style.mjs?v=18';
@@ -17,8 +19,8 @@ const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape()
 let c=canvas.getContext('2d',{alpha:false}),forge;
 const art={},key='ih.eclipse.fleet.1',max=Math.max,min=Math.min,abs=Math.abs,clamp=(v,a,b)=>max(a,min(b,v));
 let n=0;
-await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon'.split(' ').map(async k=>{
- const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 20';
+await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars'.split(' ').map(async k=>{
+ const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 22';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
 await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/grips',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
@@ -31,7 +33,7 @@ let low=!!save.low,show=!!save.show,mute=!!save.mute;
 function persist(){try{localStorage.setItem(key,JSON.stringify({...save,low,show,mute}))}catch{}}
 const mix=save.mix??={Music:55,Effects:67,Voice:90};
 let speaking=false,returnTo='title';
-const voices=createVoices($('#speech'),v=>{speaking=v;levels()});
+const voices=createVoices($('#speech'),v=>{speaking=v;levels()},dialogueArt(art));
 function levels(){
  sound.volume(mute?0:mix.Music*.01*(speaking?.33:1),mute?0:mix.Effects*.01);
  voices.volume(mute?0:mix.Voice*.01)
@@ -356,7 +358,7 @@ function release(a){
 let p,mobs,shots,fx,drops,zone,left,right,cam,mode,shake,freeze,age=0,chain,fade,notice,noticeTime,queued,wait,wave,clock=0,fps=0,hitCount;
 const held=new Set(),press=new Set();
 const scene=$('main'),menu=$('#menu'),touch=$('#touch');
-function clear(){if(p)p.charge=0;held.clear();press.clear();queued=0;document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
+function clear(){controls.reset();if(p)p.pendingArt=p.pendingHeal=p.evade=p.buffer=p.charge=0;held.clear();press.clear();queued=0;document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
 const hp=()=>vitality(p.stats,run.look.kit,run.look.armor),cost=i=>upgradeCost(p.stats[i]);
 function spawn(type,x){
  const life={fiend:94,witch:123,hound:82,bat:70,shell:156,whale:820}[type];
@@ -670,7 +672,7 @@ function panel(id){
  mode=id;clear();menu.hidden=touch.hidden=id!=='play';$('[data-k="h"]').hidden=run.charm!==0;scene.hidden=id==='play';music();
  if(id==='play')return;
  const opts='<h2>Graphics detail</h2>'+btn('high',low?'High':'✓ High',!low)+btn('low',low?'✓ Low':'Low',low)+'<p>'+(low?'Low · Reduced resolution, snow and effects for slower devices.':'High · Sharper artwork, fuller snowfall and combat effects.')+'</p>'+btn('show','FPS '+(show?'on':'off'))+'<h2>Sound</h2>'+btn('mute',mute?'Unmute':'Mute');
- const help='<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p><p>Finish a chain with three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Chain held attacks separately for a shorter heavy finisher. Your first three air strikes suspend the fall. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and an equipped reliquary. Guard just before impact to counter or return a distant witch shot. Air strikes deal 48% extra damage to airborne enemies.</p><p>Hold jump at blue pennants for a long leap or at blue crystal springs to soar. Ring a cathedral bell with E or jump beneath it to stun and expose nearby enemies. Ride chain lifts above the fire and drop through with S. Knock enemies into an erupting vent to burn them.</p>';
+ const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>Finish a chain with three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Chain held attacks separately for a shorter heavy finisher. Your first three air strikes suspend the fall. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and an equipped reliquary. Guard just before impact to counter or return a distant witch shot. Air strikes deal 48% extra damage to airborne enemies.</p><p>Hold jump at blue pennants for a long leap or at blue crystal springs to soar. Ring a cathedral bell with E or jump beneath it to stun and expose nearby enemies. Ride chain lifts above the fire and drop through with S. Knock enemies into an erupting vent to burn them.</p>';
  const back=btn('play','Return to ice',true);
  let head='Winter Crossing',tag='Isekai Hell   ◆   Kingdom',body='';
  if(id==='title'||id==='wake'){
@@ -858,11 +860,9 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>up(map[e.key.toLowerCase()]||e.key.toLowerCase()));
 addEventListener('contextmenu',e=>e.preventDefault());
 canvas.onwheel=e=>{if(mode==='play'){e.preventDefault();cycle(Math.sign(e.deltaY))}};
-for(const el of [canvas,...document.querySelectorAll('[data-k]')]){
- const keys=new Map();
- el.onpointerdown=e=>{if(el===canvas&&e.pointerType==='touch')return;const k=el.dataset.k||(e.button===2?'g':e.button===1?'q':'j');keys.set(e.pointerId,k);el.setPointerCapture(e.pointerId);down(k);el.classList.add('down')};
- el.onlostpointercapture=e=>{up(keys.get(e.pointerId));keys.delete(e.pointerId);el.classList.remove('down')};
-}
+const controls=setupTouch(touch,canvas,down,up,k=>{
+ held.delete(k);press.delete(k);if(k==='j')p.charge=0
+},()=>{if(run.chart&&mode==='play')panel('chart')});
 addEventListener('blur',()=>{if(mode==='play'){if(session)clear();else panel('pause')}});
 function say(s){notice=s;noticeTime=2}
 function emit(f){
@@ -1305,7 +1305,11 @@ function tick(dt){
 
  p.guard=!p.hurt&&!p.dash&&!p.swing&&held.has('g')&&p.st>0;
  if(p.guard&&press.has('g'))p.parry=.15;
- if(press.has('w'))p.buffer=.14;
+ if(press.has('w'))p.buffer=mobile.matches?.2:.14;
+ if(mobile.matches){
+  p.pendingArt=press.has('q')?.22:max(0,(p.pendingArt||0)-dt);
+  p.pendingHeal=press.has('h')?.22:max(0,(p.pendingHeal||0)-dt)
+ }
  if(press.has('shift'))p.evade=.12;
  if(press.has('c'))cycle();
  if(press.has('s')&&p.ground&&p.y){p.drop=p.y;p.ground=false;p.grace=0;p.vy=-140}
@@ -1324,8 +1328,8 @@ function tick(dt){
     if(site&&room.tier<3){sound.play('spell');spark(p.x,Y-p.y-30,127,['94bcff','64fff6','df90ff'][room.tier])}
     Object.assign(p,{vy:second?752:boost||795,ground:false,buffer:0,grace:0,jumps:second?2:1,jumping:true,land:0});sound.play('dodge')
    }
-   if(run.charm===0&&press.has('h')&&p.heal>=.999&&p.hp<hp()){p.heal-=1;p.hp=min(hp(),p.hp+44);sound.play('save');burst(2,p.x,Y-p.y-87,225)}
-   if(press.has('q'))cast();
+   if(run.charm===0&&(press.has('h')||p.pendingHeal)&&p.heal>=.999&&p.hp<hp()){p.pendingHeal=0;p.heal-=1;p.hp=min(hp(),p.hp+44);sound.play('save');burst(2,p.x,Y-p.y-87,225)}
+   if(press.has('q')||p.pendingArt){p.pendingArt=0;cast()}
    else if(queued>0&&p.st>=strikeCost()){
     p.dive=!p.ground&&(p.downStrike||held.has('s'));
     p.charged=p.heavy&&!p.dive;p.airStrike=!p.ground&&!p.dive;
@@ -1531,14 +1535,17 @@ function platforms(){
 
  }
 }
-const action=$('#action'),coarse=matchMedia('(pointer:coarse)');
+const action=$('#action');
 function displayAction(){
+ if(mode==='play'&&mobile.matches){
+  controls.update(p,prompt,run.chart,school().levels.length,current().cost,p.heal>=.999&&p.hp<hp(),arms[run.look.weapon][4],max(10,25-3*p.stats[4]))
+ }
  action.hidden=mode!=='play'||!prompt||!anchor;
  if(action.hidden)return;
  const [x,h]=anchor;
  const rise=prompt==='Rest'?545:prompt==='Enter'?225:prompt==='Free'?164:115;
  const above=abs(x-p.x)<84?Math.max(rise,209+p.y-h):rise;
- const label=(coarse.matches?'':'E  ·  ')+prompt;
+ const label=(mobile.matches?'':'E  ·  ')+prompt;
  if(action.textContent!==label)action.textContent=label;
  action.style.left=clamp((x-cam)/W*innerWidth,56,innerWidth-56)+'px';
  action.style.top=clamp((Y-h+pan-above)*zoom*innerHeight/720,52,innerHeight-64)+'px'

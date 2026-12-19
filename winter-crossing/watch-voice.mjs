@@ -1,6 +1,6 @@
 import {moments,speakers} from './watch-story.mjs?v=19';
 import {lines,durations} from './watch-lines.mjs?v=19';
-export function createVoices(box,duck){
+export function createVoices(box,duck,portrait){
  const variants={dash:6,hurt:4,finish:4,strike:3},last={};
  const audio=new Audio(),queue=[];
  let current=null,timeout,ready=0,playing=true;
@@ -15,6 +15,8 @@ export function createVoices(box,duck){
   const {story,id,key,name}=take;
   if(story){
    box.replaceChildren();
+   const still=portrait(take.speaker,take.look);
+   if(still){still.className="speakerArt";still.setAttribute("aria-hidden","true");box.append(still)}
    const label=document.createElement('b');label.textContent=name;
    const words=document.createElement('span');words.textContent=lines[key];box.append(label,words);box.hidden=false;duck(true)
   }
@@ -42,7 +44,7 @@ export function createVoices(box,duck){
   }else if(current&&!current.story)stop();
   const [speaker,name]=speakers[key]||[look.form,look.name];
   const id=(speaker===4?4+look.form%2:speaker)+'-'+key;
-  queue.push({key,id,story,name});next()
+  queue.push({key,id,story,name,speaker,look});next()
  }
  function active(on){
   playing=on&&!document.hidden;

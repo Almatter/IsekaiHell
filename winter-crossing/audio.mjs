@@ -144,6 +144,9 @@ export function createSoundscape() {
     if (audio?.state !== 'running') return;
     const t = audio.currentTime;
     layer(id,t,step,heavy);
+    if(id==='renown'){
+      [988,1480,1976].forEach((hz,i)=>cue(hz,.29,'sine',.043,effects,t+i*.038,hz*1.002));return;
+    }
     if(id==='finish'){
       [740,1109,1480,2217].forEach((hz,i)=>cue(hz,.46,'sine',.057,effects,t+i*.041,hz*1.006));
       grit(.23,'highpass',3600,1200,.13,effects,t);return

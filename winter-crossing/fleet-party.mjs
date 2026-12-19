@@ -4,7 +4,7 @@ export const makeKey=()=>crypto.randomUUID().replaceAll('-','');
 export function link(role,key,events){
  return createLinkedCoop(role,key,events)
 }
-const fields='x y v vy dir ground phase swing wind end cut guard charge charged dash hurt land dive slam gesture hp'.split(' ');
+const fields='x y v vy dir ground phase swing wind end cut guard charge charged dash hurt land dive slam gesture hp airStrike finish connected step chainHeavy'.split(' ');
 const enemies='type x y dir t hp max phase moving elite title dead wind done wave broken block stun flash turn'.split(' ');
 export const packMob=e=>enemies.map(k=>e[k]??0);
 export const unpackMob=row=>Object.fromEntries(enemies.map((k,i)=>[k,row[i]]));

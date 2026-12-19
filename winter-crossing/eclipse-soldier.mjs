@@ -144,7 +144,8 @@ function pose(c,art,p,id,t){
  }
  if(air)hold=tween(hold,[[26,36,.38],[42,18,-.57],[13,39,.21],[29,29,-.84],[17,21,.12]][id],sat((p.vy+770)/1200));
  if(p.guard)hold=gun?[11,22,-.13]:[33,26,-1.48];
- if(p.charge>.28)hold=gun?[10,12,0]:[45,-21,-1.88];
+ const brace=gun?[10,12,0]:p.chainHeavy&&p.step?arcs[p.cut][2]:[45,-21,-1.88];
+ if(p.charge>0&&!motion)hold=tween(hold,brace,sat(p.charge/.32));
  if(p.dash)hold=two?ready[id]:[-40,26,2.78];
  if(p.hurt)hold=two?ready[id]:[-12,51,1.03];
  if(motion){
@@ -157,7 +158,7 @@ function pose(c,art,p,id,t){
   hold=q<.56?tween(hold,up,q/.56):q<1?tween(up,contact,((q-.56)/.44)**1.6):
    r<.4?tween(contact,end,r/.4):tween(end,hold,(r-.4)/.6);
  }
- if(p.charged&&motion&&q<1)hold=tween([41,-19,-1.8],hold,q*q);
+ if(p.charged&&motion&&q<1)hold=tween(id>=3?brace:arcs[p.cut][0],hold,q);
  if(p.dive)hold=gun?[23,22,1.29]:[29,31,1.45];
  const [dx,dy]=hold;
  // Keep the edge above the deck throughout the recovery, even on deep lunges.
@@ -233,7 +234,7 @@ function pose(c,art,p,id,t){
  c.save();c.translate(neckX,neckY);c.rotate(lean*.34-.04+run*.021*swing);
  const size=[43,43,42,45][form],left=[-24,-23,-23,-25][form],top=[-33,-32,-32,-34][form];
  const hair=art.body.hair??=skin(locks,left,top,size,size,4,2,'left');
- deform(c,hair,run*.075+.052*Math.sin(t*7),(.1+.085*run)*Math.sin(t*7-1.26),0,2);
+ deform(c,hair,run*.019+.014*Math.sin(t*6),(.022+.024*run)*Math.sin(t*6-1.26),0,2);
  c.drawImage(head,left,top,size,size);c.restore();
  // Paint the near collar lip over the lower neck.
  c.save();mantleTransform();

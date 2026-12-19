@@ -1,0 +1,60 @@
+/* Fleet console */
+main.console,main.console:has([data-id=play]){
+ --ice:#95eaff;--gold:#ffda93;--line:#396887;
+ background:linear-gradient(108deg,#050d1ee8,#06132bbc 56%,#05112864);
+ padding:4vh 6vw;align-items:safe center;justify-content:start;
+ font:15px/1.4 "Segoe UI",system-ui,sans-serif;color:#e1edff;scrollbar-color:#4d9ec2 #091635
+}
+main.console section{
+ position:relative;padding:24px 30px;width:min(510px,86vw);max-width:none;text-shadow:none;
+ background:linear-gradient(122deg,#132e52f7,#070f24fc 53%,#102641f7);
+ border-block:1px solid #6fd3f9;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));
+ box-shadow:inset 3px 0 #91cce5,inset 0 0 35px #248cc019
+}
+main.console section:before{content:"";position:absolute;top:0;left:0;height:4px;width:36%;background:linear-gradient(90deg,var(--gold) 50%,transparent 50% 51%,#96edff 51% 55%,transparent 55% 56%,#508aaa 56%)}
+main.console:is(.ui-kit,.ui-stats,.ui-chart) section{width:min(920px,87vw)}
+.console small{color:var(--gold);font-size:11px}
+main.console section h1{font:italic 600 clamp(26px,3vw,42px)/1.1 Georgia;letter-spacing:-.02em;margin:5px 0 14px;color:#fff}
+.console h1:before{content:"✧";color:var(--ice);font-size:.7em;margin-right:10px}
+.console h2{color:var(--ice);font-size:12px;margin:12px 0 9px;letter-spacing:.16em}
+.console h3{font:24px Georgia;color:#ffdfad;margin:6px 0}
+.console p{margin:10px 0 15px;color:#c4d8ea;line-height:1.45;max-width:55ch}
+.console button,.orders button{font:600 14px/1.22 "Segoe UI",system-ui;letter-spacing:.02em;text-transform:none;padding:11px 15px;margin:3px 4px 3px 0;
+ border:1px solid var(--line);border-left:3px solid #63bddd;background:linear-gradient(100deg,#1b4266,#102439);color:#e8f6ff;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+.console button.gold,.console button:hover:enabled,.console button:focus-visible{background:linear-gradient(100deg,#ffdf9a,#f1b76c);border-color:#fff3ca;color:#081934}
+.console button:disabled,.muster button:disabled{opacity:.55;cursor:default}
+.console .split,.orders{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.console article{background:#061226b8;border-top:1px solid #4e86ad;padding:5px 16px 14px;min-width:0}
+.console .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 0}
+.console .metrics div{background:#1b3653a8;font-size:12px;padding:7px;color:#adcde7}
+.console b{display:block;color:white;font-size:15px;font-weight:600}
+.console .metrics b{font-variant-numeric:tabular-nums;font-size:17px}
+.console .record{display:flex;align-items:center;gap:11px;border-bottom:1px solid #203b57;min-height:53px;color:#a9c4df;font-size:13px;padding:5px 0}
+.console .record div{flex:1}
+.console .record strong{font:italic bold 23px Georgia;color:var(--gold);width:32px;text-align:center;background:#1e3753;border-block:1px solid #77869a}
+.console .record button{font-size:13px;padding:9px;max-width:40%}
+.console .inventory,.ui-visitor section{display:grid;gap:5px}
+.console .inventory button{width:100%;text-align:left;margin:0}
+.console .inventory button.gold:before{content:"◆";margin-right:10px}
+.console nav,.console .actions{display:flex;flex-wrap:wrap;margin:8px 0 10px;gap:5px}
+.console nav button{flex:1;margin:0}
+.console .actions{margin:12px 0 0;border-top:1px solid var(--line);padding-top:8px}
+.console .live{position:absolute;right:25px;top:30px;color:#7bffc8;letter-spacing:.09em;font-size:12px}
+.console summary{cursor:pointer;color:var(--ice);padding:10px 0}
+.console #invite{max-width:100%}
+#forge .orders{gap:5px}
+#forge .orders button{text-align:left;padding:9px 10px;margin:0;letter-spacing:.01em;text-transform:none;font-size:14px}
+.orders span{display:block;font-size:12px;opacity:.85;margin-top:3px;font-weight:400}
+@media(max-height:620px),(max-width:900px){
+ main.console,main.console:has([data-id=play]){padding:10px 5vw;font-size:13px}
+ main.console section{padding:12px 16px}
+ .console article{padding:0 10px 8px}
+ .ui-stats article p{margin:5px 0}.ui-stats .record{padding:2px 0}
+ .ui-stats .metrics{margin:4px 0}.ui-stats h2{margin:6px 0}
+ main.ui-stats section h1{margin-bottom:5px}.console .split{gap:7px}
+ .console button{padding:9px;font-size:13px}.console .record{min-height:36px;font-size:11px;gap:6px}
+ .console b,.console .metrics b{font-size:13px}.console .metrics div{padding:4px}
+ .console .actions{background:#091932;padding:4px 0}
+ .console .exit{right:1px;top:3px}.console .live{top:24px}
+}
+@media(max-width:650px){.console .split{grid-template-columns:1fr}.console .live{position:static}}

@@ -11,7 +11,8 @@ export function timing(cut,id){
  const tempo=arms[id][5],wind=[.085,.115,.165,.21,.105,0,.075,.13,.064][cut]*tempo;
  return {wind,end:wind+[.143,.157,.24,.32,.185,0,.12,.155,.105][cut]*tempo}
 }
-export const defaults=[0,1,2,3,4];
+export const chargedCombo=[[7,1,2],[7,2],[6,1,8,2],[7,2],[1,6,2]];
+export const defaults=[0,1,2,3,4,1];
 export const power=(i,stats)=>arms[i][3]+4*stats[arms[i][2]];
 
 // Slam radius and damage multiplier follow weapon tempo, fastest to slowest.

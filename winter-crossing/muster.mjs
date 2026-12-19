@@ -1,7 +1,7 @@
-import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=9';
-import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=9';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=10';
+import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=10';
 import {grades,statNames} from './progression.mjs';
-import {arts} from './fleet.mjs?v=9';
+import {spell} from './disciplines.mjs?v=10';
 
 export const schools=[
  ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','A balanced duelist. Every third cut restores 10 stamina.'],
@@ -39,14 +39,14 @@ export function muster(scene,apply,look,existing,currentStats){
  const choices=()=>'<div class="row">'+row('kit',schools.map(s=>s[0]),draft.kit)+'</div>';
  const swatches=keys=>keys.map(k=>'<div class="swatches"><span>'+k+'</span>'+dyes[k].map(h=>'<button aria-label="'+k+' #'+h+'" style="--dye:#'+h+'" data-do="dye" data-v="'+k+'" data-hex="'+h+'" aria-pressed="'+(draft.colors[k]===h)+'"></button>').join('')+'<input aria-label="Custom '+k+'" type=color data-key="'+k+'" value="#'+draft.colors[k]+'"></div>').join('');
  function update(){
-  const kit=schools[draft.kit],stats=existing?currentStats:training(draft),art=arts[kit[3]];
+  const kit=schools[draft.kit],stats=existing?currentStats:training(draft),art=spell(draft.weapon,0,0,draft.kit);
   el('#badges').textContent=kit[0]+'   /   '+suits[draft.armor]+' armor   /   '+arms[draft.weapon][0];
-  el('.tabs').innerHTML=row('tab',existing?['Looks','Colors','Gear']:['Looks','Colors','Build','Gear'],tab);
+  el('.tabs').innerHTML=row('tab',existing?['Looks','Colors']:['Looks','Colors','Build','Gear'],tab);
   el('#views').innerHTML=row('pose',['Stand','Run','Jump','Strike'],pose)+button('turn',0,'↔',dir<0);
   if(tab===0)scroll.innerHTML='<h2>Face & hair</h2><div class="row">'+row('form',forms,draft.form)+'</div><h2>Frame</h2><div class="row">'+row('frame',profiles,draft.frame)+'</div><h2>Height</h2><div class="row">'+row('size',['Standard','Short','Tall'],draft.size)+'</div>'+swatches(['Hair','Eyes','Skin'])+(existing?'':'<h2>Starting order</h2>'+choices()+'<p>'+kit[5]+'</p>');
   if(tab===1)scroll.innerHTML='<h2>Full palettes</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div><h2>Uniform</h2>'+swatches(['Scarf','Coat','Armor','Trim'])+'<h2>Features</h2>'+swatches(['Hair','Eyes','Skin']);
-  if(tab===(existing?2:3))scroll.innerHTML=armor(stats)+weapons()+'<p class="data">'+power(draft.weapon,stats)+' base damage · '+arms[draft.weapon][6]+' reach</p><p>Tap '+combo[draft.weapon].length+' times to finish a chain. Hold to break a shield. Select Strike to preview.</p>';
-  if(tab===2&&!existing)scroll.innerHTML='<h2>Kingdom orders</h2>'+choices()+'<p>'+kit[5]+'</p>'+armor(stats)+weapons()+'<h2>Starting art · '+art[0]+'</h2><p>'+art[2]+' Costs '+Math.ceil(art[1]*(draft.kit===3?.8:1))+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+kit[3]*3)+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate draws health from Vitality, light armor from Speed, cloth from overall grade. Vitality also improves guard.</p>';
+  if(!existing&&tab===3)scroll.innerHTML=armor(stats)+weapons()+'<p class="data">'+power(draft.weapon,stats)+' base damage · '+arms[draft.weapon][6]+' reach</p><p>Tap '+combo[draft.weapon].length+' times to finish a chain. Hold to break a shield. Select Strike to preview.</p>';
+  if(tab===2&&!existing)scroll.innerHTML='<h2>Kingdom orders</h2>'+choices()+'<p>'+kit[5]+'</p>'+armor(stats)+weapons()+'<h2>Starting art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate draws health from Vitality, light armor from Speed, cloth from overall grade. Vitality also improves guard.</p>';
  }
  const original=scene.onclick;
  scene.onclick=e=>{
@@ -56,6 +56,7 @@ export function muster(scene,apply,look,existing,currentStats){
    draft.name=name.value.trim();original(e);return
   }
   const k=b.dataset.do,i=+b.dataset.v;
+  if(existing&&['kit','armor','weapon','point'].includes(k))return;
   if(k==='pose')pose=i;
   if(k==='turn')dir=-dir;
   if(k==='tab'){tab=i;scroll.scrollTop=0}

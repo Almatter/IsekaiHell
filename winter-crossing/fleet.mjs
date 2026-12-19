@@ -75,6 +75,42 @@ for(let i=0;i<11;i++){
 }
 link(1,12,840,237);link(4,13,1090,276);link(6,14,990,246);link(8,15,1690,260);
 link(2,5,925,220,855,242,'5');link(5,9,1590,264,940,230,'9');
+// Four contiguous regions. Distances follow the main passage, including
+// the branch that leads away from it, rather than the save-file ID.
+export const regions=['Whitewater Reach','Glass Below','Hollow Choir','Anchorfall'];
+export const road=[0,1,2,16,3,4,5,17,6,7,8,18,9,10,19,11];
+for(const [before,name,scene,snow,patrol,line] of [
+ [2,'Burning Rigging','hold',.16,'hhfwffs','Fire ran along the ropes faster than our warning.'],
+ [5,'Blue Descent','grotto',0,'bbshwwfh','Under the ice I found the keels of the first fleet.'],
+ [8,'Chapel of Salt','abbey',.02,'wsfbbshw','The choir had swallowed the names of the missing.'],
+ [10,'Chainfields','vista',1.65,'shwbswhhs','The last anchor chain was warm to the touch.']
+]){
+ const id=rooms.length,to=before+1,ledges=[];
+ for(let j=0;j<16;j++)ledges.push([510+j*402,[109,238,367,247,120,250,119,243][(j+(id%2)*4)%8],340]);
+ rooms.push({id,name,scene,snow,line,width:7100,ledges,cache:ledges[10],waves:[patrol],doors:[]});
+ rooms[before].doors=rooms[before].doors.filter(d=>d.to!==to);
+ rooms[to].doors=rooms[to].doors.filter(d=>d.to!==before);
+ link(before,id,rooms[before].width-110);link(id,to,6990)
+}
+for(const r of rooms){
+ r.depth=road.includes(r.id)?road.indexOf(r.id):[2,6,9,11][r.id-12];
+ r.tier=r.depth<5?0:r.depth<9?1:r.depth<12?2:3;
+ r.biome=regions[r.tier];
+ if(r.id!==11&&r.id<16){
+  const extra=r.climb?3:4+(r.id%3);
+  const offset=extra*405;
+  // Preserve each authored ascent at the far end.
+  for(const pt of r.ledges)if(pt[0]>2010)pt[0]+=offset;
+  for(const d of r.doors)if(d.x>2010)d.x+=offset;
+  for(let j=0;j<extra;j++)r.ledges.push([2220+j*405,[114,238,364,245,119,251][j],330]);
+  r.width+=offset;if(r.fire)r.fire+=offset
+ }
+ if(r.fire){
+  r.width+=475;r.fire+=475;
+  for(const d of r.doors)if(d.y===0&&d.x>110)d.x+=475
+ }
+ r.patrol=r.waves.join('')+(r.id<11&&r.id>0?['fh','bh','ws','hs'][r.tier]:'')
+}
 export const names={f:'fiend',h:'hound',s:'shell',b:'bat',w:'witch',X:'whale'};
 export const arts=[
  ['Cobalt Arc',32,'A piercing blade of light.'],['Rime Lance',24,'Fast projectile with heavy stagger.'],

@@ -43,6 +43,20 @@ const arcs={
  4:[[24,-17,-1.68],[42,33,.55],[25,49,1.04]],
  5:[[21,30,-.9],[56,4,-.24],[43,16,-.54]]
 };
+// Each weapon has five release poses. The first index chooses the anticipation
+// and follow-through arc, the remaining coordinates are the grip at release.
+const releases=[
+ [[0,51,14,-.12],[7,45,27,.28],[2,43,-14,-.91],[1,51,6,-.45],[3,36,-23,-1.33]],
+ [[7,36,40,.71],[1,24,26,-.38],[3,56,11,.19],[6,49,15,-.16],[2,32,-24,-1.27]],
+ [[6,59,11,.02],[1,20,28,-.83],[0,43,1,-.31],[7,26,45,.94],[2,54,-6,-.43]],
+ [[1,53,17,-.22],[6,45,9,-.69],[2,31,-18,-1.54],[0,36,27,-.34],[3,46,-9,-1.12]],
+ [[6,26,11,0],[0,32,19,.08],[2,21,4,-.48],[7,16,23,-.06],[3,20,-1,-.83]]
+];
+function gesture(id,n){
+ const [i,x,y,r]=releases[id][n-1];
+ const [wind,,end]=arcs[i];
+ return id===4?[[12,20,-.28],[x,y,r],[10,7,r-.24]]:[wind,[x,y,r],end]
+}
 // Lean, hip drop, advance and split at contact. Plate braces and
 // absorbs weight, while leathers drive farther off the rear foot.
 const steps=[[.39,13,16,25],[.24,7,8,18],[.12,-2,10,15],[.54,23,24,35],
@@ -85,7 +99,17 @@ function pose(c,art,p,id,t){
  if(air&&!motion){lean+=sat((p.vy+440)/1200)*.17;hipY+=6}
  lean+=run*.038*Math.cos(phase*Math.PI/2);
  const neckX=hipX+Math.sin(lean)*57,neckY=hipY-Math.cos(lean)*57;
- const sx=neckX-9-lean*11+run*3*swing,sy=neckY+14;
+ // Sleeve sockets measured on the three mantles at atlas width 880.
+ const [cx,cy]=[[170,49],[475,49],[791,50]][a];
+ const socketX=costume.fitted?-11.5:(cx*costume.scale-([0,288,580][a]*costume.scale+costume.axis))*64/costume.belt;
+ const socketY=costume.fitted?-40.5:cy*costume.scale*67/(costume.belt+6)-63;
+ const shear=(run*swing*.051+drive*.078)*(a===1?.55:1);
+ const localX=socketX-shear*socketY;
+ const sx=hipX+Math.cos(lean)*localX-Math.sin(lean)*socketY;
+ const sy=hipY+Math.sin(lean)*localX+Math.cos(lean)*socketY;
+ function mantleTransform(){
+  c.translate(hipX,hipY);c.rotate(lean);c.transform(1,0,-shear,1,0,0)
+ }
  function leg(far){
   const dir=far?1:-1;
   let [x,y,rot]=tween([dir*spread,0,0],key(gaits[a],phase+(far?4:0)),run);
@@ -123,7 +147,7 @@ function pose(c,art,p,id,t){
  if(p.dash)hold=two?ready[id]:[-40,26,2.78];
  if(p.hurt)hold=two?ready[id]:[-12,51,1.03];
  if(motion){
-  const [wind,hit,follow]=arcs[p.cut];
+  const [wind,hit,follow]=p.cut===5&&p.gesture?gesture(id,p.gesture):arcs[p.cut];
   const shoot=id>=3&&p.cut!==5;
   const lift=[0,11,-8,0,4,0,-5,7][p.cut];
   const up=shoot?(gun?[7,20+lift,-.19]:[35,21,-1.44]):wind;
@@ -162,8 +186,14 @@ function pose(c,art,p,id,t){
   const bend=Math.atan2(Math.sin(fore-upper),Math.cos(fore-upper));
   const width=(a===1?33:26)+(veteran?2:feminine?-2:0);
   const upperMesh=art.body.upper??=skin(sleeve,-width/2,-12,width,51,2,4);
-  c.save();c.translate(x,y);c.rotate(upper);
-  c.scale(1,(Math.hypot(ex-x,ey-y)+18)/51);
+  c.save();c.translate(x,y);
+  if(!far){
+   // Keep the cap seated even when a short upper arm folds across the chest.
+   c.save();c.rotate(lean);c.beginPath();c.ellipse(0,0,a===2?10:9,11,0,0,7);c.clip();
+   c.drawImage(sleeve,-15,-17,30,58);c.restore()
+  }
+  c.rotate(upper);
+  c.scale(1,Math.max(.78,(Math.hypot(ex-x,ey-y)+18)/51));
   deform(c,upperMesh,.012*bend,.19*bend);c.restore();
   segment(c,bracer,ex,ey,u,v,a===1?18:15,7,3);
   if(far&&!two){
@@ -197,7 +227,7 @@ function pose(c,art,p,id,t){
  c.save();c.translate(hipX,hipY);c.rotate(sway);
  deform(c,costume.mesh,mid,tip,2,5);
  c.restore();
- c.save();c.translate(hipX,hipY);c.rotate(lean);
+ c.save();mantleTransform();
  c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);c.restore();
  c.save();c.translate(neckX,neckY);c.rotate(lean*.34-.04+run*.021*swing);
  const size=[43,43,42,45][form],left=[-24,-23,-23,-25][form],top=[-33,-32,-32,-34][form];
@@ -205,7 +235,7 @@ function pose(c,art,p,id,t){
  deform(c,hair,run*.075+.052*Math.sin(t*7),(.1+.085*run)*Math.sin(t*7-1.26),0,2);
  c.drawImage(head,left,top,size,size);c.restore();
  // Paint the near collar lip over the lower neck.
- c.save();c.translate(hipX,hipY);c.rotate(lean);
+ c.save();mantleTransform();
  c.beginPath();c.moveTo(-20,-62);c.quadraticCurveTo(-6,-51,17,-56);
  c.lineTo(17,-46);c.lineTo(-20,-46);c.closePath();c.clip();
  c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);

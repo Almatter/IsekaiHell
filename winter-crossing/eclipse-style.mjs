@@ -59,11 +59,16 @@ const cuts=[
 const costumes=[
  [0,276,190,123],[288,567,494,120],[580,880,817,112]
 ];
-function mantle(sheet,armor,colors){
+function mantle(sheet,armor,colors,fit){
  const [l,r,axis,belt]=costumes[armor],scale=sheet.width/880;
  const w=Math.round((r-l)*scale),h=sheet.height;
  const out=canvas(w,h),ctx=out.getContext('2d');
  ctx.drawImage(sheet,-Math.round(l*scale),0);
+ if(fit){
+  const center=[362,1066,1790][armor];
+  ctx.clearRect(0,0,w,belt*scale);
+  ctx.drawImage(fit,center-300,0,600,724,(axis-l-54)*scale,0,108*scale,belt*scale+6)
+ }
  const im=ctx.getImageData(0,0,w,h),px=im.data;
  for(let i=0;i<px.length;i+=4){
   if(px[i+3]<4)continue;
@@ -77,7 +82,7 @@ function mantle(sheet,armor,colors){
   else tint(px,i,colors[4],v/63);
  }
  ctx.putImageData(im,0,0);
- return {out,axis:(axis-l)*scale,belt:belt*scale,scale}
+ return {fitted:!!fit,out,axis:(axis-l)*scale,belt:belt*scale,scale}
 }
 function cut(sheet,[x,y,w,h],colors,armor,kind){
  const out=canvas(w,h),ctx=out.getContext('2d');
@@ -104,7 +109,7 @@ export function wardrobe(art){
    const colors=Object.keys(dyes).map(k=>rgb(look.colors[k]));
    const armor=look.armor;
    const locks=canvas(443,443);
-   art.body={armor,locks,form:look.form,costume:mantle(art.mantles,armor,colors),head:face(art.visages,look.form,true,colors,locks),front:face(art.visages,look.form,false,colors),
+   art.body={armor,locks,form:look.form,costume:mantle(art.mantles,armor,colors,look.form%2?art.cuirasses:null),head:face(art.visages,look.form,true,colors,locks),front:face(art.visages,look.form,false,colors),
     parts:[...cuts[armor],[387,131,85,122],[131,131,58,122]].map((rect,i)=>
       cut(i<3?art.limbs:art.base,rect,colors,armor,i+2))};
    last=key;

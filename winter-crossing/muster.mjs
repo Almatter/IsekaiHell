@@ -1,7 +1,7 @@
-import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=10';
-import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=10';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=11';
+import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=11';
 import {grades,statNames} from './progression.mjs';
-import {spell} from './disciplines.mjs?v=10';
+import {spell} from './disciplines.mjs?v=11';
 
 export const schools=[
  ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','A balanced duelist. Every third cut restores 10 stamina.'],

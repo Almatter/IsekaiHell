@@ -1,15 +1,18 @@
 export const arms=[
- ['Rotian service blade','sword',0,22,11,1,217,'Balanced five-cut chain with a rising finisher.'],
+ ['Rotian service blade','sword',0,22,11,1,217,'Balanced six-cut chain with a rising finisher.'],
  ['Steibach greatsword','heavy',0,54,24,1.55,260,'Long, deliberate swings. Charged blows stagger armored foes.'],
  ['Rimecut dirk','dirk',0,15,7,.70,145,'Short, fast cuts. Get inside a harpoon’s reach.'],
  ['Valcori staff','staff',0,23,16,1.22,710,'Send a spark through the ranks. Charge to pierce.'],
  ['Draegath crossbow','crossbow',1,14,10,1.03,920,'Rapid bolts. Charge to shoot through the front line.']
 ];
-const standard=[0,1,6,7,2];
-export const combo=[standard,[0,7,2],standard,[0,1,7,2],standard];
+const standard=[0,1,6,7,3,2];
+export const combo=[standard,[0,7,2],[0,1,6,7,8,3,2],[0,1,7,2],[0,1,6,7,2]];
 export function timing(cut,id){
- const tempo=arms[id][5],wind=[.085,.115,.165,.21,.105,0,.075,.13][cut]*tempo;
- return {wind,end:wind+[.143,.157,.24,.32,.185,0,.12,.155][cut]*tempo}
+ const tempo=arms[id][5],wind=[.085,.115,.165,.21,.105,0,.075,.13,.064][cut]*tempo;
+ return {wind,end:wind+[.143,.157,.24,.32,.185,0,.12,.155,.105][cut]*tempo}
 }
 export const defaults=[0,1,2,3,4];
 export const power=(i,stats)=>arms[i][3]+4*stats[arms[i][2]];
+
+// Slam radius and damage multiplier follow weapon tempo, fastest to slowest.
+export const plunge=[[214,1.55],[310,2],[130,1.15],[255,1.73],[181,1.36]];

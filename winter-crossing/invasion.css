@@ -1,4 +1,4 @@
-body{background:#071128 url(assets/eclipse/invasion.webp) center top/cover no-repeat fixed}
+body{background:#071128 url(assets/eclipse/oath.webp) center top/cover no-repeat fixed}
 main.cover,main.front{background:linear-gradient(90deg,#020819dd,#071125a6 24%,#0b102800 61%);align-items:center;justify-content:start;padding:4vh 5vw}
 main.cover section{text-align:center;width:min(41vw,79vh);max-width:none;padding:0}
 .cover h1{font:500 min(8.65vw,16.6vh)/.81 Georgia,serif;text-transform:uppercase;letter-spacing:-.045em;margin:2vh 0 3vh;background:linear-gradient(#fffce8 2%,#ffefcc 31%,#deae71 47%,#fff 53%,#deedff 80%,#749cce);color:transparent;background-clip:text;filter:drop-shadow(1px 3px 4px #020518);text-shadow:none}
@@ -23,3 +23,4 @@ main.front section{padding:2vh 0}
 @media(pointer:coarse),(max-width:850px){#speech{width:52%;bottom:4vh;padding:8px 12px;font-size:14px}}
 @media(max-height:550px){main.front{align-items:start}.cover button{min-height:31px}.cover nav{margin-top:3vh}}
 #speech:after{content:"◆";position:absolute;right:10px;bottom:6px;font-size:10px;color:#e9c088}
+#invite{display:block;max-width:80vw;width:390px;padding:14px;color:#fbecda;background:#10182d;border:1px solid #caa368;user-select:text;touch-action:auto}

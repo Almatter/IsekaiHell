@@ -1,5 +1,6 @@
-import {lines,durations} from './watch-lines.mjs';
+import {lines,durations} from './watch-lines.mjs?v=13';
 export function createVoices(box,duck){
+ const variants={hurt:4,finish:4,strike:3},last={};
  const audio=new Audio(),queue=[];
  let current=null,timeout,ready=0,playing=true;
  function stop(){
@@ -17,7 +18,7 @@ export function createVoices(box,duck){
    box.append(label,document.createTextNode(lines[key]));box.hidden=false;duck(true)
   }
   const finish=()=>{if(current===take){stop();next()}};
-  audio.src='./assets/watch/'+id+'.mp3';
+  audio.src='./assets/watch/'+id+'.mp3?v=13';
   audio.onended=finish;
   timeout=setTimeout(finish,(durations[id]+1.5)*1000);
   if(audio.volume)void audio.play().catch(()=>{})
@@ -26,8 +27,14 @@ export function createVoices(box,duck){
   if(!key)return;
   const now=performance.now();
   if(!story){
-   if(current||now<ready||!playing)return;
-   ready=now+4200
+   const power=key.startsWith('power');
+   if(!playing||current?.story||(!power&&(current||now<ready)))return;
+   if(power&&current)stop();
+   ready=now+(power?1300:2200);
+   if(variants[key]){
+    const n=variants[key],i=last[key]===undefined?Math.floor(Math.random()*n):(last[key]+1+Math.floor(Math.random()*(n-1)))%n;
+    last[key]=i;if(i)key+=i
+   }
   }else if(current&&!current.story)stop();
   const elder=key==='opening'||key==='ending';
   const id=(elder?4+look.form%2:look.form)+'-'+key;

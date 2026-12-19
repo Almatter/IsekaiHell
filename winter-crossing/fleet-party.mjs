@@ -1,4 +1,4 @@
-import {createLinkedCoop,createInvite,roomFromLink} from './invites.mjs?v=21';
+import {createLinkedCoop,createInvite,roomFromLink} from './invites.mjs?v=22';
 export {createInvite,roomFromLink};
 export const makeKey=()=>crypto.randomUUID().replaceAll('-','');
 export function link(role,key,events){

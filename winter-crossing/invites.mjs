@@ -1,4 +1,4 @@
-import {createCoop} from './coop.mjs?v=21';
+import {createCoop} from './coop.mjs?v=22';
 
 const signalEndpoint='wss://planet-ih-multiplayer.handy-staircase.workers.dev';
 const secretPattern=/^[a-f0-9]{32}$/;
@@ -75,6 +75,7 @@ export function createLinkedCoop(role,secret,{available,opened,receive,disconnec
     socket?.close();
     for(const peer of peers.values()){
       clearTimeout(peer.timer);
+      if(peer.paired)peer.direct.send({kind:'leave-room'});
       peer.direct.close();
     }
     peers.clear();
@@ -90,7 +91,7 @@ export function createLinkedCoop(role,secret,{available,opened,receive,disconnec
     if(!fragments.length||fragments.length>maximumFragments)throw new Error('The invitation could not fit this connection.');
     for(const [index,data] of fragments.entries()){
       await pause(Math.max(0,lastSent+550-Date.now()));
-      if(finished||!peers.has(peer.id)||peer.paired)return;
+      if(finished||peers.get(peer.id)!==peer||peer.paired)return;
       if(!wire({type:'say',text:'W10 '+peer.id.slice(0,8)+' '+index+' '+fragments.length+' '+data})){
         throw new Error('The room connection was interrupted.');
       }
@@ -105,6 +106,11 @@ export function createLinkedCoop(role,secret,{available,opened,receive,disconnec
   }
   function choosePeers(players){
     if(!self||!Array.isArray(players))return;
+    // Joined guests leave signaling once the direct channel opens.
+    // Stop sending old offers to disconnected guests without dropping live peers.
+    if(role==='host')for(const peer of peers.values()){
+      if(!peer.paired&&!peer.consumed&&!players.some(p=>p.id===peer.id))peer.direct.close('Joining player left.')
+    }
     const candidates=role==='host'?players:players.filter(player=>player.name==='Crossing host');
     for(const candidate of candidates){
       const id=candidate?.id;
@@ -118,7 +124,11 @@ export function createLinkedCoop(role,secret,{available,opened,receive,disconnec
           if(role==='guest'){clearTimeout(timeout);socket?.close();}
           opened(id);
         },
-        receive(packet){if(!finished)receive(packet,id);},
+        receive(packet){
+          if(finished)return;
+          if(packet.kind==='leave-room')peer.direct.close('Your co-op partner left.');
+          else receive(packet,id)
+        },
         closed(reason){
           clearTimeout(peer.timer);
           peers.delete(id);

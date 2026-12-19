@@ -42,7 +42,7 @@ export function muster(scene,apply,look,existing,currentStats){
  function update(){
   const kit=schools[draft.kit],stats=existing?currentStats:training(draft),art=spell(draft.weapon,0,0,draft.kit);
   el('#badges').textContent=kit[0]+'   /   '+suits[draft.armor]+' armor   /   '+arms[draft.weapon][0];
-  el('.tabs').innerHTML=existing?'':button('tab',2,'Class',tab===2)+button('tab',0,'Looks',tab===0)+button('tab',1,'Colors',tab===1);
+  el('.tabs').innerHTML=existing?'':button('tab',2,'Class',tab===2)+button('tab',0,'Looks',tab===0)+button('tab',1,'Colors',tab===1)+'<button data-id="settings">Settings</button>';
   el('[data-id=deploy]').disabled=!chosen;
   if(!chosen)el('#badges').textContent='Choose a class to begin the crossing';
   el('#views').innerHTML=row('pose',['Stand','Run','Jump','Strike'],pose)+button('turn',0,'↔',dir<0);

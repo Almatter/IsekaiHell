@@ -6,12 +6,12 @@ import {quests} from './watch-story.mjs?v=19';
 import {rooms,road,active,routes,contracts,beacons,roll} from './expedition.mjs?v=18';
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
-import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=21';
+import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=22';
 import {createVoices} from './watch-voice.mjs?v=21';
 import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=18';
 import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=18';
 import {wardrobe,widths} from './eclipse-style.mjs?v=18';
-import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=18';
+import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=22';
 import {disciplines,spell,mana,charms,canHop,equipState} from './disciplines.mjs?v=18';
 import {captainMap} from './fleet-map.mjs?v=21';
 import {names} from './fleet.mjs?v=18';
@@ -421,7 +421,7 @@ function init(resume=false,look=fresh()){
  p.focus=mana(p.stats);p.hp=min(hp(),checkpoint?.hp||hp());p.heal=min(cap(),checkpoint?.heal??cap());clock=checkpoint?.clock||0;hitCount=checkpoint?.hits||0;chain=fade=shake=freeze=noticeTime=wait=0;shots=[];drops=[];fx=[];mobs=[];rest=false;
  enter(run.home);stageTitle=3.2;
 }
-const front=id=>['wake','title','restart','create','coop','visitor','characters','replaceGuest'].includes(id)||id==='settings'&&returnTo==='title';
+const front=id=>['wake','title','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||id==='settings'&&returnTo!=='pause';
 let session=null,invite=roomFromLink(location.href),role='',pending='',lobbyNote='',lobbyBack='title',round=0,netTime=0,remoteTarget='',guestShots=[];
 const players=new Map(),connected=new Set();
 const guest=()=>role==='guest';
@@ -446,11 +446,11 @@ function lobbyStatus(message){
   $('#invite').value=createInvite(invite);$('#invite').readOnly=true
  }
 }
-function startParty(kind,key){
+function startParty(kind,key,retry=false){
  credited=0;role=kind;invite=key;round=guest()?-1:1;netTime=0;
  try{
   const roomLink=link(role,key,{
-   available(){lobbyStatus(guest()?'Finding host…':'Invite ready · waiting for companions')},
+   available(){lobbyStatus(guest()?(retry?'Retrying direct connection…':'Finding host…'):'Invite ready · waiting for companions')},
    opened(id){
     connected.add(id);lobbyStatus('Connected · '+connected.size);
     if(guest()){session.send({kind:'ready'});lobbyStatus('Joining the party…')}
@@ -460,6 +460,11 @@ function startParty(kind,key){
    disconnected(id){connected.delete(id);players.delete(id);visits.delete(id);if(!guest())session?.send({kind:"left",id});lobbyStatus('Connected · '+connected.size)},
    closed(reason){
     if(session!==roomLink)return;
+    if(guest()&&round<0&&/direct connection|timed out|stopped responding/i.test(reason)){
+     session=null;connected.clear();players.clear();
+     if(!retry){startParty('guest',key,true);return}
+     role='';panel('retryJoin');return
+    }
     const back=guest()?'title':'pause';leaveParty();lobbyBack=back;panel('coop');lobbyStatus(reason)
    }
   });
@@ -718,9 +723,20 @@ function loadout(){
  (atCamp()&&s.levels[i]<s.skill?train('raise','Improve art',rankPrice(i)):'')+
  (canHop(w)?'<h2>Technique</h2>'+btn('hop','Wind step',s.hop)+btn('force','Resolve',!s.hop)+'<p>'+(s.hop?'Extra jumps cost 24 mana.':'Strikes deal 10% more damage.')+'</p>':''))
 }
+let creatorView;
 function panel(id){
+ if(id==='create'&&creatorView){
+  const v=creatorView;creatorView=null;
+  scene.replaceChildren(v.root);scene.className=v.style;scene.onclick=v.handler;
+  v.scroll.scrollTop=v.top;mode='create';canvas.hidden=false;music();return
+ }
+ if(id==='settings'&&mode==='create'){
+  const scroll=scene.querySelector('.scroll');
+  creatorView={root:$('#forge'),handler:scene.onclick,style:scene.className,scroll,top:scroll.scrollTop};
+  scene.onclick=handleMenu
+ }
  if(id==='play'&&run.history.end)id='won';
- if(id==='settings'&&mode!=='settings')returnTo=mode==='pause'?'pause':'title';
+ if(id==='settings'&&mode!=='settings')returnTo=mode==='create'?'create':mode==='pause'?'pause':'title';
  if(id==='title'||id==='dead')voices.reset();
  voices.active(['play','won','council'].includes(id));if(id!=='play')openChat(false);
  canvas.hidden=front(id);scene.className=front(id)?(['title','wake'].includes(id)?'cover':'front'):'';
@@ -754,9 +770,13 @@ function panel(id){
   }
   body+=btn('guest-new','Create companion',true)+btn('title','Cancel')
  }
+ if(id==='retryJoin'){
+  head='Connection failed';tag='Co-op · Direct connection';
+  body='<p>Your browser could not establish a direct connection to the host. Retry with this character or try a different network. The host can keep playing.</p>'+btn('retryJoinNow','Retry connection',true)+btn('title','Title')
+ }
  if(id==='coop'){head='Co-op';tag='The Winter Watch';body=lobby()}
  if(id==='settings'){
-  head='Settings';body=opts+Object.entries(mix).map(([name,v])=>'<label class="mix">'+name+'<input type="range" min="0" max="100" data-volume="'+name+'" value="'+v+'"><output>'+v+'%</output></label>').join('')+'<details><summary>Controls</summary>'+help+'</details><br>'+btn(returnTo,'Back',true)
+  head='Settings';body=opts+Object.entries(mix).map(([name,v])=>'<label class="mix">'+name+'<input type="range" min="0" max="100" data-volume="'+name+'" value="'+v+'"><output>'+v+'%</output></label>').join('')+'<details><summary>Controls</summary>'+help+'</details><br>'+btn(returnTo,returnTo==='create'?'Back to character':'Back',true)
  }
  if(id==='pause'){
   head=session?'Party menu':'Pause';body='<div class="inventory">'+back+(session?btn('roster','Party status'):'')+(guest()?btn('leave','Leave party'):btn('coop',session?'Party invite':'Co-op'))+btn('stats','Character info')+btn('book','Distinctions')+(run.chart?btn('chart','Map'):'')+btn('settings','Settings')+btn('title','Leave to title')+'</div>'
@@ -798,14 +818,19 @@ function checkpoint(){
  }else save[activeSlot]=structuredClone({hp:p.hp,heal:p.hp?p.heal:cap(),stats:p.stats,xp:p.xp,world:run,clock,hits:hitCount});
  persist()
 }
-addEventListener('pagehide',()=>{if(guest())checkpoint()});
+addEventListener('pagehide',e=>{
+ if(!session)return;
+ if(e.persisted){if(guest())checkpoint();return}
+ leaveParty()
+});
 scene.addEventListener('input',e=>{
  const k=e.target.dataset.volume;
  if(k&&Object.hasOwn(mix,k)){
   mix[k]=+e.target.value;e.target.nextElementSibling.textContent=mix[k]+'%';levels();persist()
  }
 });
-scene.onclick=e=>{
+scene.onclick=handleMenu;
+function handleMenu(e){
  if(mode==='wake'){sound.start();if(invite)panel('visitor');else panel('title');return}
  const a=e.target.closest('[data-id]')?.dataset.id;if(!a)return;sound.start();if(extraAction(a))return;
  if(a==='resume'){
@@ -825,6 +850,7 @@ scene.onclick=e=>{
   }else{pending='host';mode='create';scene.className='';canvas.hidden=false;forge=muster(scene,applyLook,fresh(),false,p.stats)}
   return
  }
+ if(a==='retryJoinNow'){startParty('guest',invite,true);return}
  if(a==='join'){
   const id=roomFromLink($('#invite').value.trim());
   if(id){invite=id;panel('visitor')}else lobbyStatus('Paste a Winter Crossing invite link.');return
@@ -909,7 +935,7 @@ const map={arrowleft:'a',arrowright:'d',arrowdown:'s',arrowup:'w',' ':'w',k:'g'}
 addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();if(e.repeat)return;
  if(mode==='wake'&&(k==='enter'||k===' ')){e.preventDefault();scene.click();return}
- if(k==='enter'&&session&&mode==='play'){e.preventDefault();openChat(true);return}
+ if(k==='enter'&&session&&connected.size&&mode==='play'){e.preventDefault();openChat(true);return}
  if(k==='escape'&&['council','lens','lever','book','card','roster'].includes(mode)){panel(mode==='book'?bookBack:mode==='card'?cardBack:'play');return}
  if(k==='escape'&&mode==='settings'){panel(returnTo);return}
  if(forge){if(k==='escape')$('[data-id=cancel]').click();return}
@@ -1731,9 +1757,9 @@ function weather(width){
 }
 function hud(W){
  if(mode==='title'||mode==='help')return;
- if(session)partyBars(W);
+ if(session&&connected.size)partyBars(W);
  if(run.history.pursuit==='courier'&&zone===run.history.events[1].zone)text('COURIER   /   '+Math.ceil(run.history.seconds)+'s',W/2,112,21,'#ffdc9d','center')
- text(run.look.name+(session?'  ◆  '+(connected.size+(guest()?players.size:1))+' in party':''),44,27,18);
+ text(run.look.name+(session&&connected.size?'  ◆  '+(connected.size+(guest()?players.size:1))+' in party':''),44,27,18);
  for(const [j,[label,value,total,color]] of [['HP',p.hp,hp(),'#c72c4b'],['ST',p.st,100,'#cb7924'],['MP',p.focus,mana(p.stats),'#097ab8']].entries()){
   const x=46-j*10,y=36+j*24,w=254-j*22;
   bar(x,y,w,value/total,color,19);text(label,x+7,y+15,14,'white');text(Math.floor(value)+' / '+total,x+w-15,y+15,15,'white','right')
@@ -2115,7 +2141,8 @@ function frame(t){
  frames++;if(t-mark>=600){fps=Math.round(1000*frames/(t-mark));frames=0;mark=t}
  if(session&&!run.history.end&&mode==='dead'&&age>=reviveAt){reviveAt=Infinity;returnToCamp()}
  const live=session&&round>=0&&!run.history.end;
- chat.hidden=!live||mode!=='play';
+ chat.hidden=!live||!connected.size||mode!=='play';
+ if(chat.hidden&&!chatForm.hidden)openChat(false);
  if(live||!run.history.end&&mode==='play'&&innerWidth>innerHeight){
   for(let remaining=dt;remaining>0;remaining-=1/90){
    const step=min(remaining,1/90);

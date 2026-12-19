@@ -1,6 +1,6 @@
 const version = 'WC2.';
 const limit = 18000;
-const stun = {urls:'stun:stun.l.google.com:19302'};
+const stun = {urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']};
 
 function unpack(text,type) {
   const token=text.trim();
@@ -31,10 +31,10 @@ function gather(connection) {
 export function createCoop(role,{opened,receive,closed}) {
   if(!globalThis.RTCPeerConnection) throw new Error('This browser does not support direct co-op connections.');
   const connection=new RTCPeerConnection({iceServers:[stun]});
-  let channel=null,finished=false;
+  let channel=null,finished=false,grace;
   const close=(reason='Co-op session closed.')=>{
     if(finished) return;
-    finished=true;
+    finished=true;clearTimeout(grace);
     channel?.close();
     connection.close();
     closed(reason);
@@ -57,6 +57,10 @@ export function createCoop(role,{opened,receive,closed}) {
     else event.channel.close();
   });
   connection.addEventListener('connectionstatechange',()=>{
+    clearTimeout(grace);
+    if(connection.connectionState==='disconnected')grace=setTimeout(()=>{
+      if(connection.connectionState==='disconnected')close('Direct connection interrupted.')
+    },8000);
     if(connection.connectionState==='failed') close('Direct connection failed on this network.');
   });
   async function invite() {

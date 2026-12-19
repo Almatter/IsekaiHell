@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<html lang="en"><head><link rel="icon" type="image/svg+xml" href="./winter-crossing.svg">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <script>if(/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room')))location.replace('./campaign.html'+location.search)</script>
 <title>Eclipse • Winter Crossing</title>
 <link rel="stylesheet" href="./muster.css">
@@ -28,10 +29,14 @@ section:has(.chart) .chart{font-size:12px;align-content:center}
 section:has(.chart) .chart span{padding:4px}
 section:has(.chart)>button{align-self:start}
 @media(max-width:950px){section:has(.chart){display:block}}
+#action{position:fixed;z-index:2;margin:0;transform:translate(-50%,-100%);padding:7px 13px;border:1px solid #ffe29b;background:#091021ed;color:#ffedc0;box-shadow:0 3px 12px #03081f85;white-space:nowrap;font:bold 14px Georgia;letter-spacing:.06em}
+#action:after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-top-color:#ffe29b}
+@media(pointer:coarse){#action{min-width:72px;min-height:44px}}
 </style></head><body>
 <canvas></canvas><button id="menu" hidden aria-label="Pause">Ⅱ</button>
+<button id="action" data-k="e" hidden></button>
 <div id="touch" hidden><aside><button data-k="s">↓</button><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="shift">Dash</button></aside>
-<footer><button data-k="e">Use</button><button data-k="c">Cycle</button><button data-k="h">Heal</button><button data-k="q">Art</button><button data-k="w">Jump</button><br><button data-k="g">Guard</button><button data-k="j">Strike</button></footer></div>
+<footer><button data-k="c">Cycle</button><button data-k="h">Heal</button><button data-k="q">Art</button><button data-k="w">Jump</button><br><button data-k="g">Guard</button><button data-k="j">Strike</button></footer></div>
 <main><section><small>Winter Crossing &nbsp; / &nbsp; Kingdom</small><h1>ECLIPSE</h1><p id="load">Crossing the ice…</p></section></main>
 <div id="turn">Turn your device sideways to play Eclipse.</div>
-<script type="module" src="./eclipse.mjs?v=8"></script></body></html>
+<script type="module" src="./eclipse.mjs?v=9"></script></body></html>

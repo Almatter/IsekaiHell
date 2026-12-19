@@ -1,16 +1,16 @@
-import {arms,power,combo,timing} from './eclipse-arms.mjs?v=8';
-import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=8';
-import {wardrobe,widths} from './eclipse-style.mjs?v=8';
-import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=8';
-import {rooms,arts,missions,names,gear} from './fleet.mjs?v=8';
-import {createSoundscape} from './audio.mjs?v=8';
+import {arms,power,combo,timing} from './eclipse-arms.mjs?v=9';
+import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=9';
+import {wardrobe,widths} from './eclipse-style.mjs?v=9';
+import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=9';
+import {rooms,arts,missions,names,gear} from './fleet.mjs?v=9';
+import {createSoundscape} from './audio.mjs?v=9';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
 const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape();
 let c=canvas.getContext('2d',{alpha:false}),forge;
 const art={},key='ih.eclipse.fleet.1',max=Math.max,min=Math.min,abs=Math.abs,clamp=(v,a,b)=>max(a,min(b,v));
 let n=0;
-await Promise.all('vista ice ruins witch whale fiend flame march beasts deck hold grotto abbey visages supports'.split(' ').map(async k=>{
- const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 15';
+await Promise.all('vista ice ruins witch whale fiend flame march beasts deck hold grotto abbey visages supports relics'.split(' ').map(async k=>{
+ const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 16';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
 await Promise.all(Object.entries({mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/grips',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
@@ -27,13 +27,23 @@ function resize(){
 }
 addEventListener('resize',resize);resize();
 
-let rupture=null,room,run,rest,pan=0,prompt='',trail=[];
+let rupture=null,room,run,rest,pan=0,prompt='',anchor=null,trail=[];
 const won=i=>run.cleared.includes(i),skill=i=>won(i),bonus=k=>gear[run.equip[k]]?.[2]||0;
+const pickups=[];
+function receipt(icon,label,detail){
+ if(icon===20){
+  const coin=pickups.find(r=>r.icon===20);
+  if(coin){coin.label+=label;coin.until=clock+1.5;return}
+ }
+ pickups.unshift({icon,label,detail,until:clock+(icon===20?1.5:3.8)});
+ if(pickups.length>4)pickups.pop()
+}
 const cap=()=>won(14)?2:1;
 function collect(i){
  if(!run.items.includes(i)){
   run.items.push(i);const [,kind,power]=gear[i];
   if(power>bonus(kind)){run.equip[kind]=i;if(kind==='health')p.hp=hp()}
+  receipt(i,gear[i][0],(run.equip[kind]===i?'Equipped':'Stored')+'   +'+power+' '+kind)
  }
 }
 function group(){
@@ -57,7 +67,7 @@ function enter(i,from=-1){
  const door=room.doors.find(d=>d.to===from);
  Object.assign(p,{x:door?.x??(run.camp===i&&room.fire?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
  cam=clamp(p.x-W*.44,0,max(0,right-W));pan=max(0,p.y-218);
- shots=[];drops=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
+ shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
  if(!run.seen.includes(i))run.seen.push(i);
  if(!run.safe.includes(i))group();
  music();noticeTime=0;
@@ -66,7 +76,7 @@ function locked(d){
  if(d.needs==='jump'&&!skill(3))return 'Wind knot';
  if(d.needs==='air'&&!skill(6))return 'Runner’s seal';
  if(Number(d.needs)>0&&!won(+d.needs))return 'Opens from beyond';
- if(d.to===11&&![3,6,8,10].every(won))return 'Break the fleet chains';
+ if(d.to===11&&![3,6,8,10].every(won))return 'Sealed';
  return '';
 }
 function resolve(){
@@ -77,9 +87,9 @@ function resolve(){
   if(zone===14)p.heal=2;
   if(zone<12&&zone!==0)run.art=zone;
   if(zone===11){run.camp=run.home=11;checkpoint();music()}
-  const unlock=zone===3?'Double jump unlocked':zone===6?'Air dash unlocked':zone===14?'Two healing charges':zone===11?'Daybreak  ·  Fleet liberated':zone>0&&zone<12?arts[zone][0]:'Passage open';
-  say(unlock+'   ·   '+gear[zone][0]);noticeTime=4;sound.play('save');
- }else say('Passage clear');
+  if(zone===11)say('Daybreak');
+  sound.play('save');
+ }
 }
 function doorway(){
  return room.doors.find(d=>abs(d.x-p.x)<105&&abs(d.y-p.y)<44);
@@ -89,11 +99,32 @@ function interact(){
  const d=doorway(),open=won(zone);
  const blocked=!!room.fire&&(wait>0||mobs.some(e=>e.hp&&abs(e.x-room.fire)<390)||shots.some(a=>a.e&&abs(a.x-room.fire)<410));
  rest=byFire()&&won(zone)&&!blocked&&p.ground&&!p.swing&&!p.hurt;
- prompt=byFire()?(!won(zone)?'Clear this sector to light the shelter':blocked?'Shelter threatened':rest?'E   ◆   Rest, save & train   ·   Patrols return':''):
-  d?(locked(d)||(!open?(wait>0?'Securing passage…':'Patrol remaining   ·   '+mobs.filter(e=>e.hp).length):'E   ◆   '+rooms[d.to].name)):'';
- if(!press.has('e'))return false;
+ const near=point=>point&&abs(p.x-point[0])<91&&abs(p.y-point[1])<50;
+ const cache=near(room.cache)&&!run.caches.includes(zone);
+ const seal=zone!==11&&near(room.ledges[0])&&!run.marks.includes(zone);
+ const nearby=d=>abs(d.x-p.x)<122&&p.y<75;
+ const take=drops.reduce((best,item)=>nearby(item)&&(!best||abs(item.x-p.x)<abs(best.x-p.x))?item:best,null);
+ prompt=cache?'Open':seal||take?'Take':rest?'Rest':d&&open&&!locked(d)?'Enter':'';
+ anchor=cache?room.cache:seal?room.ledges[0]:take?[take.x,0]:rest?[room.fire,0]:d?[d.x,d.y]:null;
+ if(!press.has('e')||!prompt)return false;
+ if(cache||seal||take){
+  if(cache){
+   receipt(22,'Signal cache','+3 renown   +35 focus');run.caches.push(zone);p.xp+=3;p.focus=min(100,p.focus+35)
+  }else if(seal){
+   const amount=run.marks.length===4?12:2;
+   receipt(21,'Watch seal','+'+amount+' renown');run.marks.push(zone);p.xp+=amount
+  }else for(let i=drops.length-1;i>=0;i--){
+   const drop=drops[i];if(!nearby(drop))continue;
+   const {value,item}=drop;drops.splice(i,1);p.xp+=value;receipt(20,value,'');
+   if(item!==undefined){
+    if(run.items.includes(item))receipt(item,gear[item][0],'Already owned');
+    else collect(item)
+   }
+  }
+  sound.play('save');press.delete('e');prompt='';return false
+ }
  if(rest){
-  run.camp=run.home=zone;run.safe=won(11)?[11]:[];
+  run.camp=run.home=zone;run.loose={};run.safe=won(11)?[11]:[];
   enter(zone);rest=true;p.hp=hp();p.heal=cap();p.focus=p.st=100;
   checkpoint();sound.play('save');panel('stats');return true;
  }
@@ -134,9 +165,10 @@ function spawn(type,x){
  mobs.push({type,x,left:x,hp:life,max:life,y:0,vy:0,v:0,dir:-1,phase:0,t:0,cd:.5,stun:0,dead:0,flash:0,turn:0});
 }
 function init(resume=false,look=fresh()){
+ pickups.length=0;
  const checkpoint=resume?structuredClone(save.run):null;
  run=checkpoint?.world||{cleared:[],seen:[],safe:[],items:[],equip:{},home:0,art:schools[look.kit][3],marks:[],look};
- run.caches??=[];run.look??=fresh();run.look.weapon??=0;run.look.size??=0;run.look.armor??=suits.indexOf(schools[run.look.kit][4]);applyLook(run.look);
+ run.loose??={};run.caches??=[];run.look??=fresh();run.look.weapon??=0;run.look.size??=0;run.look.armor??=suits.indexOf(schools[run.look.kit][4]);applyLook(run.look);
  zone=wave=0;left=0;right=1470;cam=0;
  p={x:260,y:0,v:0,vy:0,dir:1,stats:training(run.look),st:100,focus:50,heal:1,charge:0,cd:0,inv:0,hurt:0,step:0,delay:0,guard:false,slash:0,dash:0,swing:0,phase:0,xp:checkpoint?.xp||0};
  if(checkpoint)p.stats=checkpoint.stats;
@@ -150,14 +182,14 @@ function panel(id){
  mode=id;clear();menu.hidden=touch.hidden=id!=='play';scene.hidden=id==='play';music();
  if(id==='play')return;
  const opts=btn('low',low?'Low detail':'High detail')+btn('show','FPS '+(show?'on':'off'))+btn('mute',mute?'Unmute':'Mute');
- const help='<p>E enter or rest · M chart · I training · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p><p>Chain five strikes for a finisher. Mix in held attacks. Your first three air strikes suspend the fall. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and your reliquary. Guard just before impact to counter.</p>';
+ const help='<p>E interact · M chart · I training · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p><p>Chain three greatsword strikes, four staff shots or five other attacks to finish. Mix in held attacks. Your first three air strikes suspend the fall. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and your reliquary. Guard just before impact to counter.</p>';
  const back=btn('play','Return to ice',true);
  let head='ECLIPSE',tag='Winter Crossing   ◆   Kingdom',body='';
  if(id==='title')body='<h2>The drowned fleet</h2><p>The Hag has chained the drowned to her march. Cut through the fleet and bring down the Executioner before the ice reaches the second continent.</p>'+btn('start','Begin crossing',true)+(save.run?btn('resume','Continue'):'')+btn('help','Controls')+'<br>'+opts+'<p><a href="./campaign.html">Original campaign</a></p>';
  if(id==='help'||id==='pause'){head=id==='help'?'Controls':'Halt';body=help+opts+'<br>'+(id==='help'?btn('title','Back'):back+btn('stats','Training · '+p.xp)+btn('chart','Chart')+btn('kit','Loadout')+btn('style','Appearance')+btn('title','Leave to title'))}
  if(id==='chart'){
   tag='The Drowned Fleet   ◆   '+run.cleared.length+' / 16 cleared';head='Chart';
-  body='<p>'+objective()+'</p><p>◆ Shelter · Clear the sector, then rest with E. '+(run.camp!=null?'Last rest · '+rooms[run.camp].name:'')+'</p>'+routeMap()+'<div class="chart">'+rooms.map((r,i)=>'<span class="'+(i===zone?'here':'')+'">'+(r.fire?'◆ ':'')+(won(i)?'✓ ':'')+(i+1)+' '+(run.seen.includes(i)?r.name:'···')+'</span>').join('')+'</div><div><h2>Passages here</h2><p>'+room.doors.map(d=>(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+' '+(locked(d)||'')).join(' · ')+'</p>'+missions.map(([i,s])=>(won(i)?'◆ ':'◇ ')+s).join('<br>')+'<br>'+(won(zone)?'<p>'+room.line+'</p>':'')+(won(11)?btn('won','Daybreak'):'')+(run.marks.length>=5?'◆':'◇')+' Find five watch seals ('+run.marks.length+'/5)</div>'+back;
+  body='<p>◆ Shelter   '+(run.camp!=null?'Last rest · '+rooms[run.camp].name:'')+'</p>'+routeMap()+'<div class="chart">'+rooms.map((r,i)=>'<span class="'+(i===zone?'here':'')+'">'+(r.fire?'◆ ':'')+(won(i)?'✓ ':'')+(i+1)+' '+(run.seen.includes(i)?r.name:'···')+'</span>').join('')+'</div><div><h2>Passages here</h2><p>'+room.doors.map(d=>(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+' '+(locked(d)||'')).join(' · ')+'</p>'+missions.map(([i,s])=>(won(i)?'◆ ':'◇ ')+s).join('<br>')+'<br>'+(won(zone)?'<p>'+room.line+'</p>':'')+(won(11)?btn('won','Daybreak'):'')+(run.marks.length>=5?'◆':'◇')+' Find five watch seals ('+run.marks.length+'/5)</div>'+back;
  }
  if(id==='kit'){
   head='Loadout';tag=schools[run.look.kit][0]+'    ◆    '+suits[run.look.armor]+' armor';
@@ -182,9 +214,6 @@ function routeMap(){
   return '<path d="M '+x+' '+y+path+u+' '+v+'" stroke="'+(won(r.id)&&won(d.to)?'#f0c689':'#607490')+'" stroke-width="2" '+(branch?'stroke-dasharray="4 5"':'')+'/>';
  }).join('')).join('');
  return '<svg role="img" aria-label="Fleet passages. Dotted lines mark shortcuts." viewBox="0 0 460 225" width="100%" fill="none">'+lines+nodes.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="15" fill="'+(i===zone?'#ae481d':'#0b1c32')+'" stroke="'+(won(i)||i===zone?'#ffd28b':'#63789a')+'" stroke-width="'+(i===zone?4:1)+'"/><text x="'+x+'" y="'+(y+5)+'" fill="#fff5e1" text-anchor="middle" font-size="14">'+(i+1)+'</text>').join('')+'</svg>';
-}
-function objective(){
- return !won(3)?'Find the wind knot atop the Mainmast.':!won(6)?'Recover the runner’s seal in the Sounding.':!won(8)?'Silence the bell in the Hall of Vows.':!won(10)?'Cut through Black Anchorage to the Breakwater.':!won(11)?'Slay the Drowned Executioner.':'The crossing is open. Search the side passages.';
 }
 function checkpoint(){save.run=structuredClone({stats:p.stats,xp:p.xp,world:run,clock,hits:hitCount});persist()}
 scene.onclick=e=>{
@@ -211,9 +240,9 @@ scene.onclick=e=>{
    if(save.run?.world){save.run.world.look=structuredClone(draft);persist()}
    applyLook(draft);panel('play');return
   }
-  init(false,draft);checkpoint();panel('play');say('Break the harpoon line');return
+  init(false,draft);checkpoint();panel('play');return
  }
- if(['resume','retry'].includes(a)){init(true);checkpoint();panel('play');say(zone?'The fleet lies still':'Break the harpoon line');return}
+ if(['resume','retry'].includes(a)){init(true);checkpoint();panel('play');return}
  if(a==='title')init();panel(a);
 };
 menu.onclick=()=>panel('pause');
@@ -277,7 +306,7 @@ function hurt(e,x,damage){
  }
  p.hp=max(0,p.hp-damage);p.guard=false;p.hurt=.28;p.inv=.7;p.step=p.swing=p.dash=0;p.dive=false;p.v=Math.sign(p.x-x)*330;
  impact(p.x,Y-p.y-94,true);sound.play('hurt');
- if(!p.hp){p.xp=0;run.safe=won(11)?[11]:[];checkpoint();panel('dead')}
+ if(!p.hp){p.xp=0;run.loose={};run.safe=won(11)?[11]:[];checkpoint();panel('dead')}
 }
 function enemy(e,dt){
  const boss=e.type==='whale',mage=e.type==='witch',dist=abs(p.x-e.x);
@@ -347,7 +376,7 @@ function swing(dt){
   const id=run.look.weapon,w=arms[id];
   const reach=w[6]+(heavy?43:launch?22:p.cut===6?14:0);
   const base=power(id,p.stats)+bonus('blade');
-  const beat=combo.indexOf(p.cut)+1;
+  const beat=combo[id].indexOf(p.cut)+1;
   sound.play(w[1],beat,heavy||launch);
   if(beat===3&&run.look.kit===0)p.st=min(100,p.st+10);
   if(heavy)burst(2,p.x+p.dir*92,Y-p.y-105,181,p.dir,.22);
@@ -466,8 +495,8 @@ function tick(dt){
     p.dive=!p.ground&&(p.downStrike||held.has('s'));
     p.charged=p.heavy&&!p.dive;p.airStrike=!p.ground&&!p.dive;
     if(p.airStrike)p.airCuts=(p.airCuts||0)+1;
-    p.cut=p.dive?4:combo[p.step];p.jumping=false;
-    p.step=p.dive?0:(p.step+1)%combo.length;
+    p.cut=p.dive?4:combo[run.look.weapon][p.step];p.jumping=false;
+    p.step=p.dive?0:(p.step+1)%combo[run.look.weapon].length;
     p.st-=strikeCost();Object.assign(p,timing(p.cut,run.look.weapon));
     if(p.dive){p.wind=.073;p.end=10}
     else if(p.charged){p.wind*=1.18;p.end*=1.17}
@@ -503,24 +532,10 @@ function tick(dt){
   }else if(abs(p.x-a.x)<39&&a.y>=p.y&&a.y<=p.y+170){hurt(a.e,a.x-a.d*45,a.wave?19:14);return false}
   return a.x>left-100&&a.x<right+100;
  });
- drops=drops.filter(d=>{
-  if(abs(d.x-p.x)<160||wait>0)d.x+=(p.x-d.x)*min(1,dt*10);
-  if(abs(p.x-d.x)>32)return true;
-  p.xp+=d.value;if(d.item!==undefined&&!run.items.includes(d.item)){collect(d.item);say(gear[d.item][0])}sound.play('save');if(p.xp>=7&&!p.trained){p.trained=true;say('Training available   ·   Rest at a shelter')}return false;
- });
-
  if(wait>0&&(wait-=dt)<=0){
   wait=0;
-  if(++wave<room.waves.length){mobs=[];group();music();say('Reinforcements   ·   Watch both flanks')}
+  if(++wave<room.waves.length){mobs=[];group();music()}
   else resolve();
- }
- const cache=room.cache;
- if(cache&&!run.caches.includes(zone)&&abs(p.x-cache[0])<64&&abs(p.y-cache[1])<42){
-  run.caches.push(zone);p.xp+=3;p.focus=min(100,p.focus+35);sound.play('save');say('Signal cache   ·   +3 renown   ·   +35 focus')
- }
- const seal=zone===11?null:room.ledges[0];
- if(seal&&!run.marks.includes(zone)&&abs(p.x-seal[0])<65&&abs(p.y-seal[1])<42){
-  run.marks.push(zone);p.xp+=run.marks.length===5?12:2;sound.play('save');say(run.marks.length===5?'Five seals   ·   12 renown':'Watch seal   ·   +2 renown');
  }
  const target=clamp(p.x-W*.45+clamp(p.v*.11,-58,58),0,max(0,right-W));
  cam+=(target-cam)*(1-Math.exp(-dt*9));
@@ -543,9 +558,7 @@ function preview(ctx,state,frame,weapon,size){
 }
 function mob(e){
  const x=e.x-cam,b=e.type==='whale',m=e.type==='witch',t=e.t,hit=t>=e.wind;
- if(e.hp&&(x<5||x>W-5)){
-  text(x<5?'◀':'▶',clamp(x,24,W-24),Y-100,23,e.t?'#ff653b':'#fff1bb','center');
- }
+
  if(e.dead>1.1||x< -500||x>W+500)return;
  const y=Y-e.y-(m?24+Math.sin(age*3)*9:0),d=-e.dir;
  c.save();c.globalAlpha=clamp((1.1-e.dead)*2,0,1);shadow(x,b?130:52,e.y);
@@ -596,6 +609,27 @@ function bar(x,y,w,r,color,h=11){
  c.fillStyle='#111527';c.fillRect(-1,-1,w+2,h+2);c.fillStyle=color;c.fillRect(1,1,(w-2)*clamp(r,0,1),h-2);c.restore();
 }
 
+// Bounds in the original illustrated atlas normalized to 540 pixels.
+function itemArt(id,x,y,size,turn=1){
+ const row=Math.floor(id/5),col=id%5;
+ const edges=[[0,111,224,324,431,540],[0,110,218,320,427,540],[0,109,218,322,427,540],[0,109,212,320,425,540],[0,107,209,320,422,540]][row];
+ const heights=[0,110,215,318,420,540];
+ const scale=art.relics.width/540;
+ c.drawImage(art.relics,edges[col]*scale,heights[row]*scale,(edges[col+1]-edges[col])*scale,(heights[row+1]-heights[row])*scale,x-size*turn/2,y-size/2,size*turn,size)
+}
+function loot(id,x,y){
+ if(x< -90||x>W+90)return;
+ const t=age*3+x*.002;
+ const coin=id===20,chest=id===22;
+ const size=chest?76:coin?38:58;
+ const float=chest?0:10+Math.sin(t)*(coin?4:7);
+ c.save();c.fillStyle='#08112888';c.beginPath();c.ellipse(x,y,size*.43,5,0,0,7);c.fill();
+ c.translate(x,y-size*.5-float);
+ if(!coin&&!chest)c.rotate(.11*Math.sin(t));
+ itemArt(id,0,0,size,coin?.32+.68*Math.abs(Math.cos(t)):1);
+ c.restore();
+
+}
 function platforms(){
  const row={vista:3,hold:0,grotto:1,abbey:2}[room.scene];
  const [top,height,dy]=[[20,56,21],[95,52,7],[160,62,8],[231,66,14]][row];
@@ -613,25 +647,38 @@ function platforms(){
   c.drawImage(art.deck,13*ratio,top*ratio,284*ratio,height*ratio,x-cam-w/2,Y-h-dy*w/284,w,height*w/284);
  }
  if(room.cache&&!run.caches.includes(zone)){
-  const [x,h]=room.cache;cell('flame',0,x-cam,Y-h-51+6*Math.sin(age*3),76,90,1,.5,.5);text('Signal cache',x-cam,Y-h-105,16,'#fff3ba','center')
+  const [x,h]=room.cache;loot(22,x-cam,Y-h);
  }
  if(zone!==11&&room.ledges.length&&!run.marks.includes(zone)){
-  const [x,h]=room.ledges[0];cell('flame',2,x-cam,Y-h-47+5*Math.sin(age*3),75,75,1,.5,.5,age)
+  const [x,h]=room.ledges[0];loot(21,x-cam,Y-h)
  }
  for(const d of room.doors){
   const x=d.x-cam,y=Y-d.y;
   if(x< -80||x>W+80)continue;
-  const label=locked(d)||rooms[d.to].name;
+
   const bright=!locked(d)&&won(zone);
   c.save();c.translate(x,y);
   c.globalAlpha=bright?.95:.6;
   cell('flame',0,0,-69,92,146,1,.5,.5);cell('flame',0,0,-69,92,146,-1,.5,.5);
   c.restore();
 
-  text((d.y?'◆ ':d.x<300?'‹ ':'› ')+label,clamp(x,99,W-99),y-146,16,bright?'#fff1b2':'#fff','center')
+
  }
 }
+const action=$('#action'),coarse=matchMedia('(pointer:coarse)');
+function displayAction(){
+ action.hidden=mode!=='play'||!prompt||!anchor;
+ if(action.hidden)return;
+ const [x,h]=anchor;
+ const rise=prompt==='Rest'?403:prompt==='Enter'?157:100;
+ const above=abs(x-p.x)<84?Math.max(rise,209+p.y-h):rise;
+ const label=(coarse.matches?'':'E  ·  ')+prompt;
+ if(action.textContent!==label)action.textContent=label;
+ action.style.left=clamp((x-cam)/W*innerWidth,56,innerWidth-56)+'px';
+ action.style.top=clamp((Y-h+pan-above)*zoom*innerHeight/720,52,innerHeight-64)+'px'
+}
 function render(){
+ displayAction();
  if(forge){c.setTransform(S,0,0,S,0,0);c.drawImage(art.vista,0,0,W,720);forge.draw(age,preview);return}
  c.setTransform(S*zoom,0,0,S*zoom,0,0);
  const jolt=low?0:shake;c.translate(jolt*(Math.random()-.5),jolt*(Math.random()-.5));
@@ -656,7 +703,7 @@ function render(){
   const x=room.fire-cam;
   if(x>-340&&x<W+340){
    c.drawImage(art.shelter,x-300,Y-385,600,400);
-   text(run.camp===zone?'◆   Last rest':won(zone)?'◆   Shelter':'Shelter',x,Y-396,19,'#ffdf99','center');
+
   }
  }
  platforms();
@@ -667,7 +714,7 @@ function render(){
   cell('flame',2,rx,Y-5,188,125-rupture.delay*70,1,.5,.63);
  }
  for(const e of mobs)mob(e);
- for(const d of drops)cell('flame',2,d.x-cam,Y-35+Math.sin(age*6)*5,64,64,1,.5,.5,age);
+ for(const d of drops)loot(d.item??20,d.x-cam,Y);
  const x=p.x-cam,y=Y-p.y;
  c.save();if(p.ground)c.translate(0,-p.y);shadow(x,59,p.ground?0:p.y);c.restore();
  if(p.dash&&!low){for(let i=0;i<trail.length;i+=5){const a=trail[i];c.globalAlpha=.32*(1-(clock-a.time)/.12);hero(a.x-cam,Y-a.y)}c.globalAlpha=1}
@@ -701,16 +748,25 @@ function hud(W){
  if(p.heal<.999)bar(25,125,55,p.heal,'#ffe299',5);
 
  const boss=mobs.find(e=>e.type==='whale'&&e.hp);
- if(boss&&boss.t&&boss.t<boss.wind)text(boss.wave?'SWEEP   ·   JUMP':'ANCHOR   ·   EVADE',W/2,110,17,'#ffe5ac','center');
+ if(boss&&boss.t&&boss.t<boss.wind)text(boss.wave?'SWEEP':'ANCHOR',W/2,110,17,'#ffe5ac','center');
  if(boss){bar(W/2-175,67,350,boss.hp/boss.max,'#b52439');text('THE DROWNED EXECUTIONER',W/2,53,18,'#fff2da','center')}
  else text(String(zone+1).padStart(2,'0')+'    /    '+room.name.toUpperCase(),W/2,58,19,'#fff2da','center');
  if(p.finish>0)text('✦  FINISH  ✦',W-44,193,22,'#ffebaa','right');
- else if(p.step&&(p.swing||p.delay))text('◆'.repeat(p.step)+'◇'.repeat(5-p.step),W-44,193,19,'#ffdf8f','right');
+ else if(p.step&&(p.swing||p.delay))text('◆'.repeat(p.step)+'◇'.repeat(combo[run.look.weapon].length-p.step),W-44,193,19,'#ffdf8f','right');
  if(chain>1)text(chain+'   HITS',W-60,150,29,'#ffdc86','right');
+ let slot=0;
+ for(let i=pickups.length-1;i>=0;i--)if(pickups[i].until<=clock)pickups.splice(i,1);
+ for(const r of pickups){
+  const y=214+slot++*53;
+  c.save();c.globalAlpha=clamp((r.until-clock)*3,0,1);
+  c.fillStyle='#071025db';c.fillRect(22,y-24,244,49);
+  itemArt(r.icon,47,y,42);
+  text(r.icon===20?'+'+r.label+' renown':r.label,76,y+(r.detail?-2:6),17,'#ffdf95');
+  if(r.detail)text(r.detail,76,y+16,14,'#def5ff');
+  c.restore()
+ }
  if(noticeTime>0)text(notice,W/2,185,24,'white','center');
- if(prompt)text(prompt,W/2,619,23,'#ffecaf','center');
- else if(won(zone)&&room.climb&&zone!==15)text('↑   Climb to the upper passage',W/2,619,19,'#ffecaf','center');
- else if(won(zone))text(room.fire?(p.x<room.fire?'Shelter  ›':'‹  Shelter'):'◆   Find a passage   ·   E',W/2,619,19,'#ffecaf','center');
+
  }
 init();panel('title');
 let last=performance.now(),frames=0,mark=last;

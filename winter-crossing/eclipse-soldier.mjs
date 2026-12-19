@@ -141,18 +141,36 @@ function pose(c,art,p,id,t){
  let angle=hold[2];
  if(!air&&!(run>0&&run<1)&&Math.sin(angle)>limit)angle=angle>Math.PI/2?Math.PI-Math.asin(limit):Math.asin(limit);
  const cos=Math.cos(angle),sin=Math.sin(angle);
- const hx=sx+dx,hy=sy+dy;
+ // The greatsword's painted origin is the guard-side hand. Bring that
+ // socket forward so the near wrist can reach the pommel without crossing.
+ const heavy=id===1;
+ const hx=sx+dx+(heavy?cos*11:0),hy=sy+dy+(heavy?sin*11:0);
  if(!c)return [hx+(id===3?79:97),hy-(id===3?2:11)];
- let wristSide=1;
+ const wrists=[];
  function arm(far){
   const x=sx+(far?13:0),y=sy+(far?1:0);
-  let u=far?hx+grip.dx*cos-grip.dy*sin:hx,v=far?hy+grip.dx*sin+grip.dy*cos:hy;
+  const second=heavy?!far:far;
+  let u=second?hx+grip.dx*cos-grip.dy*sin:hx,v=second?hy+grip.dx*sin+grip.dy*cos:hy;
   if(far&&!two){u=x+12+run*((feminine?34:41)*swing-8)-drive*43;v=y+48-run*(12+19*swing*swing+10*swing)+drive*2}
   const [ex,ey]=joint(x,y,u,v,31,1);
-  if(!far&&!gun)wristSide=(ey-v)*cos-(ex-u)*sin<0?-1:1;
-  segment(c,sleeve,x,y,ex,ey,(a===1?33:26)+(veteran?2:feminine?-2:0),12,5);
-  segment(c,bracer,ex,ey,u,v,a===1?18:15,4,2);
-  if(far&&!two)c.drawImage(art.limbs,[416,412,416][a],[239,911,571][a],106,82,u-7,v-2,14,12)
+  const fore=Math.atan2(ex-u,v-ey);
+  const cuffX=(ex-u)*cos+(ey-v)*sin,cuffY=(ey-v)*cos-(ex-u)*sin;
+  wrists[second?1:0]={side:cuffY<0?-1:1,skew:Math.max(-.57,Math.min(.57,cuffX/33))};
+  // Soften the inside of the elbow. The sleeve bends into the bracer
+  // while the outside of the pauldron remains fixed to the shoulder.
+  const upper=Math.atan2(x-ex,ey-y);
+  const bend=Math.atan2(Math.sin(fore-upper),Math.cos(fore-upper));
+  const width=(a===1?33:26)+(veteran?2:feminine?-2:0);
+  const upperMesh=art.body.upper??=skin(sleeve,-width/2,-12,width,51,2,4);
+  c.save();c.translate(x,y);c.rotate(upper);
+  c.scale(1,(Math.hypot(ex-x,ey-y)+18)/51);
+  deform(c,upperMesh,.012*bend,.19*bend);c.restore();
+  segment(c,bracer,ex,ey,u,v,a===1?18:15,7,3);
+  if(far&&!two){
+   c.save();c.translate(u,v);c.rotate(fore);
+   c.drawImage(art.limbs,[416,412,416][a],[239,911,571][a],106,82,-7,-3,14,12);
+   c.restore()
+  }
  }
  c.save();c.translate(neckX-6,neckY+4);c.rotate(.53+run*.48+.071*Math.sin(t*6)+drive*.36);
  const scarf=art.body.scarf??=skin(tail,-42,-4,51,90,2,5);
@@ -173,37 +191,50 @@ function pose(c,art,p,id,t){
  // The trailing panels pass behind the legs. The outer hip flap stays
  // in front and follows the near thigh as it lifts.
  c.save();c.translate(hipX,hipY);c.rotate(sway);
- deform(c,costume.mesh,mid,tip,0,4);
+ deform(c,costume.mesh,mid,tip,0,2);
  c.restore();
  leg(true);arm(true);leg(false);
  c.save();c.translate(hipX,hipY);c.rotate(sway);
- deform(c,costume.mesh,mid,tip,4,5);
+ deform(c,costume.mesh,mid,tip,2,5);
  c.restore();
  c.save();c.translate(hipX,hipY);c.rotate(lean);
  c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);c.restore();
  c.save();c.translate(neckX,neckY);c.rotate(lean*.34-.04+run*.021*swing);
- const size=[43,43,42,45][form],left=[-21,-20,-21,-23][form],top=[-31,-30,-30,-32][form];
+ const size=[43,43,42,45][form],left=[-24,-23,-23,-25][form],top=[-33,-32,-32,-34][form];
  const hair=art.body.hair??=skin(locks,left,top,size,size,4,2,'left');
  deform(c,hair,run*.075+.052*Math.sin(t*7),(.1+.085*run)*Math.sin(t*7-1.26),0,2);
  c.drawImage(head,left,top,size,size);c.restore();
  // Paint the near collar lip over the lower neck.
  c.save();c.translate(hipX,hipY);c.rotate(lean);
- c.drawImage(out,axis-31*scale,8*scale,61*scale,19*scale,-31*scale*k,-59,61*scale*k,19*scale*k);
+ c.beginPath();c.moveTo(-20,-62);c.quadraticCurveTo(-6,-51,17,-56);
+ c.lineTo(17,-46);c.lineTo(-20,-46);c.closePath();c.clip();
+ c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);
  c.restore();
  arm(false);
  c.save();c.translate(hx,hy);
  c.rotate(angle);c.scale(grip.s,grip.s*[1.4,1.12,1.28,1,1][id]);
- if(wristSide===1)c.drawImage(grip.out,-grip.x,-grip.y);
+ const im=grip.out;
+ if(gun)c.drawImage(im,-grip.x,-grip.y);
  else{
-  // Reverse just the glove(s) around the shaft, never the blade or staff head.
-  const shaftOffset=[-8,-10,-9,-9,0][id];
-  c.translate(0,-2*shaftOffset);
-  const start=grip.x-(id===1?142:30),end=grip.x+30;
-  const im=grip.out;
-  c.drawImage(im,0,0,start,im.height,-grip.x,-grip.y,start,im.height);
-  c.drawImage(im,end,0,im.width-end,im.height,end-grip.x,-grip.y,im.width-end,im.height);
-  c.scale(1,-1);
-  c.drawImage(im,start,0,end-start,im.height,start-grip.x,-grip.y-2*shaftOffset,end-start,im.height)
+  // Split around the grip, not the blade. Shear each cuff toward its
+  // forearm while keeping the knuckles pinned to the rigid shaft.
+  const offset=[-8,-10,-9,-9][id];
+  const pieces=heavy?[[grip.x-112,1],[grip.x,0]]:[[grip.x,0]];
+  let cursor=0;
+  const rigid=(l,r)=>c.drawImage(im,l,0,r-l,im.height,l-grip.x,-grip.y,r-l,im.height);
+  for(const [center,index] of pieces){
+   const {side,skew}=wrists[index],l=center-29,r=center+29;
+   rigid(cursor,l);cursor=r;
+   c.save();c.translate(center-grip.x,offset);c.scale(1,side);
+   c.transform(1,0,skew*.6,1,0,0);
+   c.drawImage(im,l,0,r-l,im.height,-29,-grip.y-offset,r-l,im.height);
+   c.restore();
+   if(heavy&&index===0){
+    // The guard-side fingers wrap behind the hilt.
+    c.drawImage(im,grip.x-65,grip.y+offset-6,26,12,-27,offset-6,54,12)
+   }
+  }
+  rigid(cursor,im.width)
  }
  c.restore()
 }

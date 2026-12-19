@@ -1,0 +1,49 @@
+import {rooms,road,active,contracts,beacons} from './expedition.mjs?v=18';
+import {regions,missions} from './fleet.mjs?v=18';
+
+export function captainMap(run,zone,locked){
+ const room=rooms[zone],seen=i=>run.seen.includes(i),done=i=>run.cleared.includes(i),litFire=i=>run.litFire.includes(i);
+ const known=i=>seen(i)||beacons.includes(i)||rooms[i].doors.some(d=>seen(d.to))||contracts.some(t=>t.id===i);
+ const nodes=new Map();
+ const bands=regions.map((name,t)=>{
+  const row=road.filter(i=>rooms[i].tier===t);
+  const y=58+t*128;
+  row.forEach((id,k)=>nodes.set(id,[72+876*(t%2?1-k/(row.length-1):k/(row.length-1)),y]));
+  return '<text x="8" y="'+(y-33)+'" fill="#93caeb" font-size="16" letter-spacing="3">'+name.toUpperCase()+'</text>'
+ });
+ for(const i of [12,13,14,15]){
+  const [x,y]=nodes.get(rooms[i].doors[0].to);
+  nodes.set(i,[x+(x<510?68:-68),y+54])
+ }
+ const paths=[],labels=[];
+ for(const i of active){
+  const [x,y]=nodes.get(i);
+  for(const d of rooms[i].doors){
+   if(i>d.to)continue;
+   const [u,v]=nodes.get(d.to);
+   const shortcut=Math.abs(road.indexOf(i)-road.indexOf(d.to))>1&&road.includes(i)&&road.includes(d.to);
+   const path=shortcut?' C '+x+' '+(y+90)+' '+u+' '+(v-90)+' ':' L ';
+   paths.push('<path d="M '+x+' '+y+path+u+' '+v+'" fill="none" stroke="'+(seen(i)&&seen(d.to)?'#92e4ff':'#436586')+'" stroke-width="3" '+(shortcut?'stroke-dasharray="7 6"':'')+'/>')
+  }
+  const here=i===zone,anchor=beacons.includes(i),lit=known(i);
+  const label=lit?rooms[i].name.split(' '):['?'];
+  const split=label.length>1&&label.join(' ').length>13?Math.ceil(label.length/2):label.length;
+  const lines=[label.slice(0,split).join(' '),label.slice(split).join(' ')].filter(Boolean);
+  const color=here?'#fff':anchor&&!litFire(i)?'#ffcf7d':seen(i)?'#a6ecff':lit?'#afbed7':'#738699';
+  const icon=here?'YOU':anchor?(litFire(i)?'✓':'✦'):done(i)?'✓':rooms[i].fire&&lit?'◆':'';
+  labels.push('<g transform="translate('+x+' '+y+')"><path d="M-66 -20H56L66 -10V20H-56L-66 10Z" fill="'+(here?'#185990':'#091b32')+'" stroke="'+color+'" stroke-width="'+(here?3:1)+'"/>'+
+   lines.map((l,k)=>'<text text-anchor="middle" y="'+(lines.length===1?6:k*16-2)+'" font-size="15" fill="'+color+'">'+l+'</text>').join('')+
+   (icon?'<text x="52" y="-16" text-anchor="middle" font-weight="bold" fill="#ffdd9b" stroke="#08182c" stroke-width="4" paint-order="stroke" font-size="15">'+icon+'</text>':'')+'</g>')
+ }
+ const final=litFire(11);
+ const task=done(zone)?beacons.includes(zone)&&!litFire(zone)?'Light the beacon':'Patrol defeated':zone===11?'Defeat the beacon guard':room.hunt?'Slay the vanguard':'Clear the patrol';
+ const item=(complete,text)=>'<div class="order'+(complete?' complete':'')+'">'+(complete?'✓ ':'◇ ')+text+'</div>';
+ return '<h3>'+(final?'The Kingdom answered':'Light the High Fire')+'</h3><p>'+(final?'The shore watches have seen the warning. The Kingdom is mustering.':'The Horde is marching over the winter ice. The captain marked two relay fires. With both burning, the High Fire can carry the warning to the second continent.')+'</p>'+
+ '<div class="sea"><svg viewBox="0 0 1020 525" role="img" aria-label="Captain’s map. You are at '+room.name+'">'+bands.join('')+paths.join('')+labels.join('')+'</svg></div>'+
+ '<div class="keyline">✦ Beacon　 ◆ Shelter　 ✓ Cleared　 ? Beyond sight　 ┄ Shortcut</div>'+
+ '<div class="split"><article><h2>'+room.name+' · '+task+'</h2>'+room.doors.map(d=>'<div>'+(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+(locked(d)?' · '+locked(d):'')+'</div>').join('')+
+ '<h2>Captain’s marks</h2>'+beacons.map(i=>item(litFire(i),rooms[i].name+(i===11?' · High Fire':' · '+rooms[i].biome))).join('')+
+ (done(zone)&&(!beacons.includes(zone)||litFire(zone))?'<p>'+room.line+'</p>':'')+'</article><article><h2>Watch orders · 8 renown each</h2>'+
+ contracts.map(t=>item(run.paid.includes(t.id),t.verb+' · '+rooms[t.id].name)).join('')+'<h2>Side passages</h2>'+missions.map(([id,s])=>item(done(id),s)).join('')+
+ item(run.marks.length>=5,'Watch seals · '+run.marks.length+' / 5')+'</article></div>'
+}

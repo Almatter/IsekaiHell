@@ -1,5 +1,5 @@
-import {hue,stamp} from './fleet-effects.mjs?v=17';
-import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=17';
+import {hue,stamp} from './fleet-effects.mjs?v=18';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=18';
 import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=11';
 import {grades,statNames} from './progression.mjs';
 import {spell} from './disciplines.mjs?v=11';
@@ -25,12 +25,12 @@ export function muster(scene,apply,look,existing,currentStats){
  const draft=structuredClone(look);
  scene.classList.add('muster');
  scene.innerHTML=`<div id="forge">
- <div class="stage"><div><small>Winter Crossing &nbsp; / &nbsp; Kingdom</small><h1>THE MUSTER</h1></div>
+ <div class="stage"><div><small>${existing?'Character info &nbsp; / &nbsp; Equipment':'Winter Crossing &nbsp; / &nbsp; Kingdom'}</small><h1>${existing?'COLORS':'THE MUSTER'}</h1></div>
  <canvas id="model" width="820" height="800"></canvas><div id="views" class="tools"></div></div>
  <div class="paper"><div class="identity"><canvas id="face" width="443" height="443"></canvas>
  <label><small>Soldier’s name</small><input type="text" maxlength="20" autocomplete="off" spellcheck="false" id="soldier"><span class="badges" id="badges"></span></label></div>
  <div class="tabs"></div><div class="scroll"></div>
- <div class="bottom"><button data-id="cancel">Cancel</button><button data-do="reset">Reset</button><button class="gold" data-id="deploy">${existing?'Apply look':'Enter fleet  ›'}</button></div></div></div>`;
+ <div class="bottom"><button data-id="cancel">Cancel</button><button data-do="reset">Reset</button><button class="gold" data-id="deploy">${existing?'Apply colors':'Begin crossing  ›'}</button></div></div></div>`;
  const el=k=>scene.querySelector(k),name=el('#soldier'),scroll=el('.scroll');
  let chosen=existing,tab=existing?1:2,pose=0,dir=1,dirty=true;
  name.value=draft.name;name.readOnly=existing;
@@ -44,7 +44,7 @@ export function muster(scene,apply,look,existing,currentStats){
   el('#badges').textContent=kit[0]+'   /   '+suits[draft.armor]+' armor   /   '+arms[draft.weapon][0];
   el('.tabs').innerHTML=existing?'':button('tab',2,'Class',tab===2)+button('tab',0,'Looks',tab===0)+button('tab',1,'Colors',tab===1);
   el('[data-id=deploy]').disabled=!chosen;
-  if(!chosen)el('#badges').textContent='Choose a class to enter the fleet';
+  if(!chosen)el('#badges').textContent='Choose a class to begin the crossing';
   el('#views').innerHTML=row('pose',['Stand','Run','Jump','Strike'],pose)+button('turn',0,'↔',dir<0);
   if(tab===0)scroll.innerHTML=button('cover',0,'Title knight',false)+'<h2>Face & hair</h2><div class="row">'+row('form',forms,draft.form)+'</div><h2>Frame</h2><div class="row">'+row('frame',profiles,draft.frame)+'</div><h2>Height</h2><div class="row">'+row('size',['Standard','Short','Tall'],draft.size)+'</div>'+swatches(['Hair','Eyes','Skin']);
   if(existing)scroll.innerHTML='<h2>Equipment colors</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div>'+swatches(['Scarf','Coat','Armor','Trim'])+aura();

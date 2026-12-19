@@ -1,4 +1,4 @@
-import {lines,durations} from './watch-lines.mjs?v=14';
+import {lines,durations} from './watch-lines.mjs?v=18';
 export function createVoices(box,duck){
  const variants={dash:6,hurt:4,finish:4,strike:3},last={};
  const audio=new Audio(),queue=[];
@@ -18,7 +18,7 @@ export function createVoices(box,duck){
    box.append(label,document.createTextNode(lines[key]));box.hidden=false;duck(true)
   }
   const finish=()=>{if(current===take){stop();next()}};
-  audio.src='./assets/watch/'+id+'.mp3?v=14';
+  audio.src='./assets/watch/'+id+'.mp3?v=18';
   audio.onended=finish;
   timeout=setTimeout(finish,(durations[id]+1.5)*1000);
   if(audio.volume)void audio.play().catch(()=>{})

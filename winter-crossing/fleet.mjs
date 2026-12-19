@@ -10,9 +10,9 @@ const routes=[
  ['The Sounding','grotto',2200,['swh','bws'],[[550,125,280],[990,246,310],[1410,116,330],[1810,245,330]],'The runner’s seal still held one command. Cross.'],
  ['Choir Steps','abbey',2380,['sbf','wwh'],[[470,120,310],[935,255,320],[1500,130,310],[2070,258,355]],'The choir took a breath together. The sound came from below.'],
  ['Hall of Vows','abbey',2140,['swb','fhws'],[[420,110,300],[850,237,320],[1310,115,300],[1690,260,350]],'I struck the clapper free. For a heartbeat the dead stopped.'],
- ['Black Anchorage','hold',2250,['hhbw','ssw'],[[480,115,320],[940,230,280],[1450,116,365],[1810,255,340]],'Every cable led to the same moving shadow.'],
- ['The Breakwater','vista',2120,['bfsh','wshb'],[[515,110,300],[1000,260,320],[1580,139,390]],'The last chain lay across the channel like a drawn bow.'],
- ['The Drowned Fleet','vista',1750,['X'],[],'With the anchor gone, the fleet drifted out to sea.'],
+ ['Black Anchorage','hold',2250,['hhbw','ssw'],[[480,115,320],[940,230,280],[1450,116,365],[1810,255,340]],'The tracks of the Horde ran for miles between the ancient hulls.'],
+ ['The Breakwater','vista',2120,['bfsh','wshb'],[[515,110,300],[1000,260,320],[1580,139,390]],'In the smoke I could just make out the crown of the last tower.'],
+ ['Crownwatch','vista',1750,['X'],[],'One by one, the watchfires on the far shore answered.'],
  ['The Lost Standard','hold',1670,['hhf'],[[450,121,320],[840,237,310],[1270,120,345]],'I carried their names out in the lining of the flag.'],
  ['Ossuary','grotto',1720,['S'],[[480,115,325],[1030,254,300]],'The quartermaster had sealed himself inside his shield.'],
  ['Reliquary','abbey',1790,['bsw'],[[510,115,310],[940,235,290],[1410,138,325]],'Inside the silver casket lay a single unspoiled drop.'],
@@ -81,7 +81,7 @@ export const regions=['Whitewater Reach','Glass Below','Hollow Choir','Anchorfal
 export const road=[0,1,2,16,3,4,5,17,6,7,8,18,9,10,19,11];
 for(const [before,name,scene,snow,patrol,line] of [
  [2,'Burning Rigging','hold',.16,'hhfwffs','Fire ran along the ropes faster than our warning.'],
- [5,'Blue Descent','grotto',0,'bbshwwfh','Under the ice I found the keels of the first fleet.'],
+ [5,'Blue Descent','grotto',0,'bbshwwfh','The oldest wrecks lay three deep. Their lettering bore no resemblance to ours.'],
  [8,'Chapel of Salt','abbey',.02,'wsfbbshw','The choir had swallowed the names of the missing.'],
  [10,'Chainfields','vista',1.65,'shwbswhhs','The last anchor chain was warm to the touch.']
 ]){
@@ -123,7 +123,7 @@ export const arts=[
 export const gear=[
  ['Rotian whetstone','blade',4],['Coral clasp','health',12],['Hornbach prism','magic',6],['Wind knot','speed',23],
  ['Mariner’s spur','blade',7],['Heart of ice','health',20],['Runner’s seal','speed',38],['Chancel crystal','magic',11],
- ['Broken clapper','blade',11],['Anchor chain','health',28],['Signal lens','magic',16],['Fleet shard','blade',17],
+ ['Broken clapper','blade',11],['Anchor chain','health',28],['Signal lens','magic',16],['Watch shard','blade',17],
  ['Watch flag','speed',45],['Ossuary shell','health',36],['Silver chalice','magic',14],['Bell tongue','blade',15],
  ['Harpoon tip','blade',6],['Salt pearl','health',17],['Ash feather','speed',29],['Cinder eye','magic',8]
 ];

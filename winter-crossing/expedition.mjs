@@ -1,14 +1,14 @@
-import {rooms as original,road as spine,regions} from './fleet.mjs?v=17';
+import {rooms as original,road as spine,regions} from './fleet.mjs?v=18';
 import {formation,routesFor} from './crossings.mjs?v=17';
 
 const extras=[
  ['Sailmaker’s Cut','The sails still strained against a wind the dead could not feel.','hffswh'],
- ['The Pale Convoy','The escort had turned its guns on the ice beneath its own keel.','swfbhhf'],
+ ['The Pale Convoy','Their carved prows faced east. Whatever banner they sailed under had rotted away centuries ago.','swfbhhf'],
  ['Turquoise Vault','I could see a company of men beneath my boots. None were moving.','bbwhsh'],
  ['The Split Keel','Fresh claw marks ran up both halves of the hull.','bhwhsbf'],
  ['Violet Vespers','Each toll stole a breath from the things that followed us.','wsfwbs'],
  ['Transept of Ash','The choir had nailed our banners over the saints.','sbwhsbf'],
- ['The Capstan','The chain rose with the tide. The ocean had been frozen for weeks.','shwbhsw'],
+ ['The Capstan','The old winch still turned. Fresh claw marks scored its handles.','shwbhsw'],
  ['The Scalding Yard','The Hag had poured burning pitch into the anchor wells.','whsbhshw']
 ];
 const pool=original.concat(extras.map(([name,line,patrol],i)=>{
@@ -24,6 +24,7 @@ export const rooms=pool;
 export const road=[];
 export const active=[];
 export const contracts=[];
+export const beacons=[];
 const main=id=>spine.includes(id);
 const exits=spine.slice(0,-1).map((id,j)=>rooms[id].doors.find(d=>d.to===spine[j+1]));
 const branches=pool.map(r=>r.doors.filter(d=>!main(r.id)||!main(d.to)||Math.abs(spine.indexOf(d.to)-spine.indexOf(r.id))!==1));
@@ -86,5 +87,13 @@ export function roll(seed){
   const [field,verb]=shuffle([['marks','Recover the watch seal'],['caches','Open the signal cache'],['cleared',rooms[id].hunt?'Hunt the vanguard':'Defeat the patrol']])[0];
   contracts.push({id,field,verb})
  }
- return random(2)===1
+ const sister=random(2)===1;
+ // Place both relays away from the landing and the smith rescue.
+ beacons.length=0;
+ for(const t of [1,2]){
+  const candidates=road.filter(i=>rooms[i].tier===t&&i!==4&&!rooms[i].climb);
+  beacons.push(candidates[random(candidates.length)])
+ }
+ beacons.push(11);
+ return sister
 }

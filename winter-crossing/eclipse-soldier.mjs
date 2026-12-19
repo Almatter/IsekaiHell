@@ -44,6 +44,23 @@ const arcs={
  4:[[24,-17,-1.68],[42,33,.55],[25,49,1.04]],
  5:[[21,30,-.9],[56,4,-.24],[43,16,-.54]]
 };
+// Heavy cuts lead with the hips and let the blade fall past the grip.
+// The dirk keeps its point close to the attack line between changes of hand.
+const greatCuts={
+ 0:[[21,-30,-2.12],[55,14,.08],[25,49,.88]],
+ 7:[[45,2,-1.14],[60,21,.19],[12,45,1.01]],
+ 2:[[25,52,.88],[54,10,-.45],[12,-32,-2.04]]
+};
+const knifeCuts={
+ 0:[[1,30,.18],[64,14,-.08],[50,13,-.15]],
+ 1:[[21,44,.82],[57,11,-.4],[21,-15,-1.5]],
+ 6:[[-9,19,-.28],[64,1,-.19],[37,13,.17]],
+ 7:[[32,-17,-1.31],[54,25,.42],[16,45,1.08]],
+ 8:[[11,38,.74],[52,11,-.29],[29,-8,-1.04]],
+ 3:[[16,9,-.35],[58,34,.24],[37,41,.51]],
+ 2:[[7,49,.86],[46,-6,-.71],[9,-23,-1.92]]
+};
+const cutPose=(id,cut)=>(id===1?greatCuts[cut]:id===2?knifeCuts[cut]:null)||arcs[cut];
 // Each weapon has five release poses. The first index chooses the anticipation
 // and follow-through arc, the remaining coordinates are the grip at release.
 const releases=[
@@ -77,17 +94,20 @@ function pose(c,art,p,id,t){
  art.handsets??=weapons(art.grips);
  const grip=art.handsets[id],two=!!grip.dx,gun=id===4;
  const feminine=form===1||form===3,veteran=form===2;
- const motion=p.swing>0,air=!p.ground,run=!air&&!p.dash&&!motion&&!p.hurt?Math.min(1,Math.abs(p.v)/240):0;
+ const motion=p.swing>0,air=!p.ground,run=!air&&!p.dash&&!p.hurt?(p.stride??Math.min(1,Math.abs(p.v)/240))*(motion?1-sat(p.swing/p.wind*2):1):0;
  const phase=((p.phase||0)%8+8)%8,breath=Math.sin(t*3),swing=Math.cos(phase*Math.PI/4);
  const q=motion?sat(p.swing/p.wind):0,r=motion?sat((p.swing-p.wind)/(p.end-p.wind)):0;
- const load=Math.sin(q*Math.PI),drive=q*(1-r*r*(3-2*r));
+ const ease=v=>v*v*(3-2*v);
+ const heavyLoad=id===1||p.charged,settle=ease(sat((r-.16)/.84));
+ const load=Math.sin(Math.PI*ease(q)),drive=ease(sat((q-.23)/.77))*(1-settle);
+ const recoil=motion&&id>=3&&p.cut!==5?Math.sin(Math.PI*sat(r*2.1)):0;
  const weight=[1,.82,.93][a],stride=[.55,.44,.49][a]+(veteran?.04:0);
  const [pitch,drop,advance,reach]=steps[p.cut]||steps[0];
- const push=drive*(id>=3?.56:1)*weight;
- let lean=.052+run*stride+push*pitch-load*.104;
+ const push=drive*(id>=3?.56:id===2?.79:id===1?1.13:1)*weight;
+ let lean=.052+run*stride+push*pitch-load*(heavyLoad?.19:.105)-recoil*.13;
  let hipY=-94+breath*.46+run*(13+2.2*Math.sin(phase*Math.PI/2))+(a===1?3:0);
- hipY+=drop*push+load*(p.cut===2?21:8);
- let hipX=push*advance-load*6,spread=[17,23,15][a]+(feminine?-4:veteran?4:0)+(two?4:0)+push*reach;
+ hipY+=drop*push+load*(p.cut===2?21:heavyLoad?14:8)+recoil*3;
+ let hipX=push*advance-load*(heavyLoad?12:6)-recoil*6,spread=[17,23,15][a]+(feminine?-4:veteran?4:0)+(two?4:0)+push*reach;
  if(motion&&p.cut===2)lean+=.28*load;
  if(p.slam){hipY+=p.slam*85;lean+=p.slam*1.5}
  if(p.hurt){lean=-.26;hipY=-76}
@@ -114,6 +134,15 @@ function pose(c,art,p,id,t){
  function leg(far){
   const dir=far?1:-1;
   let [x,y,rot]=tween([dir*spread,0,0],key(gaits[a],phase+(far?4:0)),run);
+  if(motion&&!air&&!p.dive&&p.cut!==5){
+   // Lead boot clears the ice before impact. Rear boot trails the actual
+   // displacement (shortened against a shield) and catches up on recovery.
+   const weightShift=ease(sat((q-.08)/.78)),trail=ease(sat((r-.08)/.82));
+   const off=Math.sin(Math.PI*(far?weightShift:trail));
+   const distance=Math.min(39,Math.max(0,p.plant||0));
+   x+=far?5*off:-distance*(1-trail)*(1-.65*drive);
+   y-=off*(far?11:8);rot+=far?-.21*off:.32*off
+  }
   if(air){
    const rise=sat((p.vy+620)/1400);
    [x,y,rot]=far?[20+rise*11,-20-26*rise,.28]:[-33-rise*14,-25+rise*17,.91]
@@ -144,21 +173,24 @@ function pose(c,art,p,id,t){
  }
  if(air)hold=tween(hold,[[26,36,.38],[42,18,-.57],[13,39,.21],[29,29,-.84],[17,21,.12]][id],sat((p.vy+770)/1200));
  if(p.guard)hold=gun?[11,22,-.13]:[33,26,-1.48];
- const brace=gun?[10,12,0]:p.chainHeavy&&p.step?arcs[p.cut][2]:[45,-21,-1.88];
+ const brace=gun?[10,12,0]:p.chainHeavy&&p.step?cutPose(id,p.cut)[2]:[45,-21,-1.88];
  if(p.charge>0&&!motion)hold=tween(hold,brace,sat(p.charge/.32));
  if(p.dash)hold=two?ready[id]:[-40,26,2.78];
  if(p.hurt)hold=two?ready[id]:[-12,51,1.03];
  if(motion){
-  const [wind,hit,follow]=p.cut===5&&p.gesture?gesture(id,p.gesture):arcs[p.cut];
+  const [wind,hit,follow]=p.cut===5&&p.gesture?gesture(id,p.gesture):cutPose(id,p.cut);
   const shoot=id>=3&&p.cut!==5;
   const lift=[0,11,-8,0,4,0,-5,7][p.cut];
   const up=shoot?(gun?[7,20+lift,-.19]:[35,21,-1.44]):wind;
   const contact=shoot?(gun?[27,13+lift,0]:[57,14+lift,0]):hit;
   const end=shoot?(gun?[7,9+lift,-.23]:[40,15+lift,-.54]):follow;
-  hold=q<.56?tween(hold,up,q/.56):q<1?tween(up,contact,((q-.56)/.44)**1.6):
-   r<.4?tween(contact,end,r/.4):tween(end,hold,(r-.4)/.6);
+  const pull=heavyLoad?.46:id===2?.29:.38;
+  const followTime=heavyLoad?.43:.35;
+  const finish=sat(r/followTime);
+  hold=q<pull?tween(hold,up,ease(q/pull)):q<1?tween(up,contact,((q-pull)/(1-pull))**1.65):
+   r<followTime?tween(contact,end,1-(1-finish)**2):tween(end,hold,ease((r-followTime)/(1-followTime)));
  }
- if(p.charged&&motion&&q<1)hold=tween(id>=3?brace:arcs[p.cut][0],hold,q);
+ if(p.charged&&motion&&q<1)hold=tween(id>=3?brace:cutPose(id,p.cut)[0],hold,q);
  if(p.dive)hold=gun?[23,22,1.29]:[29,31,1.45];
  const [dx,dy]=hold;
  // Keep the edge above the deck throughout the recovery, even on deep lunges.

@@ -144,6 +144,13 @@ export function createSoundscape() {
     if (audio?.state !== 'running') return;
     const t = audio.currentTime;
     layer(id,t,step,heavy);
+    if(id==='bell'){
+      grit(.16,'highpass',2350,950,.18,effects,t);
+      [146.83,294,351,439,590,805,1211,1670].forEach((hz,i)=>{
+        cue(hz,3.7-i*.37,'sine',.11/(1+i*.45),effects,t,hz*.999,.006);
+        cue(hz+1.23,2.9-i*.29,'sine',.042/(1+i*.55),effects,t+.019,hz+1,.014)
+      });return
+    }
     if(id==='renown'){
       [988,1480,1976].forEach((hz,i)=>cue(hz,.29,'sine',.043,effects,t+i*.038,hz*1.002));return;
     }

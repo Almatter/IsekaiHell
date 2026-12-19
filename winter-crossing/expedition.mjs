@@ -1,0 +1,90 @@
+import {rooms as original,road as spine,regions} from './fleet.mjs?v=17';
+import {formation,routesFor} from './crossings.mjs?v=17';
+
+const extras=[
+ ['Sailmaker’s Cut','The sails still strained against a wind the dead could not feel.','hffswh'],
+ ['The Pale Convoy','The escort had turned its guns on the ice beneath its own keel.','swfbhhf'],
+ ['Turquoise Vault','I could see a company of men beneath my boots. None were moving.','bbwhsh'],
+ ['The Split Keel','Fresh claw marks ran up both halves of the hull.','bhwhsbf'],
+ ['Violet Vespers','Each toll stole a breath from the things that followed us.','wsfwbs'],
+ ['Transept of Ash','The choir had nailed our banners over the saints.','sbwhsbf'],
+ ['The Capstan','The chain rose with the tide. The ocean had been frozen for weeks.','shwbhsw'],
+ ['The Scalding Yard','The Hag had poured burning pitch into the anchor wells.','whsbhshw']
+];
+const pool=original.concat(extras.map(([name,line,patrol],i)=>{
+ const tier=i>>1,width=4900+(i%2)*1200;
+ const profile=[[118,247,367,240,112],[128,260,386,246,118],[115,234,362,245,125],[120,260,393,251,126]][tier];
+ const ledges=[];
+ for(let x=430,j=0;x<width-260;x+=365+(i*77+j*31)%65,j++)
+  ledges.push([x,profile[(j+(i%2)*4)%5],305+(j%3)*21]);
+ return {id:i+20,name,line,patrol,width,tier,biome:regions[tier],scene:['hold','grotto','abbey','hold'][tier],snow:[.67,0,.08,.36][tier],doors:[],ledges,cache:ledges[2],depth:3+tier*4}
+}));
+export const routes=pool.map(routesFor);
+export const rooms=pool;
+export const road=[];
+export const active=[];
+export const contracts=[];
+const main=id=>spine.includes(id);
+const exits=spine.slice(0,-1).map((id,j)=>rooms[id].doors.find(d=>d.to===spine[j+1]));
+const branches=pool.map(r=>r.doors.filter(d=>!main(r.id)||!main(d.to)||Math.abs(spine.indexOf(d.to)-spine.indexOf(r.id))!==1));
+export function roll(seed){
+ let state=seed>>>0;
+ const random=n=>{
+  state=(Math.imul(state,1664525)+1013904223)>>>0;
+  return Math.floor(n*state/4294967296)
+ };
+ const shuffle=a=>{
+  for(let i=a.length-1;i>0;i--){const j=random(i+1);[a[i],a[j]]=[a[j],a[i]]}
+  return a
+ };
+ road.length=0;
+ for(const r of rooms){
+  r.doors=branches[r.id].slice();
+  for(const b of routes[r.id])b.until=0
+ }
+ for(let t=0;t<4;t++){
+  const row=spine.filter(i=>rooms[i].tier===t&&![0,1,11].includes(i));
+  if(t===0)road.push(0,1);
+  if(seed){
+   row.push(...shuffle([20+t*2,21+t*2]).slice(0,random(3)));
+   shuffle(row);
+  }
+  road.push(...row)
+ }
+ road.push(11);
+ active.splice(0,active.length,...road,12,13,14,15);
+ for(let j=0;j<road.length-1;j++){
+  const a=rooms[road[j]],b=rooms[road[j+1]];
+  const exit=exits[spine.indexOf(a.id)]||{x:a.width-110,y:0,needs:''};
+  // A shortcut can coincide with a rolled main connection.
+  a.doors=a.doors.filter(d=>d.to!==b.id);
+  b.doors=b.doors.filter(d=>d.to!==a.id);
+  a.doors.push({...exit,to:b.id});
+  b.doors.push({to:a.id,x:110,y:0,needs:''})
+ }
+ // Depth always grows along the rolled route, even when a shelter moves.
+ for(const r of rooms){
+  const side=r.id>=12&&r.id<=15;
+  r.depth=side?road.indexOf(r.doors[0].to)+1:road.indexOf(r.id);
+  let pack=r.patrol;
+  const fixed=[0,11,13,15].includes(r.id);
+  if(!fixed){
+   const types=['ffhws','bhbws','wsbwf','shwbw'][r.tier];
+   const n=Math.max(5,pack.length+random(4)-1);
+   while(pack.length<n)pack+=types[random(types.length)];
+   pack=pack.slice(0,n);
+   if(r.id!==1)pack=shuffle([...pack]).join('')
+  }
+  r.lineup=formation(r,pack).map(([code,x],i)=>[code,fixed||r.id===1&&i<2?x:x+random(127)-63]);
+  r.captain=fixed||r.id===1?-1:Math.floor(r.lineup.length*.38)+random(Math.ceil(r.lineup.length*.56));
+  r.hunt=r.captain>=0&&random(3)===0
+ }
+ contracts.length=0;
+ for(let t=0;t<4;t++){
+  const options=road.filter(i=>rooms[i].tier===t&&rooms[i].captain>=0);
+  const id=options[random(options.length)];
+  const [field,verb]=shuffle([['marks','Recover the watch seal'],['caches','Open the signal cache'],['cleared',rooms[id].hunt?'Hunt the vanguard':'Defeat the patrol']])[0];
+  contracts.push({id,field,verb})
+ }
+ return random(2)===1
+}

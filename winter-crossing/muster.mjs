@@ -1,5 +1,5 @@
-import {hue,stamp} from './fleet-effects.mjs?v=16';
-import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=16';
+import {hue,stamp} from './fleet-effects.mjs?v=17';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=17';
 import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=11';
 import {grades,statNames} from './progression.mjs';
 import {spell} from './disciplines.mjs?v=11';

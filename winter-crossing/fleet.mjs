@@ -35,6 +35,25 @@ for(const r of rooms){
  });
  r.width=r.ledges.at(-1)[0]+395;
 }
+// Destinations above the deck are reached by alternating landings.
+for(const r of rooms){
+ const length=[2,5,3,1,2,4,3,1,3,6,5,1,2,1,2,1][r.id];
+ for(let j=0;j<length;j++){
+  const x=r.width+22;
+  r.ledges.push([x,[125,259,390,251,119,247][j],320+j%2*32]);r.width=x+395
+ }
+ r.snow=[1,.43,.12,.25,0,0,0,.18,.04,.34,1.4,.88,.28,0,.06,.16][r.id];
+ if([3,7,15].includes(r.id)){
+  const base=r.ledges.at(-1)[0],count=r.id===3?8:r.id===7?11:6;
+  r.ledges.splice(-2,1);
+  r.climb=[];
+  for(let n=1;n<=count;n++){
+   const landing=[base-(n%2?392:0),125+n*143,310];
+   r.ledges.push(landing);r.climb.push(landing)
+  }
+  r.cache=r.climb.at(r.id===15?-1:-3)
+ }
+}
 rooms[0].waves=['fff'];
 rooms[1].waves[0]='hfhf';
 rooms[2].waves[0]='fwfh';

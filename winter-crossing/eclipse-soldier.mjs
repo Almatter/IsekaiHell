@@ -1,3 +1,4 @@
+import {skin,deform} from './eclipse-mesh.mjs?v=8';
 // Eclipse side rig. Coordinates in world pixels, origin between planted feet.
 // The two wrist sockets and weapon share one transform, including recoil.
 const grips=[
@@ -33,12 +34,12 @@ const gaits=[
 // Grip X/Y relative to the shoulder, blade pitch. Each combination has a
 // windup, contact and follow-through keyed to the gameplay impact event.
 const arcs={
- 0:[[31,-24,-1.85],[54,18,.05],[30,46,.64]],
+ 0:[[43,-22,-1.69],[54,18,.05],[30,46,.64]],
  1:[[23,39,.54],[53,23,.15],[36,-19,-1.16]],
  6:[[5,28,-.14],[62,9,-.05],[45,11,-.11]],
- 7:[[32,-21,-1.83],[42,34,.36],[12,49,.9]],
+ 7:[[44,-18,-1.68],[42,34,.36],[12,49,.9]],
  2:[[9,44,.61],[46,4,-.54],[21,-28,-1.81]],
- 3:[[34,-24,-2.11],[54,18,.18],[24,46,.59]],
+ 3:[[45,-21,-1.88],[54,18,.18],[24,46,.59]],
  4:[[24,-17,-1.68],[42,33,.55],[25,49,1.04]],
  5:[[21,30,-.9],[56,4,-.24],[43,16,-.54]]
 };
@@ -57,26 +58,30 @@ function segment(c,im,x,y,u,v,w,top,bottom){
  c.drawImage(im,-w/2,-top,w,Math.hypot(u-x,v-y)+top+bottom);c.restore()
 }
 function pose(c,art,p,id,t){
- const {armor:a,costume,parts:[sleeve,bracer,boot,tail,thigh],head}=art.body;
+ const {armor:a,form,locks,costume,parts:[sleeve,bracer,boot,tail,thigh],head}=art.body;
  art.handsets??=weapons(art.grips);
  const grip=art.handsets[id],two=!!grip.dx,gun=id===4;
+ const feminine=form===1||form===3,veteran=form===2;
  const motion=p.swing>0,air=!p.ground,run=!air&&!p.dash&&!motion&&!p.hurt?Math.min(1,Math.abs(p.v)/240):0;
- const phase=((p.phase||0)%8+8)%8,breath=Math.sin(t*3),swing=Math.sin(phase*Math.PI/4);
+ const phase=((p.phase||0)%8+8)%8,breath=Math.sin(t*3),swing=Math.cos(phase*Math.PI/4);
  const q=motion?sat(p.swing/p.wind):0,r=motion?sat((p.swing-p.wind)/(p.end-p.wind)):0;
  const load=Math.sin(q*Math.PI),drive=q*(1-r*r*(3-2*r));
- const weight=[1,.82,.93][a],stride=[.32,.21,.27][a];
+ const weight=[1,.82,.93][a],stride=[.55,.44,.49][a]+(veteran?.04:0);
  const [pitch,drop,advance,reach]=steps[p.cut]||steps[0];
  const push=drive*(id>=3?.56:1)*weight;
  let lean=.052+run*stride+push*pitch-load*.104;
- let hipY=-94+breath*1.2+run*(10+3*Math.sin(phase*Math.PI/2))+(a===1?3:0);
+ let hipY=-94+breath*.46+run*(13+2.2*Math.sin(phase*Math.PI/2))+(a===1?3:0);
  hipY+=drop*push+load*(p.cut===2?21:8);
- let hipX=push*advance-load*6,spread=[17,23,15][a]+(two?4:0)+push*reach;
+ let hipX=push*advance-load*6,spread=[17,23,15][a]+(feminine?-4:veteran?4:0)+(two?4:0)+push*reach;
  if(motion&&p.cut===2)lean+=.28*load;
+ if(p.slam){hipY+=p.slam*85;lean+=p.slam*1.5}
  if(p.hurt){lean=-.26;hipY=-76}
  else if(p.dash){lean=.72;hipY=-61;spread=47}
  else if(p.guard||p.charge>.28){hipY+=12;spread+=10;lean+=.1}
  else if(p.land)hipY+=p.land*165;
  if(air){hipY=-87;lean+=.15}
+ if(p.dive){lean=.48;hipY=-88}
+ if(feminine)hipX+=run*2.1*swing-1.5;
  if(air&&!motion){lean+=sat((p.vy+440)/1200)*.17;hipY+=6}
  lean+=run*.038*Math.cos(phase*Math.PI/2);
  const neckX=hipX+Math.sin(lean)*57,neckY=hipY-Math.cos(lean)*57;
@@ -88,8 +93,9 @@ function pose(c,art,p,id,t){
    const rise=sat((p.vy+620)/1400);
    [x,y,rot]=far?[20+rise*11,-20-26*rise,.28]:[-33-rise*14,-25+rise*17,.91]
   }
-  const top=hipX+dir*5;
+  const top=hipX+dir*(feminine?3:6);
   const ax=x+Math.sin(rot)*10,ay=y-10;
+  if(feminine&&run)rot+=.08*run;
   const [kx,ky]=joint(top,hipY,ax,ay,44,-1);
   c.save();
   if(far)c.globalAlpha*=.94;
@@ -109,10 +115,11 @@ function pose(c,art,p,id,t){
   hold=tween(hold,carry,run);
   hold[0]+=run*(two?2:6)*swing;hold[1]+=run*4*Math.cos(phase*Math.PI/4);
   hold[2]+=run*.055*swing;
+  if((id===0||id===2)&&run<1)hold[1]-=45*Math.sin(Math.PI*run);
  }
  if(air)hold=tween(hold,[[26,36,.38],[42,18,-.57],[13,39,.21],[29,29,-.84],[17,21,.12]][id],sat((p.vy+770)/1200));
  if(p.guard)hold=gun?[11,22,-.13]:[33,26,-1.48];
- if(p.charge>.28)hold=gun?[10,12,0]:[33,-22,-1.9];
+ if(p.charge>.28)hold=gun?[10,12,0]:[45,-21,-1.88];
  if(p.dash)hold=two?ready[id]:[-40,26,2.78];
  if(p.hurt)hold=two?ready[id]:[-12,51,1.03];
  if(motion){
@@ -125,55 +132,80 @@ function pose(c,art,p,id,t){
   hold=q<.56?tween(hold,up,q/.56):q<1?tween(up,contact,((q-.56)/.44)**1.6):
    r<.4?tween(contact,end,r/.4):tween(end,hold,(r-.4)/.6);
  }
- const changeGrip=run>0&&run<1&&(id===0||id===2);
- if(changeGrip)hold[2]=mix(ready[id][2],.33,run);
+ if(p.charged&&motion&&q<1)hold=tween([41,-19,-1.8],hold,q*q);
+ if(p.dive)hold=gun?[23,22,1.29]:[29,31,1.45];
  const [dx,dy]=hold;
  // Keep the edge above the deck throughout the recovery, even on deep lunges.
  const length=[111,150,54,104,99][id];
  const limit=sat((-sy-dy-3)/length);
  let angle=hold[2];
- if(!air&&Math.sin(angle)>limit)angle=angle>Math.PI/2?Math.PI-Math.asin(limit):Math.asin(limit);
+ if(!air&&!(run>0&&run<1)&&Math.sin(angle)>limit)angle=angle>Math.PI/2?Math.PI-Math.asin(limit):Math.asin(limit);
  const cos=Math.cos(angle),sin=Math.sin(angle);
  const hx=sx+dx,hy=sy+dy;
  if(!c)return [hx+(id===3?79:97),hy-(id===3?2:11)];
+ let wristSide=1;
  function arm(far){
   const x=sx+(far?13:0),y=sy+(far?1:0);
   let u=far?hx+grip.dx*cos-grip.dy*sin:hx,v=far?hy+grip.dx*sin+grip.dy*cos:hy;
-  if(far&&!two){u=x+15+run*(19-9*swing)-drive*43;v=y+47-run*30+drive*2}
+  if(far&&!two){u=x+12+run*((feminine?34:41)*swing-8)-drive*43;v=y+48-run*(12+19*swing*swing+10*swing)+drive*2}
   const [ex,ey]=joint(x,y,u,v,31,1);
-  segment(c,sleeve,x,y,ex,ey,a===1?33:26,12,5);
+  if(!far&&!gun)wristSide=(ey-v)*cos-(ex-u)*sin<0?-1:1;
+  segment(c,sleeve,x,y,ex,ey,(a===1?33:26)+(veteran?2:feminine?-2:0),12,5);
   segment(c,bracer,ex,ey,u,v,a===1?18:15,4,2);
   if(far&&!two)c.drawImage(art.limbs,[416,412,416][a],[239,911,571][a],106,82,u-7,v-2,14,12)
  }
- c.save();c.translate(neckX-6,neckY+4);c.rotate(.53+run*.48+.13*Math.sin(t*6)+drive*.36);
- const bend=j=>Math.sin(t*6-j*.42)*j*(.51+run*.32);
- for(let j=0;j<10;j++){
-  c.save();c.translate(-42+bend(j),-4+j*9);
-  c.transform(1,0,(bend(j+1)-bend(j))/9,1,0,0);
-  c.drawImage(tail,0,j*12.2,85,12.2,0,0,51,9.6);c.restore()
- }
+ c.save();c.translate(neckX-6,neckY+4);c.rotate(.53+run*.48+.071*Math.sin(t*6)+drive*.36);
+ const scarf=art.body.scarf??=skin(tail,-42,-4,51,90,2,5);
+ const wind=t*5.5,flutter=.095+run*.13;
+ deform(c,scarf,flutter*Math.sin(wind),flutter*1.2*Math.sin(wind-1.55));
  c.restore();
  const {out,axis,belt,scale}=costume;
  const k=64/belt,tailHeight=(out.height-belt)*k*[.91,.9,.85][a];
- const sway=run*(.39+weight*.062*swing)+drive*.19+.043*Math.sin(t*3.6)+.04;
- const split=axis-20*scale;
+ const sway=run*(.39+weight*.062*swing)+drive*.19+.02*Math.sin(t*3.6)+.04;
+ if(!costume.mesh){
+  const panel=document.createElement('canvas');
+  panel.width=out.width;panel.height=out.height-belt+5;
+  panel.getContext('2d').drawImage(out,0,5-belt);
+  costume.mesh=skin(panel,-axis*k,-3,out.width*k,tailHeight+3,5,4)
+ }
+ const flex=(a===1?.62:1)*(.048+run*.096);
+ const mid=flex*Math.sin(t*4.4)+drive*.065,tip=flex*Math.sin(t*4.4-1.42)-load*.1;
  // The trailing panels pass behind the legs. The outer hip flap stays
  // in front and follows the near thigh as it lifts.
  c.save();c.translate(hipX,hipY);c.rotate(sway);
- c.drawImage(out,0,belt-5,split+3,out.height-belt+5,-axis*k,-3,(split+3)*k,tailHeight+3);
+ deform(c,costume.mesh,mid,tip,0,4);
  c.restore();
  leg(true);arm(true);leg(false);
  c.save();c.translate(hipX,hipY);c.rotate(sway);
- c.drawImage(out,split,belt-4,out.width-split,out.height-belt+4,(split-axis)*k,-3,(out.width-split)*k,tailHeight+3);
+ deform(c,costume.mesh,mid,tip,4,5);
  c.restore();
  c.save();c.translate(hipX,hipY);c.rotate(lean);
  c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);c.restore();
  c.save();c.translate(neckX,neckY);c.rotate(lean*.34-.04+run*.021*swing);
- c.drawImage(head,-31,-41,51,51);c.restore();
+ const size=[43,43,42,45][form],left=[-21,-20,-21,-23][form],top=[-31,-30,-30,-32][form];
+ const hair=art.body.hair??=skin(locks,left,top,size,size,4,2,'left');
+ deform(c,hair,run*.075+.052*Math.sin(t*7),(.1+.085*run)*Math.sin(t*7-1.26),0,2);
+ c.drawImage(head,left,top,size,size);c.restore();
+ // Paint the near collar lip over the lower neck.
+ c.save();c.translate(hipX,hipY);c.rotate(lean);
+ c.drawImage(out,axis-31*scale,8*scale,61*scale,19*scale,-31*scale*k,-59,61*scale*k,19*scale*k);
+ c.restore();
  arm(false);
- c.save();c.translate(hx,hy);if(changeGrip)c.scale((run>.5?-1:1)*Math.max(.19,Math.abs(1-2*run)),1);
+ c.save();c.translate(hx,hy);
  c.rotate(angle);c.scale(grip.s,grip.s*[1.4,1.12,1.28,1,1][id]);
- c.drawImage(grip.out,-grip.x,-grip.y);c.restore()
+ if(wristSide===1)c.drawImage(grip.out,-grip.x,-grip.y);
+ else{
+  // Reverse just the glove(s) around the shaft, never the blade or staff head.
+  const shaftOffset=[-8,-10,-9,-9,0][id];
+  c.translate(0,-2*shaftOffset);
+  const start=grip.x-(id===1?142:30),end=grip.x+30;
+  const im=grip.out;
+  c.drawImage(im,0,0,start,im.height,-grip.x,-grip.y,start,im.height);
+  c.drawImage(im,end,0,im.width-end,im.height,end-grip.x,-grip.y,im.width-end,im.height);
+  c.scale(1,-1);
+  c.drawImage(im,start,0,end-start,im.height,start-grip.x,-grip.y-2*shaftOffset,end-start,im.height)
+ }
+ c.restore()
 }
 
 export const drawSoldier=pose;

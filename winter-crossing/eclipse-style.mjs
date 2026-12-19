@@ -20,18 +20,31 @@ const rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
 function tint(px,i,col,v){
  for(let j=0;j<3;j++)px[i+j]=v<1?col[j]*v:col[j]+(255-col[j])*Math.min(1,v-1);
 }
-function face(im,index,side,colors){
+function face(im,index,side,colors,locks){
  const out=canvas(443,443),ctx=out.getContext('2d');
  ctx.drawImage(im,Math.round(index*443.5),side?444:0,443,443,0,0,443,443);
  const data=ctx.getImageData(0,0,443,443),px=data.data;
  const [hair,eyes,skin]=colors;
+ const tips=locks?.getContext('2d').createImageData(443,443);
  for(let i=0;i<px.length;i+=4){
   if(px[i+3]<4)continue;
   const r=px[i],g=px[i+1],b=px[i+2],y=Math.floor(i/1772);
-  if(b>r+6&&b>=g-8)tint(px,i,hair,(g*.66+b*.34)/174);
+  if(b>r+6&&b>=g-8){
+   tint(px,i,hair,(g*.66+b*.34)/174);
+   if(tips){
+    const x=i/4%443;
+    // Only the trailing locks move. Preserve the temple, ear and jaw.
+    const weight=Math.min(1,Math.max(0,(235-x)/78));
+    if(weight){
+     tips.data.set(px.subarray(i,i+4),i);tips.data[i+3]*=Math.min(1,weight*2);
+     px[i+3]*=Math.min(1,(1-weight)*2)
+    }
+   }
+  }
   else if(r>g*1.7&&r>b*1.55&&y>187&&y<277&&g<138)tint(px,i,eyes,r/200);
   else if(r>g+9&&g>b+5)tint(px,i,skin,(r*.55+g*.45)/225);
  }
+ if(tips)locks.getContext("2d").putImageData(tips,0,0);
  ctx.putImageData(data,0,0);return out
 }
 
@@ -90,7 +103,8 @@ export function wardrobe(art){
   if(key!==last){
    const colors=Object.keys(dyes).map(k=>rgb(look.colors[k]));
    const armor=look.armor;
-   art.body={armor,costume:mantle(art.mantles,armor,colors),head:face(art.visages,look.form,true,colors),front:face(art.visages,look.form,false,colors),
+   const locks=canvas(443,443);
+   art.body={armor,locks,form:look.form,costume:mantle(art.mantles,armor,colors),head:face(art.visages,look.form,true,colors,locks),front:face(art.visages,look.form,false,colors),
     parts:[...cuts[armor],[387,131,85,122],[131,131,58,122]].map((rect,i)=>
       cut(i<3?art.limbs:art.base,rect,colors,armor,i+2))};
    last=key;

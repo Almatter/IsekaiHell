@@ -7,8 +7,8 @@ export const disciplines=[
  [['Rime Lance','wave','Pierces the front line'],['Barbed Shot','mark','Exposes foes to follow-up hits'],['Pinion','rise','Launches targets'],['Broadside','mirror','Fires both ways'],['Starfall','fall','Rains bolts from above']]
 ];
 export const charms=[
- ['Watch reliquary','H restores 44 HP. Recharges on strikes.'],
- ['Blood tithe','Recover 7 HP per kill.'],
+ ['Watch reliquary','Use H to restore 44 HP. Recharge with 10 melee hits or 14 ranged hits.'],
+ ['Blood tithe','Recover 14 HP per kill. Elites and bosses restore 24 HP.'],
  ['Mercy seal','Recover 15 HP on a perfect guard or dodge.']
 ];
 export const canHop=w=>w===2||w===3;

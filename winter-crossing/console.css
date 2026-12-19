@@ -58,3 +58,9 @@ main.console section h1{font:italic 600 clamp(26px,3vw,42px)/1.1 Georgia;letter-
  .console .exit{right:1px;top:3px}.console .live{top:24px}
 }
 @media(max-width:650px){.console .split{grid-template-columns:1fr}.console .live{position:static}}
+
+.console .specimen{float:right;width:48%;aspect-ratio:1;background:url(assets/eclipse/inventory.webp) no-repeat;background-size:300% 300%;filter:drop-shadow(0 4px 10px #3a85ba66)}
+.console .report{clear:both;padding-top:2px}
+.console.resting{animation:shelter-in 1.12s both}
+@keyframes shelter-in{0%,46%{opacity:0}100%{opacity:1}}
+@media(max-height:540px){.console nav button{padding:8px 4px}.console .specimen{width:40%}.console h3{font-size:18px}.console .inventory button{padding:7px}}

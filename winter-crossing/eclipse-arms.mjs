@@ -2,7 +2,7 @@ export const arms=[
  ['Rotian service blade','sword',0,22,11,1,217,'Balanced six-cut chain with a rising finisher.'],
  ['Steibach greatsword','heavy',0,54,24,1.55,260,'Long, deliberate swings. Charged blows stagger armored foes.'],
  ['Rimecut dirk','dirk',0,15,7,.70,145,'Short, fast cuts. Get inside a harpoon’s reach.'],
- ['Valcori staff','staff',0,23,16,1.22,710,'Send a spark through the ranks. Charge to pierce.'],
+ ['Valcori staff','staff',1,23,16,1.22,710,'Send a spark through the ranks. Charge to pierce.'],
  ['Draegath crossbow','crossbow',1,14,10,1.03,920,'Rapid bolts. Charge to shoot through the front line.']
 ];
 const standard=[0,1,6,7,3,2];

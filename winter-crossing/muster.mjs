@@ -1,4 +1,4 @@
-import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=14';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=15';
 import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=11';
 import {grades,statNames} from './progression.mjs';
 import {spell} from './disciplines.mjs?v=11';

@@ -45,7 +45,7 @@ export function createCoop(role,{opened,receive,closed}) {
     channel.addEventListener('close',()=>close('Your co-op partner disconnected.'));
     channel.addEventListener('error',()=>close('The co-op connection stopped responding.'));
     channel.addEventListener('message',event=>{
-      if(typeof event.data!=='string'||event.data.length>4096) return;
+      if(typeof event.data!=='string'||event.data.length>16384) return;
       let packet;
       try { packet=JSON.parse(event.data); } catch {return;}
       if(packet&&typeof packet.kind==='string') receive(packet);

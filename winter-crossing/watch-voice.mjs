@@ -1,5 +1,5 @@
 import {moments,speakers} from './watch-story.mjs?v=19';
-import {lines,durations} from './watch-lines.mjs?v=19';
+import {lines,durations} from './watch-lines.mjs?v=21';
 export function createVoices(box,duck,portrait){
  const variants={dash:6,hurt:4,finish:4,strike:3},last={};
  const audio=new Audio(),queue=[];
@@ -21,7 +21,7 @@ export function createVoices(box,duck,portrait){
    const words=document.createElement('span');words.textContent=lines[key];box.append(label,words);box.hidden=false;duck(true)
   }
   const finish=()=>{if(current===take){stop();next()}};
-  audio.src='./assets/watch/'+id+'.mp3?v=19';
+  audio.src='./assets/watch/'+id+'.mp3?v=21';
   audio.onended=finish;
   timeout=setTimeout(finish,(durations[id]+1.5)*1000);
   if(audio.volume)void audio.play().catch(()=>{})
@@ -42,7 +42,7 @@ export function createVoices(box,duck,portrait){
     last[key]=i;if(i)key+=i
    }
   }else if(current&&!current.story)stop();
-  const [speaker,name]=speakers[key]||[look.form,look.name];
+  const [speaker,name]=['opening','winter','fall','alone','ashes','lever','rescued','blame','cost','proof','known','local','rolls','kingdom','pit','ice','rivet','verse','courier','flag','gate','echo','chainfall','funeral','dispatch','oil'].includes(key)?[4,'Keeper of the Rolls']:speakers[key]||[look.form,look.name];
   const id=(speaker===4?4+look.form%2:speaker)+'-'+key;
   queue.push({key,id,story,name,speaker,look});next()
  }

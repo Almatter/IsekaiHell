@@ -1,4 +1,4 @@
-import {createCoop} from './coop.mjs?v=5';
+import {createCoop} from './coop.mjs?v=21';
 
 const signalEndpoint='wss://planet-ih-multiplayer.handy-staircase.workers.dev';
 const secretPattern=/^[a-f0-9]{32}$/;

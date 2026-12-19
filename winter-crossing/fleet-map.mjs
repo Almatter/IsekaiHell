@@ -16,6 +16,10 @@ export function captainMap(run,zone,locked){
   const [x,y]=nodes.get(rooms[i].doors[0].to);
   nodes.set(i,[x+(x<510?68:-68),y+54])
  }
+ if(rooms[28]){
+  const [x,y]=nodes.get(rooms[28].doors[0].to);
+  nodes.set(28,[x>500?855:165,y+54])
+ }
  const paths=[],labels=[];
  for(const i of active){
   const [x,y]=nodes.get(i);

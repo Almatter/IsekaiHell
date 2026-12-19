@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><link rel="icon" type="image/svg+xml" href="./winter-crossing.svg">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Eclipse • Winter Crossing</title>
+<script>if(/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room')))location.replace('./campaign.html'+location.search)</script>
+<title>Winter Crossing • The Hag’s Invasion</title>
 <link rel="stylesheet" href="./muster.css">
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:#090f1b;color:#fff4d9;font:16px Georgia,serif}canvas,main{position:fixed;inset:0;width:100%;height:100%}
@@ -31,11 +32,12 @@ section:has(.chart)>button{align-self:start}
 #action{position:fixed;z-index:2;margin:0;transform:translate(-50%,-100%);padding:7px 13px;border:1px solid #ffe29b;background:#091021ed;color:#ffedc0;box-shadow:0 3px 12px #03081f85;white-space:nowrap;font:bold 14px Georgia;letter-spacing:.06em}
 #action:after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-top-color:#ffe29b}
 @media(pointer:coarse){#action{min-width:72px;min-height:44px}}
-</style></head><body>
-<canvas></canvas><button id="menu" hidden aria-label="Pause">Ⅱ</button>
+</style><link rel="stylesheet" href="./invasion.css?v=12"></head><body>
+<canvas hidden></canvas><button id="menu" hidden aria-label="Pause">Ⅱ</button>
 <button id="action" data-k="e" hidden></button>
 <div id="touch" hidden><aside><button data-k="s">↓</button><button data-k="a">◀</button><button data-k="d">▶</button><button data-k="shift">Dash</button></aside>
 <footer><button data-k="c">Cycle</button><button data-k="h">Heal</button><button data-k="q">Art</button><button data-k="w">Jump</button><br><button data-k="g">Guard</button><button data-k="j">Strike</button></footer></div>
-<main><section><small>Winter Crossing &nbsp; / &nbsp; Kingdom</small><h1>ECLIPSE</h1><p id="load">Crossing the ice…</p></section></main>
-<div id="turn">Turn your device sideways to play Eclipse.</div>
-<script type="module" src="./eclipse.mjs?v=11"></script></body></html>
+<div id="speech" hidden role="status"></div>
+<main class="cover"><section><small>Isekai Hell</small><h1>Winter<span>Crossing</span></h1><h2>The Hag’s Invasion</h2><p id="load">Crossing the ice…</p></section></main>
+<div id="turn">Turn your device sideways to play Winter Crossing.</div>
+<script type="module" src="./eclipse.mjs?v=12"></script></body></html>

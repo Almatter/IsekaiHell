@@ -179,7 +179,7 @@ function pose(c,art,p,id,t){
   const [ex,ey]=joint(x,y,u,v,31,1);
   const fore=Math.atan2(ex-u,v-ey);
   const cuffX=(ex-u)*cos+(ey-v)*sin,cuffY=(ey-v)*cos-(ex-u)*sin;
-  wrists[second?1:0]={side:cuffY<0?-1:1,skew:Math.max(-.57,Math.min(.57,cuffX/33))};
+  wrists[second?1:0]={side:cuffY<0?-1:1,turn:Math.atan2(cuffX,Math.abs(cuffY)),skew:Math.max(-.57,Math.min(.57,cuffX/33))};
   // Soften the inside of the elbow. The sleeve bends into the bracer
   // while the outside of the pauldron remains fixed to the shoulder.
   const upper=Math.atan2(x-ex,ey-y);
@@ -253,11 +253,22 @@ function pose(c,art,p,id,t){
   let cursor=0;
   const rigid=(l,r)=>c.drawImage(im,l,0,r-l,im.height,l-grip.x,-grip.y,r-l,im.height);
   for(const [center,index] of pieces){
-   const {side,skew}=wrists[index],l=center-29,r=center+29;
+   const {side,skew,turn}=wrists[index],l=center-29,r=center+29;
    rigid(cursor,l);cursor=r;
    c.save();c.translate(center-grip.x,offset);c.scale(1,side);
-   c.transform(1,0,skew*.6,1,0,0);
-   c.drawImage(im,l,0,r-l,im.height,-29,-grip.y-offset,r-l,im.height);
+   if(heavy){
+    // Pivot the closed palm around the shaft and stretch the heel towards the
+    // elbow. Preserve a straight shaft underneath the rotated glove.
+    c.save();c.scale(1,side);
+    c.drawImage(im,grip.x-64,grip.y+offset-9,25,18,-30,-9,60,18);c.restore();
+    c.rotate(-turn*(.55+.35*run));
+    c.transform(1,0,Math.sin(turn)*.12,1-.13*Math.abs(Math.sin(turn)),0,0);
+    c.beginPath();c.roundRect(-25,-24,50,64,14);c.clip();
+    c.drawImage(im,l,0,58,im.height,-29,-grip.y-offset,58,im.height);
+   }else{
+    c.transform(1,0,skew*.6,1,0,0);
+    c.drawImage(im,l,0,r-l,im.height,-29,-grip.y-offset,r-l,im.height);
+   }
    c.restore();
    if(heavy&&index===0){
     // The guard-side fingers wrap behind the hilt.

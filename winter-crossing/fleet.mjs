@@ -1,7 +1,7 @@
 // Coordinates are measured in world units above the ice. Each link is reversible.
 const routes=[
  // name, scene, size, waves, ledges [center, height, span], inscription
- ['Last Watch','vista',1850,['ff'],[[610,112,330],[1000,228,310],[1390,125,305]],'Only my tracks led away from the line.'],
+ ['Last Watch','vista',1850,['ff'],[[739,112,311],[1000,228,310],[1390,125,305]],'Only my tracks led away from the line.'],
  ['Broken Causeway','vista',2180,['hf','fhf'],[[420,120,310],[840,237,300],[1290,112,340],[1670,235,295]],'The bells still rang. No one stood at the ropes.'],
  ['Cinder Hold','hold',2080,['fw','hs'],[[470,110,320],[925,220,320],[1340,112,340],[1710,222,275]],'The Hag had fitted lanterns to the dead. They guided the march.'],
  ['The Mainmast','hold',1940,['bfh','ws'],[[430,115,310],[830,229,320],[1210,112,330],[1600,236,320]],'I cut the wind knot from our signalman’s wrist.'],

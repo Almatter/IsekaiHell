@@ -92,7 +92,7 @@ export function createSoundscape() {
       const samples = noise.getChannelData(0);
       for(let i=0;i<length;i++) samples[i] = Math.random()*2-1;
       wind=audio.createGain();
-      wind.gain.value=mode==='title'?0:mode==='rest'?.042:.18;
+      wind.gain.value=(mode==='title'||mode==='lament')?0:mode==='rest'?.042:.18;
       wind.connect(effects);
       const air=audio.createBufferSource(), tone=audio.createBiquadFilter();
       const swell=audio.createGain(), gust=audio.createOscillator(), depth=audio.createGain();
@@ -107,7 +107,7 @@ export function createSoundscape() {
       effects.connect(echo).connect(filter).connect(wet).connect(master);
       wet.connect(echo);
       setInterval(()=>{
-        if(audio.state!=='running'||document.hidden||mode==='title'||mode==='rest')return;
+        if(audio.state!=='running'||document.hidden||(mode==='title'||mode==='lament')||mode==='rest')return;
         const t=audio.currentTime;
         if(t<ambience)return;
         ambience=t+6+Math.random()*11;
@@ -129,7 +129,7 @@ export function createSoundscape() {
     mode = next;
     if (audio) {
       schedule();
-      wind.gain.setTargetAtTime(mode==='title'?0:mode==='rest'?.042:.18,audio.currentTime,.7);
+      wind.gain.setTargetAtTime((mode==='title'||mode==='lament')?0:mode==='rest'?.042:.18,audio.currentTime,.7);
     }
   };
   const volume = (song, sound) => {

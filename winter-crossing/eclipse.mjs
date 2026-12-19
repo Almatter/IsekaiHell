@@ -1,17 +1,18 @@
-import {arms,power,combo,timing} from './eclipse-arms.mjs?v=11';
-import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=11';
-import {wardrobe,widths} from './eclipse-style.mjs?v=11';
-import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=11';
-import {disciplines,spell,mana,charms,canHop,equipState} from './disciplines.mjs?v=11';
-import {rooms,road,missions,names,gear} from './fleet.mjs?v=11';
-import {createSoundscape} from './audio.mjs?v=11';
+import {createVoices} from './watch-voice.mjs';
+import {arms,power,combo,timing} from './eclipse-arms.mjs?v=12';
+import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=12';
+import {wardrobe,widths} from './eclipse-style.mjs?v=12';
+import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=12';
+import {disciplines,spell,mana,charms,canHop,equipState} from './disciplines.mjs?v=12';
+import {rooms,road,missions,names,gear} from './fleet.mjs?v=12';
+import {createSoundscape} from './audio.mjs?v=12';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
 const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape();
 let c=canvas.getContext('2d',{alpha:false}),forge;
 const art={},key='ih.eclipse.fleet.1',max=Math.max,min=Math.min,abs=Math.abs,clamp=(v,a,b)=>max(a,min(b,v));
 let n=0;
-await Promise.all('vista ice ruins witch whale fiend flame march beasts deck hold grotto abbey visages supports relics'.split(' ').map(async k=>{
- const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 16';
+await Promise.all('reach choir watch ice ruins witch whale fiend flame march beasts deck visages supports relics'.split(' ').map(async k=>{
+ const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 15';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
 await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/grips',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
@@ -21,6 +22,16 @@ const applyLook=wardrobe(art);
 let save={};try{save=JSON.parse(localStorage.getItem(key))||{}}catch{}
 let low=!!save.low,show=!!save.show,mute=!!save.mute;
 function persist(){try{localStorage.setItem(key,JSON.stringify({...save,low,show,mute}))}catch{}}
+const mix=save.mix??={Music:55,Effects:67,Voice:90};
+let speaking=false,returnTo='title';
+const voices=createVoices($('#speech'),v=>{speaking=v;levels()});
+function levels(){
+ sound.volume(mute?0:mix.Music*.01*(speaking?.33:1),mute?0:mix.Effects*.01);
+ voices.volume(mute?0:mix.Voice*.01)
+}
+function speech(k){voices.play(k,run.look,true)}
+function call(k){voices.play(k,run.look)}
+document.addEventListener('visibilitychange',()=>voices.active(mode==='play'));
 let W,S;
 const zoom=.87,Y=545/zoom;
 function resize(){
@@ -69,7 +80,10 @@ function enter(i,from=-1){
  Object.assign(p,{x:door?.x??(run.camp===i&&room.fire?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
  cam=clamp(p.x-W*.44,0,max(0,right-W));pan=max(0,p.y-218);
  shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
- if(!run.seen.includes(i))run.seen.push(i);
+ if(!run.seen.includes(i)){
+  run.seen.push(i);
+  if(from>=0)speech(({4:'deep',7:'choir',9:'chain',11:'boss'})[i])
+ }
  if(!run.safe.includes(i))group();
  music();noticeTime=0;
 }
@@ -101,7 +115,7 @@ function resolve(){
   if(zone===14)p.heal=cap();
 
   if(zone===11){run.camp=run.home=11;checkpoint();music()}
-  if(zone===11)say('Daybreak');
+  if(zone===11){say('Daybreak');voices.reset();speech('ending')}
   sound.play('save');
  }
 }
@@ -111,9 +125,10 @@ function doorway(){
 const byFire=()=>!!room.fire&&abs(p.x-room.fire)<155&&p.y<45;
 function discoveries(){
  const out=[];
+ if(zone===2&&!run.smith)out.push({x:room.fire-507,smith:true});
  const charm=({0:0,16:1,17:2})[zone];
- if(charm!==undefined&&!run.charms.includes(charm))out.push({x:charm?room.width-655:570,icon:charmIcons[charm],charm});
- if(!run.chart&&(!zone||zone===1||room.fire&&zone===run.home))out.push({x:zone?605:room.width-1240,icon:23,chart:true});
+ if(charm!==undefined&&!run.charms.includes(charm))out.push({x:charm?room.width-655:485,icon:charmIcons[charm],charm});
+ if(!run.chart&&(!zone||zone===1||room.fire&&zone===run.home))out.push({x:zone?605:room.fire-540,icon:23,chart:true});
  return out
 }
 function interact(){
@@ -121,26 +136,28 @@ function interact(){
  const blocked=!!room.fire&&(wait>0||mobs.some(e=>e.hp&&abs(e.x-room.fire)<390)||shots.some(a=>a.e&&abs(a.x-room.fire)<410));
  rest=byFire()&&won(zone)&&!blocked&&p.ground&&!p.swing&&!p.hurt;
  const near=point=>point&&abs(p.x-point[0])<91&&abs(p.y-point[1])<50;
- const find=discoveries().find(({x})=>near([x,0]));
+ const find=discoveries().find(({x})=>abs(p.x-x)<111&&p.y<50);
  const cache=near(room.cache)&&!run.caches.includes(zone);
  const seal=zone!==11&&near(room.ledges[0])&&!run.marks.includes(zone);
  const nearby=d=>abs(d.x-p.x)<122&&p.y<75;
  const take=drops.reduce((best,item)=>nearby(item)&&(!best||abs(item.x-p.x)<abs(best.x-p.x))?item:best,null);
- prompt=find?'Take':cache?'Open':seal||take?'Take':rest?'Rest':d&&open&&!locked(d)?'Enter':'';
+ prompt=find?.smith?'Free':find?'Take':cache?'Open':seal||take?'Take':rest?'Rest':d&&open&&!locked(d)?'Enter':'';
  anchor=find?[find.x,0]:cache?room.cache:seal?room.ledges[0]:take?[take.x,0]:rest?[room.fire,0]:d?[d.x,d.y]:null;
  if(!press.has('e')||!prompt)return false;
  if(find||cache||seal||take){
   if(find){
-   if(find.chart){run.chart=true;receipt(23,'Pilot’s chart','Salvaged from the flagship')}
-   else unlock('charms',find.charm)
+   if(find.smith){run.smith=true;run.iron+=3;speech('smith');receipt(0,'Smith rescued','+3 fleet iron')}
+   else if(find.chart){run.chart=true;speech('chart');receipt(23,'Pilot’s chart','Salvaged from the flagship')}
+   else {unlock('charms',find.charm);if(!find.charm)speech('cup')}
   }else if(cache){
-   receipt(22,'Signal cache','+3 renown   +35 focus');run.caches.push(zone);p.xp+=3;p.focus=min(mana(p.stats),p.focus+35)
+   run.iron+=3;receipt(22,'Signal cache','+3 iron   +3 renown   +35 focus');run.caches.push(zone);p.xp+=3;p.focus=min(mana(p.stats),p.focus+35)
   }else if(seal){
    const amount=run.marks.length===4?12:2;
    receipt(21,'Watch seal','+'+amount+' renown');run.marks.push(zone);p.xp+=amount
   }else for(let i=drops.length-1;i>=0;i--){
    const drop=drops[i];if(!nearby(drop))continue;
    const {value,item}=drop;drops.splice(i,1);p.xp+=value;receipt(20,value,'');
+   if(value>=3||item!==undefined){run.iron++;receipt(0,'Fleet iron','+1')}
    if(item!==undefined){
     if(run.items.includes(item))receipt(item,gear[item][0],'Already owned');
     else collect(item)
@@ -168,7 +185,7 @@ function restore(n){
 function cast(){
  const a=current(),id=run.look.weapon,index=school().selected;
  if(p.focus<a.cost)return;
- p.focus-=a.cost;sound.play('spell');
+ call('art');p.focus-=a.cost;sound.play('spell');
  Object.assign(p,{airStrike:!p.ground,charged:false,step:0,swing:.001,cut:5,end:.34+index*.041,wind:.12+index*.017,connected:false,casting:a,gesture:index+1});
 }
 function release(a){
@@ -219,6 +236,7 @@ function init(resume=false,look=fresh()){
  const checkpoint=resume?structuredClone(save.run):null;
  run=checkpoint?.world||{cleared:[],seen:[],safe:[],items:[],equip:{},home:0,marks:[],look};
  run.loose??={};run.caches??=[];run.look??=fresh();run.look.weapon??=0;run.look.size??=0;run.look.armor??=suits.indexOf(schools[run.look.kit][4]);equipState(run);
+ run.iron??=0;run.temper??={weapon:[0,0,0,0,0],armor:[0,0,0]};
  for(const z of run.cleared)if(rewards[z])unlock(...rewards[z]);
  applyLook(run.look);
  zone=wave=0;left=0;right=1470;cam=0;
@@ -227,19 +245,34 @@ function init(resume=false,look=fresh()){
  p.focus=mana(p.stats);p.hp=min(hp(),checkpoint?.hp||hp());p.heal=min(cap(),checkpoint?.heal??cap());clock=checkpoint?.clock||0;hitCount=checkpoint?.hits||0;chain=fade=shake=freeze=noticeTime=wait=0;shots=[];drops=[];fx=[];mobs=[];rest=false;
  enter(run.home);
 }
-function music(){sound.state(mode==='title'?'title':mode!=='play'?'rest':zone===11&&!won(11)?'boss':mobs.some(e=>e.hp>0)?'battle':'crossing');sound.volume(mute?0:.48,mute?0:.67)}
+const front=id=>['wake','title','restart','create','coop'].includes(id)||id==='settings'&&returnTo==='title';
+function music(){
+ sound.state(front(mode)?'lament':mode!=='play'?'rest':zone===11&&!won(11)?'boss':['whitewater','below','hollow','anchorfall'][room.tier]);levels()
+}
 
 const btn=(id,label,g=false)=>'<button data-id="'+id+'" class="'+(g?'gold':'')+'">'+label+'</button>';
 const atCamp=()=>rest&&run.camp===zone;
 const skillPrice=a=>Math.ceil(upgradeCost(a.skill)*.7);
 const rankPrice=i=>Math.ceil(upgradeCost(school().levels[i])*.45);
+const temper=k=>run.temper[k][run.look[k]];
+const forgePrice=k=>[2+temper(k)*2,5*(temper(k)+1)];
+const forgedPower=()=>power(run.look.weapon,p.stats)+temper('weapon')*5;
+function smithMenu(){
+ const options=['weapon','armor'].map(k=>{
+  const n=temper(k),[iron,xp]=forgePrice(k);
+  const title=k==='weapon'?arms[run.look.weapon][0]:suits[run.look.armor]+' armor';
+  return '<h2>'+title+' +'+n+'</h2><p>'+(k==='weapon'?forgedPower()+' power · +5 per rank':n*6+'% resistance · +6% per rank')+'</p>'+
+  (n===5?'Masterwork':btn('smith-'+k,'Temper · '+iron+' iron · '+xp+' renown',run.iron>=iron&&p.xp>=xp))
+ }).join('');
+ return options+'<br>'+btn('kit','Loadout')+btn('stats','Shelter')
+}
 function loadout(){
  const w=run.look.weapon,s=school(),i=s.selected,a=current(),stat=arms[w][2],gate=s.skill+2;
  const canTrain=gate<=5&&p.stats[stat]>=gate;
  const next=disciplines[w][s.skill+1];
  const list=(ids,prefix,names,active)=>ids.map(j=>btn(prefix+j,names[j],j===active)).join('');
  return '<h2>Recovered equipment</h2>'+list(run.weapons,'arm',arms.map(r=>r[0]),w)+'<br>'+list(run.armors,'suit',suits,run.look.armor)+
- '<p>'+hp()+' HP · '+power(w,p.stats)+' damage · '+statNames[stat]+' '+grades[p.stats[stat]]+'</p>'+
+ '<p>'+hp()+' HP · '+forgedPower()+' damage · '+statNames[stat]+' '+grades[p.stats[stat]]+'</p>'+
  '<h2>Weapon skill · '+grades[s.skill]+' · '+p.xp+' renown</h2>'+
  (next?(atCamp()&&canTrain?btn('learn','Train '+grades[s.skill+1]+' · '+skillPrice(s)):'Requires '+statNames[stat]+' '+grades[gate]+' at shelter')+' · '+next[0]:'Mastered')+'<p>Skill stays one grade below '+statNames[stat]+'. Train each art from F up to your weapon skill.</p>'+
  (canHop(w)?'<p>'+btn('hop','Wind step',s.hop)+btn('force','Resolve',!s.hop)+'<br>Extra jumps cost 24 focus each. Resolve adds 10% strike damage instead.</p>':'')+
@@ -250,14 +283,28 @@ function loadout(){
  '<h2>Relics</h2>'+run.items.map(j=>btn('item'+j,gear[j][0]+' +'+gear[j][2]+' '+gear[j][1],run.equip[gear[j][1]]===j)).join('')
 }
 function panel(id){
+ if(id==='settings'&&mode!=='settings')returnTo=mode==='pause'?'pause':'title';
+ if(id==='title'||id==='dead')voices.reset();
+ voices.active(id==='play');
+ canvas.hidden=front(id);scene.className=front(id)?(['title','wake'].includes(id)?'cover':'front'):'';
  mode=id;clear();menu.hidden=touch.hidden=id!=='play';$('[data-k="h"]').hidden=run.charm!==0;scene.hidden=id==='play';music();
  if(id==='play')return;
  const opts=btn('low',low?'Low detail':'High detail')+btn('show','FPS '+(show?'on':'off'))+btn('mute',mute?'Unmute':'Mute');
  const help='<p>E interact · M chart · I training · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p><p>Chain three greatsword strikes, four staff shots or five other attacks to finish. Mix in held attacks. Your first three air strikes suspend the fall. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and an equipped reliquary. Guard just before impact to counter.</p>';
  const back=btn('play','Return to ice',true);
- let head='ECLIPSE',tag='Winter Crossing   ◆   Kingdom',body='';
- if(id==='title')body='<h2>The drowned fleet</h2><p>The Hag has chained the drowned to her march. Cut through the fleet and bring down the Executioner before the ice reaches the second continent.</p>'+btn('start','Begin crossing',true)+(save.run?btn('resume','Continue'):'')+btn('help','Controls')+'<br>'+opts+'<p><a href="./campaign.html">Original campaign</a></p>';
- if(id==='help'||id==='pause'){head=id==='help'?'Controls':'Halt';body=help+opts+'<br>'+(id==='help'?btn('title','Back'):back+btn('stats','Training · '+p.xp)+(run.chart?btn('chart','Chart'):'')+btn('kit','Loadout')+(atCamp()?btn('style','Appearance'):'')+btn('title','Leave to title'))}
+ let head='Winter Crossing',tag='Isekai Hell   ◆   Kingdom',body='';
+ if(id==='title'||id==='wake'){
+  const buttons=id==='wake'?btn('title','Press start',true):
+   btn('start','Start game',true)+(save.run?btn('resume','Continue'):'<button disabled>Continue</button>')+btn('coop','Co-op')+btn('settings','Settings');
+  scene.innerHTML='<section><small>Isekai Hell</small><h1>Winter<span>Crossing</span></h1><h2>The Hag’s Invasion</h2><nav>'+buttons+'</nav></section>';return
+ }
+ if(id==='coop'){head='Co-op';tag='Original campaign';body=btn('host','Host game',true)+btn('join','Join game')+btn('title','Back')}
+ if(id==='settings'){
+  head='Settings';body='<h2>Display & sound</h2>'+opts+Object.entries(mix).map(([name,v])=>'<label class="mix">'+name+'<input type="range" min="0" max="100" data-volume="'+name+'" value="'+v+'"><output>'+v+'%</output></label>').join('')+'<details><summary>Controls</summary>'+help+'</details><br>'+btn(returnTo,'Back',true)
+ }
+ if(id==='pause'){
+  head='Halt';body=back+btn('stats','Training · '+p.xp)+(run.chart?btn('chart','Chart'):'')+btn('kit','Loadout')+(atCamp()?btn('style','Appearance'):'')+btn('settings','Settings')+btn('title','Leave to title')
+ }
  if(id==='chart'&&!run.chart)return panel('pause');
  if(id==='chart'){
   tag='The Drowned Fleet   ◆   '+run.cleared.length+' / '+rooms.length+' cleared';head='Chart';
@@ -267,9 +314,12 @@ function panel(id){
   head='Loadout';tag=schools[run.look.kit][0]+'    ◆    '+suits[run.look.armor]+' armor';
   body=loadout()+'<br>'+back+btn('stats','Training')+(atCamp()?btn('style','Appearance'):'');
  }
+ if(id==='smith'&&atCamp()&&run.smith){
+  head='Forge';tag=run.iron+' fleet iron   ◆   '+p.xp+' renown';body=smithMenu()
+ }
  if(id==='stats'){
  head=rest?'Shelter':'Training';tag=p.xp+' renown   ◆   '+schools[run.look.kit][0];
- body='<p>'+arms[run.look.weapon][0]+' · '+suits[run.look.armor]+' armor · '+current().name+'</p>'+statNames.map((s,i)=>'<div>'+(rest&&run.camp===zone?btn('stat'+i,s+' '+grades[p.stats[i]]+'  ＋ '+(cost(i)===Infinity?'Max':cost(i))):s+' '+grades[p.stats[i]]+' · '+(cost(i)===Infinity?'Max':cost(i)))+[' Weapon power',' Crossbow & critical hits',' Arc power',' HP & guard',' HP & dodge'][i]+'</div>').join('')+'<p>'+(rest?'Rest here with E to save, heal and refresh patrols.':'Rest at a shelter to spend renown.')+' Unspent renown is lost on death.</p>'+back+btn('kit','Loadout & arts')+(atCamp()?btn('style','Appearance'):'')+(run.chart?btn('chart','Chart'):'');
+ body=(atCamp()&&run.smith?btn('smith','Blacksmith · '+run.iron+' iron',true):'')+'<p>'+arms[run.look.weapon][0]+' · '+suits[run.look.armor]+' armor · '+current().name+'</p>'+statNames.map((s,i)=>'<div>'+(rest&&run.camp===zone?btn('stat'+i,s+' '+grades[p.stats[i]]+'  ＋ '+(cost(i)===Infinity?'Max':cost(i))):s+' '+grades[p.stats[i]]+' · '+(cost(i)===Infinity?'Max':cost(i)))+[' Weapon power',' Crossbow & critical hits',' Arc power',' HP & guard',' HP & dodge'][i]+'</div>').join('')+'<p>'+(rest?'Rest here with E to save, heal and refresh patrols.':'Rest at a shelter to spend renown.')+' Unspent renown is lost on death.</p>'+back+btn('kit','Loadout & arts')+(atCamp()?btn('style','Appearance'):'')+(run.chart?btn('chart','Chart'):'');
  }
  if(id==='restart'){head='New voyage';body='<p>Starting again will replace your Drowned Fleet shelter save on this device.</p>'+btn('new','Start over')+btn('title','Keep save',true)}
  if(id==='dead'){head='Fallen';tag='The last watch';body='<p>Your unspent renown was lost on the ice. Training endures.</p>'+btn('retry','Rise at shrine',true)+btn('title','Title')}
@@ -290,10 +340,25 @@ function routeMap(){
  return '<svg role="img" aria-label="Fleet passages. Dotted lines mark shortcuts." viewBox="0 0 460 225" width="100%" fill="none">'+lines+nodes.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="15" fill="'+(i===zone?'#ae481d':'#0b1c32')+'" stroke="'+(won(i)||i===zone?'#ffd28b':'#63789a')+'" stroke-width="'+(i===zone?4:1)+'"/><text x="'+x+'" y="'+(y+5)+'" fill="#fff5e1" text-anchor="middle" font-size="14">'+(i+1)+'</text>').join('')+'</svg>';
 }
 function checkpoint(){save.run=structuredClone({hp:p.hp,heal:p.hp?p.heal:cap(),stats:p.stats,xp:p.xp,world:run,clock,hits:hitCount});persist()}
+scene.addEventListener('input',e=>{
+ const k=e.target.dataset.volume;
+ if(k&&Object.hasOwn(mix,k)){
+  mix[k]=+e.target.value;e.target.nextElementSibling.textContent=mix[k]+'%';levels();persist()
+ }
+});
 scene.onclick=e=>{
+ if(mode==='wake'){sound.start();panel('title');return}
+ if(['host','join'].includes(e.target.dataset.id)){sessionStorage.setItem('winter-lobby',e.target.dataset.id);location.href='./campaign.html';return}
  const a=e.target.dataset.id;if(!a)return;sound.start();
  if(['low','show','mute'].includes(a)){if(a==='low'){low=!low;resize()}if(a==='show')show=!show;if(a==='mute')mute=!mute;persist();panel(mode);return}
  if(a==='style'&&!atCamp())return;
+ if(mode==='smith'&&run.smith&&atCamp()&&['smith-armor','smith-weapon'].includes(a)){
+  const k=a.slice(6),[iron,xp]=forgePrice(k);
+  if(temper(k)<5&&run.iron>=iron&&p.xp>=xp){
+   run.iron-=iron;p.xp-=xp;run.temper[k][run.look[k]]++;sound.play('block');checkpoint()
+  }
+  panel('smith');return
+ }
  if(mode==='kit'&&/^(arm|suit|charm|art|item|rank|learn|raise|hop|force)/.test(a)){
   const i=Number(a.match(/\d+$/)?.[0]),w=run.look.weapon,s=school(),j=s.selected;
   const old=hp(),scroll=scene.scrollTop;
@@ -319,7 +384,7 @@ scene.onclick=e=>{
  if(a.startsWith('stat')&&a!=='stats'){let i=+a.slice(-1);if(rest&&run.camp===zone&&p.xp>=cost(i)){p.xp-=cost(i);let h=hp();p.stats[i]++;p.focus=mana(p.stats);p.hp=min(hp(),p.hp+hp()-h);sound.play('save');if(rest)checkpoint()}panel('stats');return}
  if(a==='start'&&save.run){panel('restart');return}
  if(['start','new','style'].includes(a)){
-  clear();mode=a==='style'?'edit':'create';
+  clear();scene.className='';canvas.hidden=false;mode=a==='style'?'edit':'create';
   forge=muster(scene,applyLook,a==='style'?run.look:fresh(),a==='style',p.stats);return
  }
  if(a==='cancel'||a==='deploy'){
@@ -330,9 +395,9 @@ scene.onclick=e=>{
    checkpoint()
    applyLook(draft);panel('play');return
   }
-  init(false,draft);checkpoint();panel('play');return
+  init(false,draft);checkpoint();panel('play');speech('opening');speech('order');return
  }
- if(['resume','retry'].includes(a)){init(true);checkpoint();panel('play');return}
+ if(['resume','retry'].includes(a)){init(true);checkpoint();panel('play');if(a==='retry')call('rise');return}
  if(a==='title')init();panel(a);
 };
 menu.onclick=()=>panel('pause');
@@ -341,6 +406,8 @@ function up(k){if(k==='j'&&held.has(k)){queued=.55;p.downStrike||=held.has("s")&
 const map={arrowleft:'a',arrowright:'d',arrowdown:'s',arrowup:'w',' ':'w',k:'g'};
 addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();if(e.repeat)return;
+ if(mode==='wake'&&(k==='enter'||k===' ')){e.preventDefault();scene.click();return}
+ if(k==='escape'&&mode==='settings'){panel(returnTo);return}
  if(forge){if(k==='escape')$('[data-id=cancel]').click();return}
  if(k==='escape'){if(['play','pause','stats','kit','chart'].includes(mode))panel(mode==='play'?'pause':'play');return}
  if(k==='m'&&mode==='chart'){panel('play');return}
@@ -392,16 +459,16 @@ function hurt(e,x,damage){
   if(p.dash>.09&&run.charm===2&&!p.evaded){p.evaded=true;restore(15)}
   return
  }
- damage=Math.round(damage*(1+room.depth*.012+room.tier*.11));
+ damage=Math.round(damage*(1+room.depth*.012+room.tier*.11)*(1-temper('armor')*.06));
  const guard=p.guard&&(x-p.x)*p.dir>=-5;
  const drain=max(8,damage*1.25-3*p.stats[3])*(run.look.kit===1?.75:1);
  if(guard&&(p.parry>0||p.st>=drain)){
   sound.play('block');burst(2,p.x+p.dir*42,Y-p.y-96,130);
-  if(p.parry>0){if(run.charm===2)restore(15);if(e.hp>0&&abs(e.x-p.x)<300)wound(e,28,p.dir,0,true);p.focus=min(mana(p.stats),p.focus+20);say('Counter')}else p.st-=drain;
+  if(p.parry>0){call('guard');if(run.charm===2)restore(15);if(e.hp>0&&abs(e.x-p.x)<300)wound(e,28,p.dir,0,true);p.focus=min(mana(p.stats),p.focus+20);say('Counter')}else p.st-=drain;
   p.inv=.2;return;
  }
  p.hp=max(0,p.hp-damage);p.guard=false;p.hurt=.28;p.inv=.7;p.step=p.swing=p.dash=0;p.dive=false;p.v=Math.sign(p.x-x)*330;
- impact(p.x,Y-p.y-94,true);sound.play('hurt');
+ impact(p.x,Y-p.y-94,true);sound.play('hurt');if(p.hp)call('hurt');
  if(!p.hp){p.xp=0;run.loose={};run.safe=won(11)?[11]:[];checkpoint();panel('dead')}
 }
 function enemy(e,dt){
@@ -421,14 +488,25 @@ function enemy(e,dt){
   const hover=bat?222+Math.sin(clock*3+e.left)*19:min(240,p.y+25);
   const target=e.t?(bat&&e.done?min(290,e.aim+51):e.alt):hover;
   e.y+=((target)-e.y)*(1-Math.exp(-dt*(bat&&e.done&&e.t?19:7)));e.vy=0}
- if(!e.engaged&&room.fire&&abs(p.x-room.fire)<220&&p.y<60&&!boss)return;
+ function pace(){
+   const range=boss?110:dog?176:138;
+   e.patrol??=e.left%2<1?1:-1;
+   if(e.x>=e.left+range)e.patrol=-1;
+   if(e.x<=e.left-range)e.patrol=1;
+   const speed=dog?87:bat?92:boss?36:53;
+   const next=clamp(e.x+e.patrol*speed*dt,52,right-52);
+   if(room.fire&&abs(next-room.fire)<430)e.patrol=Math.sign(e.x-room.fire)||-1;
+   else e.x=next;
+   e.dir=e.patrol;e.phase+=speed*dt/55;e.moving=true
+  }
+ if(!e.engaged&&room.fire&&abs(p.x-room.fire)<220&&p.y<60&&!boss)return pace();
  const aware=boss||mage||e.elite;
  const visible=e.x>=cam&&e.x<=cam+W&&Y-e.y+pan>0&&Y-e.y+pan<900;
  if(!e.engaged&&(dist>(aware?625:420)||abs(p.y-e.y)>370||(!aware&&!visible))){
-  e.moving=false;return
+  return pace()
  }
  if(dist>(aware?1250:775)||(!aware&&!visible)){
-  e.t=0;e.engaged=false;e.moving=false;return
+  e.t=0;e.engaged=false;return pace()
  }
  e.engaged=true;e.moving=false;
  if(!e.t){
@@ -489,9 +567,9 @@ function swing(dt){
   if(p.dive){p.vy=-1470;sound.play('strike');return}
   const id=run.look.weapon,w=arms[id];
   const reach=w[6]+(heavy?43:launch?22:p.cut===6?14:0);
-  const base=Math.round((power(id,p.stats)+bonus('blade'))*(canHop(id)&&!school().hop?1.1:1));
+  const base=Math.round((forgedPower()+bonus('blade'))*(canHop(id)&&!school().hop?1.1:1));
   const beat=combo[id].indexOf(p.cut)+1;
-  sound.play(w[1],beat,heavy||launch);
+  if(launch||heavy)call(launch?'finish':'strike');sound.play(w[1],beat,heavy||launch);
   if(beat===3&&run.look.kit===0)p.st=min(100,p.st+10);
   if(heavy)burst(2,p.x+p.dir*92,Y-p.y-105,181,p.dir,.22);
   if(launch){
@@ -515,7 +593,7 @@ function swing(dt){
   for(const e of mobs){
    const d=(e.x-p.x)*p.dir;
    if(!e.hp||d< -44||d>reach+(e.type==='whale'?91:0)||abs(e.y-p.y)>(e.type==='whale'?330:150))continue;
-   if(!wound(e,id===0?(heavy?57:launch?34:air?36:22)+p.stats[0]*4+bonus('blade'):Math.round(base*(heavy?2.3:launch?1.52:air?1.35:1)),p.dir,launch?710:0,heavy))break;
+   if(!wound(e,id===0?(heavy?57:launch?34:air?36:22)+p.stats[0]*4+temper("weapon")*5+bonus('blade'):Math.round(base*(heavy?2.3:launch?1.52:air?1.35:1)),p.dir,launch?710:0,heavy))break;
    p.focus=min(mana(p.stats),p.focus+11);if(run.charm===0)p.heal=min(cap(),p.heal+.10);
   }
  }
@@ -563,7 +641,7 @@ function travel(dt,dir){
    p.dive=false;p.swing=0;p.step=0;p.slam=.26;p.delay=.25;freeze=.085;shake=13;
    sound.play('blast',0,true);sound.play('shatter');burst(2,p.x,Y-floor-42,255,1,.32);
    for(const d of [-1,1])burst(1,p.x+117*d,Y-floor-44,333,d,.34);
-   for(const e of mobs)if(e.hp&&abs(e.x-p.x)<256&&abs(e.y-floor)<166)wound(e,Math.round(power(run.look.weapon,p.stats)*1.6)+bonus('blade'),Math.sign(e.x-p.x)||p.dir,532,true);
+   for(const e of mobs)if(e.hp&&abs(e.x-p.x)<256&&abs(e.y-floor)<166)wound(e,Math.round(forgedPower()*1.6)+bonus('blade'),Math.sign(e.x-p.x)||p.dir,532,true);
   }
   if(!p.ground&&p.vy< -265){p.land=.093;sound.play('snow')}
   Object.assign(p,{airCuts:0,vy:0,y:floor,ground:true,grace:.094,jumps:0,jumping:false,air:false,drop:-1});
@@ -604,7 +682,7 @@ function tick(dt){
  if(p.evade&&!p.dive&&p.swing&&p.connected&&p.swing>p.wind+.068&&p.st>=25&&!p.cd&&(p.ground||skill(6)&&!p.air))p.swing=0;
  if(!p.hurt&&!p.dash&&!p.swing&&!p.dive){
   const dc=max(10,25-3*p.stats[4]);
-  if(p.evade&&p.st>=dc&&!p.cd&&(p.ground||skill(6)&&!p.air)){p.air=!p.ground;p.dive=false;p.evade=0;p.evaded=false;p.dash=.2;p.inv=.25;p.cd=run.look.kit===2?.294:.42;p.st-=dc;p.guard=false;sound.play('dodge')}
+  if(p.evade&&p.st>=dc&&!p.cd&&(p.ground||skill(6)&&!p.air)){p.air=!p.ground;p.dive=false;p.evade=0;call('dash');p.evaded=false;p.dash=.2;p.inv=.25;p.cd=run.look.kit===2?.294:.42;p.st-=dc;p.guard=false;sound.play('dodge')}
   else if(!p.guard){
    if(p.buffer&&(p.grace||p.ground||canHop(run.look.weapon)&&school().hop&&p.focus>=24)){
     const second=!p.ground&&!p.grace;
@@ -788,8 +866,20 @@ function platforms(){
 
   const bright=!locked(d)&&won(zone);
   c.save();c.translate(x,y);
-  c.globalAlpha=bright?.95:.6;
-  cell('flame',0,0,-69,92,146,1,.5,.5);cell('flame',0,0,-69,92,146,-1,.5,.5);
+  c.globalAlpha=bright?1:.4;
+  c.drawImage(art.watch,25,0,384,560,-75,-207,150,216);
+  if(bright){
+   const time=age*1.72+d.x;
+   c.save();c.translate(0,-102);c.scale(1,1.91);c.beginPath();c.arc(0,0,34,0,7);c.clip();
+   c.rotate(time*.41);c.globalCompositeOperation='screen';c.globalAlpha=.58+.14*Math.sin(time);
+   c.drawImage(art.watch,145,116,140,261,-48,-48,96,96);c.restore();
+   c.globalCompositeOperation='lighter';
+   for(let i=0;i<6;i++){
+    const t=time+i*Math.PI/3;
+    c.globalAlpha=.45+.28*Math.sin(t*3);
+    c.drawImage(art.watch,207,23,36,49,47*Math.cos(t)-6,85*Math.sin(t)-111,12,18)
+   }
+  }
   c.restore();
 
 
@@ -800,7 +890,7 @@ function displayAction(){
  action.hidden=mode!=='play'||!prompt||!anchor;
  if(action.hidden)return;
  const [x,h]=anchor;
- const rise=prompt==='Rest'?545:prompt==='Enter'?157:100;
+ const rise=prompt==='Rest'?545:prompt==='Enter'?225:prompt==='Free'?164:115;
  const above=abs(x-p.x)<84?Math.max(rise,209+p.y-h):rise;
  const label=(coarse.matches?'':'E  ·  ')+prompt;
  if(action.textContent!==label)action.textContent=label;
@@ -808,12 +898,12 @@ function displayAction(){
  action.style.top=clamp((Y-h+pan-above)*zoom*innerHeight/720,52,innerHeight-64)+'px'
 }
 function render(){
- displayAction();
- if(forge){c.setTransform(S,0,0,S,0,0);c.drawImage(art.vista,0,0,W,720);forge.draw(age,preview);return}
+ displayAction();if(canvas.hidden)return;
+ if(forge){c.setTransform(S,0,0,S,0,0);c.drawImage(art.reach,0,0,1254,623,0,0,W,720);forge.draw(age,preview);return}
  c.setTransform(S*zoom,0,0,S*zoom,0,0);
  const jolt=low?0:shake;c.translate(jolt*(Math.random()-.5),jolt*(Math.random()-.5));
- const vw=max(W*1.15,1190);
- c.drawImage(art[room.scene],-8-(vw-W)*min(1,cam/right),-115+min(110,pan*.12),vw+16,Y+325);
+ const vw=max(W*1.12,1460),sky=room.tier<2?art.reach:art.choir;
+ c.drawImage(sky,0,room.tier%2?629:0,1254,622,-8-(vw-W)*min(1,cam/right),-12+min(9,pan*.05),vw+16,840);
  c.translate(0,pan);
  if(room.scene==='vista')for(let j=0;j<6;j++){prop(3,660+j*1050-cam*.74,278,.68);prop(1,1220+j*1050-cam*.74,445,.57)}
 
@@ -824,15 +914,11 @@ function render(){
  c.drawImage(art.ice,0,0,tile+1,405);c.restore()}
  const mist=c.createLinearGradient(0,235,0,Y);
  mist.addColorStop(0,'#ffffff00');mist.addColorStop(1,'#eff5ff88');c.fillStyle=mist;c.fillRect(0,235,W,Y-235);
- if(mode==='title'||mode==='help'){
-  const tx=W*.78;
-  shadow(tx,120);cell('whale',0,tx,Y,476,476,1,.6,.95);
-  hero(W*.52,Y);return;
- }
  if(room.fire){
   const x=room.fire-cam;
   if(x>-450&&x<W+450){
    c.drawImage(art.shelter,x-435,Y-560,870,580);
+   if(run.smith)c.drawImage(art.watch,446,0,560,546,x+48,Y-190,198,193);
 
   }
  }
@@ -844,7 +930,21 @@ function render(){
   cell('flame',2,rx,Y-5,188,125-rupture.delay*70,1,.5,.63);
  }
  for(const e of mobs)mob(e);
- for(const d of discoveries())loot(d.icon,d.x-cam,Y);
+ // The bodies stay on the ice after their belongings have been recovered.
+ if(zone===0){
+  c.save();c.globalAlpha=.72;
+  if(run.charms.includes(0))c.drawImage(art.watch,0,562,758,462,485-cam-111,Y-131,222,135);
+  if(run.chart)c.drawImage(art.watch,765,553,771,471,room.fire-540-cam-115,Y-137,230,141);
+  c.restore()
+ }
+ for(const d of discoveries()){
+  const x=d.x-cam;
+  if(d.smith)c.drawImage(art.watch,1022,108,514,440,x-84,Y-136,168,144);
+  else if(d.chart)c.drawImage(art.watch,765,553,771,471,x-115,Y-137,230,141);
+  else if(d.charm===0)c.drawImage(art.watch,0,562,758,462,x-111,Y-131,222,135);
+  else {loot(d.icon,x,Y);continue}
+  if(abs(d.x-p.x)>=111)itemArt(d.icon??0,x,Y-165,32+Math.sin(age*3)*3)
+ }
  for(const d of drops)loot(d.item??20,d.x-cam,Y);
  const x=p.x-cam,y=Y-p.y;
  c.save();if(p.ground)c.translate(0,-p.y);shadow(x,59,p.ground?0:p.y);c.restore();
@@ -899,7 +999,7 @@ function hud(W){
  if(noticeTime>0)text(notice,W/2,185,24,'white','center');
 
  }
-init();panel('title');
+init();panel('wake');
 let last=performance.now(),frames=0,mark=last;
 function frame(t){
  const dt=clamp((t-last)/1000,0,.06);last=t;age+=dt;

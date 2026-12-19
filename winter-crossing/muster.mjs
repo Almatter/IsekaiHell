@@ -23,7 +23,7 @@ export function muster(scene,apply,look,existing,currentStats){
  const draft=structuredClone(look);
  scene.classList.add('muster');
  scene.innerHTML=`<div id="forge">
- <div class="stage"><div><small>Winter Crossing &nbsp; / &nbsp; Eclipse</small><h1>THE MUSTER</h1></div>
+ <div class="stage"><div><small>Winter Crossing &nbsp; / &nbsp; Kingdom</small><h1>THE MUSTER</h1></div>
  <canvas id="model" width="820" height="800"></canvas><div id="views" class="tools"></div></div>
  <div class="paper"><div class="identity"><canvas id="face" width="443" height="443"></canvas>
  <label><small>Soldier’s name</small><input type="text" maxlength="20" autocomplete="off" spellcheck="false" id="soldier"><span class="badges" id="badges"></span></label></div>

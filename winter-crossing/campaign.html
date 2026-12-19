@@ -259,6 +259,18 @@
     <div class="dialog-actions"><button id="close-settings" class="primary">Done</button><button id="party-link" hidden>Host co-op</button><button id="stop-coop" hidden>Stop hosting</button><button id="return-title" hidden>Return to title</button></div>
   </dialog>
 </main>
-  <script type="module" src="./game.mjs?v=34"></script>
+  <script>
+const lobby=sessionStorage.getItem('winter-lobby');
+sessionStorage.removeItem('winter-lobby');
+if(lobby==='host'||lobby==='join'){
+ const start=document.getElementById('press-start');
+ const ready=new MutationObserver(()=>{
+  if(start.disabled)return;
+  ready.disconnect();start.click();document.getElementById(lobby).click()
+ });
+ ready.observe(start,{attributes:true,attributeFilter:['disabled']})
+}
+</script>
+<script type="module" src="./game.mjs?v=34"></script>
 </body>
 </html>

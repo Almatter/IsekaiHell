@@ -1,14 +1,15 @@
+import {quests} from './watch-story.mjs?v=19';
 import {rooms,active,routes,contracts,beacons,roll} from './expedition.mjs?v=18';
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=18';
-import {createVoices} from './watch-voice.mjs?v=18';
+import {createVoices} from './watch-voice.mjs?v=19';
 import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=18';
 import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=18';
 import {wardrobe,widths} from './eclipse-style.mjs?v=18';
 import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=18';
 import {disciplines,spell,mana,charms,canHop,equipState} from './disciplines.mjs?v=18';
-import {captainMap} from './fleet-map.mjs?v=18';
+import {captainMap} from './fleet-map.mjs?v=19';
 import {names} from './fleet.mjs?v=18';
 import {createSoundscape} from './audio.mjs?v=18';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
@@ -142,7 +143,9 @@ function enter(i,from=-1){
  shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
  if(!run.seen.includes(i)){
   run.seen.push(i);
-  if(from>=0&&i===7)speech('choir')
+  if(from>=0&&i===7)speech('choir');
+  if(from>=0&&i===5&&!beacons.includes(i))speech('deep');
+  if(from>=0&&i===11)speech(run.coven?'vesra':'boss')
  }
  if(role==='host'&&sectors.has(i)){useSector(sectors.get(i));sectors.delete(i)}
  else if(!run.safe.includes(i))group();
@@ -167,15 +170,24 @@ function unlock(key,id){
  }
  receipt(key==='charms'?charmIcons[id]:22,key==='charms'?charms[id][0]:key==='weapons'?arms[id][0]:suits[id]+' armor','Recovered')
 }
+function rewardStory(id){
+ const q=quests.find(q=>q.id===id);
+ if(!q)return;
+ receipt(id,q.reward,q.effect);
+ if(id===14&&run.charm===0)p.heal=cap();
+ speech(q.voice)
+}
 function resolve(){
  if(!run.safe.includes(zone))run.safe.push(zone);
  if(!won(zone)){
   run.cleared.push(zone);bounty();
+  if(quests.some(q=>q.id===zone)){
+   rewardStory(zone);
+   if(p.hp>0)checkpoint()
+  }
   if(zone>=16)renown(10);
   if(distant)return;
   p.focus=mana(p.stats);
-  if(zone===14)p.heal=cap();
-
   if(zone===11){run.camp=run.home=11;checkpoint();music()}
 
   sound.play('save');
@@ -237,19 +249,20 @@ function interact(){
  const blocked=!!room.fire&&(wait>0||mobs.some(e=>e.hp&&abs(e.x-room.fire)<390)||shots.some(a=>a.e&&abs(a.x-room.fire)<410));
  rest=byFire()&&won(zone)&&!blocked&&p.ground&&!p.swing&&!p.hurt;
  const near=point=>point&&abs(p.x-point[0])<91&&abs(p.y-point[1])<50;
- const find=discoveries().find(({x,chart,smith})=>(!guest()||!chart&&!smith)&&abs(p.x-x)<111&&p.y<50);
+ const find=discoveries().find(({x,chart,smith})=>(!guest()||!chart&&!smith)&&abs(p.x-x)<111&&(chart||p.y<50));
  const cache=near(room.cache)&&!run.caches.includes(zone);
  const seal=!guest()&&zone!==11&&near(room.ledges[0])&&!run.marks.includes(zone);
  const nearby=d=>abs(d.x-p.x)<122&&p.y<75;
  const take=drops.reduce((best,item)=>nearby(item)&&(!best||abs(item.x-p.x)<abs(best.x-p.x))?item:best,null);
  prompt=find?.smith?'Free':find?'Take':cache?'Open':seal||take?'Take':bell?'Ring':rest&&!guest()?'Rest':d&&open&&!locked(d)?'Enter':'';
  anchor=find?[find.x,0]:cache?room.cache:seal?room.ledges[0]:take?[take.x,0]:bell?[bell.x,218]:rest?[room.fire,0]:d?[d.x,d.y]:null;
- if(!press.has('e')||!prompt)return false;
+ // The captain lies across the route. Recover the story map on approach.
+ if(!prompt||(!press.has('e')&&!find?.chart))return false;
  if(find||cache||seal||take){
   if(find){
-   if(find.smith){run.smith=true;run.iron+=3;speech('smith');receipt(0,'Smith rescued','+3 salvage iron')}
+   if(find.smith){run.smith=true;run.iron+=3;speech('smith');checkpoint();receipt(0,'Smith rescued','+3 salvage iron')}
    else if(find.chart){run.chart=true;speech('chart');checkpoint();receipt(23,'Captain’s map','Watchfires marked in gold')}
-   else {unlock('charms',find.charm);if(find.charm===0)speech('cup')}
+   else {unlock('charms',find.charm);if(find.charm===0){speech('cup');checkpoint()}}
   }else if(cache){
    if(guest())session.send({kind:'cache',round});else openCache();
   }else if(seal){
@@ -495,11 +508,15 @@ function receiveParty(m,id){
    }
    if(!first&&!run.chart&&m.chart)speech('chart');
    if(!first&&!run.smith&&m.smith)speech('smith');
+   const newAwards=first?[]:quests.filter(q=>!won(q.id)&&m.cleared.includes(q.id));
+   run.coven=m.coven;
    if(first&&Number.isInteger(m.seed)){run.seed=m.seed;roll(run.seed)}
    const changed=!first&&m.litFire.length>run.litFire.length;
    run.litFire=m.litFire;if(changed)announceFire();
    Object.assign(run,{paid:m.paid,cleared:m.cleared,seen:m.seen,chart:m.chart,smith:m.smith,caches:m.caches,marks:m.marks,camp:m.camp});
+   for(const q of newAwards)rewardStory(q.id);
    if(move){
+    if(!first&&!m.revive&&!m.shelter&&m.zone===11&&!won(11))speech(run.coven?'vesra':'boss');
     round=m.round;enter(m.zone);p.x=m.x;p.y=m.y;p.dir=p.x>right/2?-1:1;cam=clamp(p.x-W*.45,0,max(0,right-W));
     if(m.revive){reviveAt=Infinity;p.hp=hp();p.inv=2;p.focus=mana(p.stats);p.heal=cap();p.st=100;call('rise')}
     netTime=0;syncParty(0);
@@ -563,7 +580,7 @@ function receiveParty(m,id){
 function syncParty(dt){
  if(!session||!connected.size||round<0)return;
  netTime-=dt;if(netTime>0)return;netTime=1/30;
- if(!guest())for(const [id,v] of visits)inSector(v.zone,()=>session.send({kind:'world',...v,seed:run.seed,litFire:run.litFire,paid:run.paid,camp:v.camp??run.camp,seen:run.seen,cleared:run.cleared,chart:!!run.chart,smith:!!run.smith,caches:run.caches,marks:run.marks,mine:rupture,tide:clock,bells:room.tier===2?routes[zone].map(b=>max(0,b.until-clock)):null,
+ if(!guest())for(const [id,v] of visits)inSector(v.zone,()=>session.send({kind:'world',...v,seed:run.seed,coven:run.coven,litFire:run.litFire,paid:run.paid,camp:v.camp??run.camp,seen:run.seen,cleared:run.cleared,chart:!!run.chart,smith:!!run.smith,caches:run.caches,marks:run.marks,mine:rupture,tide:clock,bells:room.tier===2?routes[zone].map(b=>max(0,b.until-clock)):null,
   rows:mobs.map(packMob),loot:drops,bolts:shots.filter(a=>a.e).map(({x,y,d,wave,venom})=>({x,y,d,wave,venom}))},id));
  const bolts=shots.filter(a=>!a.e).map(({x,y,d,basic,staff,magic,art,hue,angle,rank})=>({x,y,d,basic,staff,magic,art,hue,angle,rank}));
  session.send({kind:'hero',round,zone,bolts,precision:p.stats[1],player:'host',...packHero(p,run.look)})
@@ -817,7 +834,7 @@ scene.onclick=e=>{
   }
   if(pending==='guest'){pending='';guestSlot='visitor';guestBase=null;guestLook=draft;startParty('guest',invite);return}
   activeSlot='run';init(false,draft);checkpoint();
-  if(pending==='host'){pending='';startParty('host',makeKey())}
+  if(pending==='host'){pending='';startParty('host',makeKey());speech('opening')}
   else{panel('play');speech('opening')}return
  }
  if(a==='retry'&&session){returnToCamp();return}
@@ -932,14 +949,14 @@ function hurt(e,x,damage){
  }
  damage=Math.round(damage*(1+room.depth*.012+room.tier*.11)*(1-temper('armor')*.06));
  const guard=p.guard&&(x-p.x)*p.dir>=-5;
- const drain=max(8,damage*1.25-3*p.stats[3])*(run.look.kit===1?.75:1);
+ const drain=max(8,damage*1.25-3*p.stats[3])*(run.look.kit===1?.75:1)*(won(13)?.8:1);
  if(guard&&(p.parry>0||p.st>=drain)){
   sound.play('block');burst(2,p.x+p.dir*42,Y-p.y-96,130);
   if(p.parry>0){call('guard');if(run.charm===2)restore(15);if(e.hp>0&&abs(e.x-p.x)<300)wound(e,28,p.dir,0,true);
    else if(e.hp>0&&e.type==='witch'){
     const dx=e.x-p.x,dy=e.y-p.y;
     shots.push({magic:true,art:20,hue:hue(run.look),angle:-Math.atan2(dy,abs(dx)),x:p.x,y:p.y+85,d:Math.sign(dx),v:940,dy:940*dy/abs(dx),range:abs(dx)+135,targets:1,hit:new Set(),power:48})
-   }p.focus=min(mana(p.stats),p.focus+20);say('Counter')}else p.st-=drain;
+   }p.focus=min(mana(p.stats),p.focus+(won(15)?32:20));say('Counter')}else p.st-=drain;
   p.inv=.2;return;
  }
  p.hp=max(0,p.hp-damage);p.guard=false;p.hurt=.28;p.inv=.7;p.step=p.swing=p.dash=0;p.dive=false;p.v=Math.sign(p.x-x)*330;
@@ -1327,7 +1344,7 @@ function tick(dt){
   }
  }
  press.clear();queued-=dt;swing(dt);
- if(!p.swing&&!p.dash&&!p.guard)p.st=min(100,p.st+dt*31);
+ if(!p.swing&&!p.dash&&!p.guard)p.st=min(100,p.st+dt*(won(12)?36:31));
  travel(dt,dir);encounters(dt);
 }
 function encounters(dt){
@@ -1657,7 +1674,7 @@ function hud(W){
   c.fillStyle='#071025db';c.fillRect(22,y-24,244,49);
   itemArt(r.icon,47,y,42);
   text(r.icon===20?'+'+r.label+' renown':r.label,76,y+(r.detail?-2:6),17,'#ffdf95');
-  if(r.detail)text(r.detail,76,y+16,14,'#def5ff');
+  if(r.detail)text(r.detail,76,y+16,r.detail.length>25?11:14,'#def5ff');
   c.restore()
  }
  if(noticeTime>0)text(notice,W/2,185,24,'white','center');

@@ -1,9 +1,10 @@
+import {watchOrders,sideOrders,quests} from './watch-story.mjs?v=19';
 import {rooms,road,active,contracts,beacons} from './expedition.mjs?v=18';
-import {regions,missions} from './fleet.mjs?v=18';
+import {regions} from './fleet.mjs?v=18';
 
 export function captainMap(run,zone,locked){
  const room=rooms[zone],seen=i=>run.seen.includes(i),done=i=>run.cleared.includes(i),litFire=i=>run.litFire.includes(i);
- const known=i=>seen(i)||beacons.includes(i)||rooms[i].doors.some(d=>seen(d.to))||contracts.some(t=>t.id===i);
+ const known=i=>seen(i)||i===4||quests.some(q=>q.id===i)||beacons.includes(i)||rooms[i].doors.some(d=>seen(d.to))||contracts.some(t=>t.id===i);
  const nodes=new Map();
  const bands=regions.map((name,t)=>{
   const row=road.filter(i=>rooms[i].tier===t);
@@ -35,15 +36,15 @@ export function captainMap(run,zone,locked){
    lines.map((l,k)=>'<text text-anchor="middle" y="'+(lines.length===1?6:k*16-2)+'" font-size="15" fill="'+color+'">'+l+'</text>').join('')+
    (icon?'<text x="52" y="-16" text-anchor="middle" font-weight="bold" fill="#ffdd9b" stroke="#08182c" stroke-width="4" paint-order="stroke" font-size="15">'+icon+'</text>':'')+'</g>')
  }
- const final=litFire(11);
+
  const task=done(zone)?beacons.includes(zone)&&!litFire(zone)?'Light the beacon':'Patrol defeated':zone===11?'Defeat the beacon guard':room.hunt?'Slay the vanguard':'Clear the patrol';
  const item=(complete,text)=>'<div class="order'+(complete?' complete':'')+'">'+(complete?'✓ ':'◇ ')+text+'</div>';
- return '<h3>'+(final?'The Kingdom answered':'Light the High Fire')+'</h3><p>'+(final?'The shore watches have seen the warning. The Kingdom is mustering.':'The Horde is marching over the winter ice. The captain marked two relay fires. With both burning, the High Fire can carry the warning to the second continent.')+'</p>'+
+ return watchOrders(run,zone,rooms,beacons)+
  '<div class="sea"><svg viewBox="0 0 1020 525" role="img" aria-label="Captain’s map. You are at '+room.name+'">'+bands.join('')+paths.join('')+labels.join('')+'</svg></div>'+
  '<div class="keyline">✦ Beacon　 ◆ Shelter　 ✓ Cleared　 ? Beyond sight　 ┄ Shortcut</div>'+
  '<div class="split"><article><h2>'+room.name+' · '+task+'</h2>'+room.doors.map(d=>'<div>'+(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+(locked(d)?' · '+locked(d):'')+'</div>').join('')+
- '<h2>Captain’s marks</h2>'+beacons.map(i=>item(litFire(i),rooms[i].name+(i===11?' · High Fire':' · '+rooms[i].biome))).join('')+
+ item(run.smith,'Rescue Oren at Keelbreak · Shelter forge')+
  (done(zone)&&(!beacons.includes(zone)||litFire(zone))?'<p>'+room.line+'</p>':'')+'</article><article><h2>Watch orders · 8 renown each</h2>'+
- contracts.map(t=>item(run.paid.includes(t.id),t.verb+' · '+rooms[t.id].name)).join('')+'<h2>Side passages</h2>'+missions.map(([id,s])=>item(done(id),s)).join('')+
- item(run.marks.length>=5,'Watch seals · '+run.marks.length+' / 5')+'</article></div>'
+ contracts.map(t=>item(run.paid.includes(t.id),t.verb+' · '+rooms[t.id].name)).join('')+
+ item(run.marks.length>=5,'Watch seals · '+run.marks.length+' / 5')+'</article></div>'+sideOrders(run,rooms)
 }

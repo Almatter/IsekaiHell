@@ -76,3 +76,15 @@ main.console section h1{font:italic 600 clamp(26px,3vw,42px)/1.1 Georgia;letter-
 .console .order{padding:4px 0;font-size:14px}
 .console .complete{color:#85dfcb}
 .console.ui-chart p{max-width:80ch}
+
+.ordersheet,.watchQuests{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 16px}
+.ordersheet{background:linear-gradient(120deg,#113451,#091527);border:1px solid #385373;border-left:3px solid #fcce82;padding:12px 18px;align-items:center}
+.ordersheet ul{list-style:none;padding:0;margin:0}
+.ordersheet li{padding:5px 10px;display:flex;gap:10px;color:#adbed1;border-left:2px solid #54728d;font-weight:600}
+.ordersheet li.now{color:#ffdea4;border-color:#ffc765;background:#ffb5541c}
+.ordersheet .met{color:#7ad6c6}
+.console .ordersheet li small{display:block;color:inherit;font-weight:400;letter-spacing:.06em}
+.ordersheet strong,.watchQuests b{color:#ffdc98}
+.watchQuests .trophy{float:right;margin:8px 0;width:62px;height:62px;background-image:url(assets/eclipse/relics.webp);background-size:500% 500%}
+.watchQuests summary{cursor:pointer;color:#8cdafa;padding-top:8px}
+@media(max-width:690px){.ordersheet,.watchQuests{grid-template-columns:1fr}}

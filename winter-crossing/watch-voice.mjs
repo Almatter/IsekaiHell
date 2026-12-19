@@ -1,4 +1,5 @@
-import {lines,durations} from './watch-lines.mjs?v=18';
+import {moments,speakers} from './watch-story.mjs?v=19';
+import {lines,durations} from './watch-lines.mjs?v=19';
 export function createVoices(box,duck){
  const variants={dash:6,hurt:4,finish:4,strike:3},last={};
  const audio=new Audio(),queue=[];
@@ -15,15 +16,18 @@ export function createVoices(box,duck){
   if(story){
    box.replaceChildren();
    const label=document.createElement('b');label.textContent=name;
-   box.append(label,document.createTextNode(lines[key]));box.hidden=false;duck(true)
+   const words=document.createElement('span');words.textContent=lines[key];box.append(label,words);box.hidden=false;duck(true)
   }
   const finish=()=>{if(current===take){stop();next()}};
-  audio.src='./assets/watch/'+id+'.mp3?v=18';
+  audio.src='./assets/watch/'+id+'.mp3?v=19';
   audio.onended=finish;
   timeout=setTimeout(finish,(durations[id]+1.5)*1000);
   if(audio.volume)void audio.play().catch(()=>{})
  }
  function play(key,look,story=false){
+  for(const line of story&&moments[key]||[key])enqueue(line,look,story)
+ }
+ function enqueue(key,look,story){
   if(!key)return;
   const now=performance.now();
   if(!story){
@@ -36,9 +40,9 @@ export function createVoices(box,duck){
     last[key]=i;if(i)key+=i
    }
   }else if(current&&!current.story)stop();
-  const elder=key==='opening'||key==='ending';
-  const id=(elder?4+look.form%2:look.form)+'-'+key;
-  queue.push({key,id,story,name:elder?'Years later':look.name});next()
+  const [speaker,name]=speakers[key]||[look.form,look.name];
+  const id=(speaker===4?4+look.form%2:speaker)+'-'+key;
+  queue.push({key,id,story,name});next()
  }
  function active(on){
   playing=on&&!document.hidden;

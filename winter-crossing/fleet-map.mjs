@@ -2,7 +2,7 @@ import {watchOrders,sideOrders,quests} from './watch-story.mjs?v=19';
 import {rooms,road,active,contracts,beacons} from './expedition.mjs?v=18';
 import {regions} from './fleet.mjs?v=18';
 
-export function captainMap(run,zone,locked){
+export function captainMap(run,zone,locked,party=[]){
  const room=rooms[zone],seen=i=>run.seen.includes(i),done=i=>run.cleared.includes(i),litFire=i=>run.litFire.includes(i);
  const known=i=>seen(i)||i===4||quests.some(q=>q.id===i)||beacons.includes(i)||rooms[i].doors.some(d=>seen(d.to))||contracts.some(t=>t.id===i);
  const nodes=new Map();
@@ -41,10 +41,18 @@ export function captainMap(run,zone,locked){
    (icon?'<text x="52" y="-16" text-anchor="middle" font-weight="bold" fill="#ffdd9b" stroke="#08182c" stroke-width="4" paint-order="stroke" font-size="15">'+icon+'</text>':'')+'</g>')
  }
 
+ const markers=[],counts=new Map();
+ for(const member of party){
+  if(!nodes.has(member.zone))continue;
+  const [x,y]=nodes.get(member.zone),i=counts.get(member.zone)||0;
+  counts.set(member.zone,i+1);
+  markers.push('<g class="partyPin" transform="translate('+(x-52+(i%5)*21)+' '+(y-20-20*Math.floor(i/5))+')"><title>'+member.name+' · '+rooms[member.zone].name+'</title><circle r="11" stroke="#07172e" stroke-width="2" fill="'+member.color+'"/><text y="5" fill="#031327" font-family="system-ui" font-size="15" font-weight="bold" text-anchor="middle">'+member.number+'</text></g>')
+ }
+ const legend=party.map(m=>'<span style="color:'+m.color+'">'+m.number+' · '+m.name+' — '+rooms[m.zone].name+'</span>').join(' &nbsp; ');
  const task=done(zone)?beacons.includes(zone)&&!litFire(zone)?'Light the beacon':'Patrol defeated':zone===11?'Defeat the beacon guard':room.hunt?'Slay the vanguard':'Clear the patrol';
  const item=(complete,text)=>'<div class="order'+(complete?' complete':'')+'">'+(complete?'✓ ':'◇ ')+text+'</div>';
  return watchOrders(run,zone,rooms,beacons)+
- '<div class="sea"><svg viewBox="0 0 1020 525" role="img" aria-label="Captain’s map. You are at '+room.name+'">'+bands.join('')+paths.join('')+labels.join('')+'</svg></div>'+
+ '<div class="sea"><svg viewBox="0 0 1020 525" role="img" aria-label="Captain’s map. You are at '+room.name+'">'+bands.join('')+paths.join('')+labels.join('')+markers.join('')+'</svg><div class="partyKey">'+legend+'</div></div>'+
  '<div class="keyline">✦ Beacon　 ◆ Shelter　 ✓ Cleared　 ? Beyond sight　 ┄ Shortcut</div>'+
  '<div class="split"><article><h2>'+room.name+' · '+task+'</h2>'+room.doors.map(d=>'<div>'+(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+(locked(d)?' · '+locked(d):'')+'</div>').join('')+
  item(run.smith,'Rescue Oren at Keelbreak · Shelter forge')+

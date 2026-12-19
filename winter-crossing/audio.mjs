@@ -143,6 +143,13 @@ export function createSoundscape() {
   const play = (id,step=0,heavy=false) => {
     if (audio?.state !== 'running') return;
     const t = audio.currentTime;
+    if(id==='message'){
+      for(const [i,hz] of [880,1318.51].entries()){
+        cue(hz,.32,'sine',.14,effects,t+i*.105,hz,.006);
+        cue(hz*2,.14,'sine',.024,effects,t+i*.105,hz*2,.004)
+      }
+      return
+    }
     layer(id,t,step,heavy);
     if(id==='bell'){
       grit(.16,'highpass',2350,950,.18,effects,t);

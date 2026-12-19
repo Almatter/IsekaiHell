@@ -1,5 +1,5 @@
-import {awards,elapsed,esc,fame,band} from './crossing-record.mjs';
-import {lines} from './watch-lines.mjs?v=21';
+import {awards,elapsed,esc,fame,band} from './crossing-record.mjs?v=23';
+import {lines} from './watch-lines.mjs?v=23';
 const emblems=[
 'M12 13L33 34M16 8L38 30L39 39L30 37L8 16ZM9 22L22 9M8 8L13 13',
 'M15 16V11Q24 0 33 11V16M11 17H37L33 37H15ZM24 20L20 29L24 33L28 29ZM12 40H36',

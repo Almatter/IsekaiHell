@@ -13,10 +13,10 @@ export const schools=[
  ['Kingdom oathblade',[2,0,0,0,2],0,0,'Light','The title knight. A mobile greatsword fighter in light armor.']
 ];
 export const suits=['Light','Plate','Cloth'],sizes=[1,.88,1.12];
-export const fresh=()=>({name:'Ari',weapon:0,armor:0,size:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
+export const fresh=()=>({name:'',weapon:0,armor:0,size:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
 export function vitality(stats,kit,id){
  const armor=suits[id]??schools[kit][4];
- return armor==='Plate'?126+stats[3]*14:armor==='Cloth'?96+Math.floor(stats.reduce((a,b)=>a+b,0)/5)*10:108+stats[4]*14;
+ return armor==='Plate'?126+stats[3]*14:armor==='Cloth'?96+stats.reduce((a,b)=>a+b,0)*2:108+stats[4]*14;
 }
 export function training(look){
  const stats=[...schools[look.kit][1]];stats[look.point]++;return stats
@@ -33,7 +33,10 @@ export function muster(scene,apply,look,existing,currentStats){
  <div class="bottom"><button data-id="cancel">Cancel</button><button data-do="reset">Reset</button><button class="gold" data-id="deploy">${existing?'Apply colors':'Begin crossing  ›'}</button></div></div></div>`;
  const el=k=>scene.querySelector(k),name=el('#soldier'),scroll=el('.scroll');
  let chosen=existing,tab=existing?1:2,pose=0,dir=1,dirty=true;
- name.value=draft.name;name.readOnly=existing;
+ name.value=existing?draft.name:'';name.readOnly=existing;name.required=!existing;name.placeholder='Enter a name';
+ const named=()=>/[^\s\p{Cf}]/u.test(name.value);
+ const ready=()=>{el('[data-id=deploy]').disabled=!chosen||!named()};
+ name.oninput=ready;
  const button=(k,j,s,on)=>'<button data-do="'+k+'" data-v="'+j+'" aria-pressed="'+on+'">'+s+'</button>';
  const row=(k,list,on)=>list.map((s,i)=>button(k,i,s,on===i)).join('');
  const choices=()=>'<div class="orders">'+schools.map(([label,,,_,armor],i)=>button('kit',i,label+'<span>'+arms[defaults[i]][0]+' · '+armor+'</span>',chosen&&draft.kit===i)).join('')+'</div>';
@@ -43,20 +46,20 @@ export function muster(scene,apply,look,existing,currentStats){
   const kit=schools[draft.kit],stats=existing?currentStats:training(draft),art=spell(draft.weapon,0,0,draft.kit);
   el('#badges').textContent=kit[0]+'   /   '+suits[draft.armor]+' armor   /   '+arms[draft.weapon][0];
   el('.tabs').innerHTML=existing?'':button('tab',2,'Class',tab===2)+button('tab',0,'Looks',tab===0)+button('tab',1,'Colors',tab===1)+'<button data-id="settings">Settings</button>';
-  el('[data-id=deploy]').disabled=!chosen;
+  ready();
   if(!chosen)el('#badges').textContent='Choose a class to begin the crossing';
   el('#views').innerHTML=row('pose',['Stand','Run','Jump','Strike'],pose)+button('turn',0,'↔',dir<0);
   if(tab===0)scroll.innerHTML=button('cover',0,'Title knight',false)+'<h2>Face & hair</h2><div class="row">'+row('form',forms,draft.form)+'</div><h2>Frame</h2><div class="row">'+row('frame',profiles,draft.frame)+'</div><h2>Height</h2><div class="row">'+row('size',['Standard','Short','Tall'],draft.size)+'</div>'+swatches(['Hair','Eyes','Skin']);
   if(existing)scroll.innerHTML='<h2>Equipment colors</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div>'+swatches(['Scarf','Coat','Armor','Trim'])+aura();
   else if(tab===1)scroll.innerHTML='<h2>Full palettes</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div><h2>Uniform</h2>'+swatches(['Scarf','Coat','Armor','Trim'])+aura()+'<h2>Features</h2>'+swatches(['Hair','Eyes','Skin']);
 
-  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<p>'+kit[5]+'</p>'+'<h2>Starting art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate draws health from Vitality, light armor from Speed, cloth from overall grade. Vitality also improves guard.</p>';
+  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<p>'+kit[5]+'</p>'+'<h2>Starting art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP · '+(100+stats[2]*16+(draft.armor===2?30:0))+' focus &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate gains 14 HP per Vitality point. Light gains 14 per Speed point. Cloth gains 2 per point in any stat and grants 30 extra focus.</p>';
  }
  const original=scene.onclick;
  scene.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.id){
-   if(b.dataset.id==='deploy'&&!name.value.trim()){name.focus();name.placeholder='Choose a name';return}
+   if(b.dataset.id==='deploy'&&(!chosen||!named())){name.focus();name.placeholder='Choose a name';return}
    draft.name=name.value.trim();original(e);return
   }
   const k=b.dataset.do,i=+b.dataset.v;
@@ -66,7 +69,7 @@ export function muster(scene,apply,look,existing,currentStats){
   if(k==='pose')pose=i;
   if(k==='turn')dir=-dir;
   if(k==='tab'){tab=i;scroll.scrollTop=0}
-  if(k==='reset'){chosen=existing;Object.assign(draft,structuredClone(look));name.value=look.name}
+  if(k==='reset'){chosen=existing;Object.assign(draft,structuredClone(look));name.value=existing?look.name:''}
   if(k==='kit'){draft.kit=i;draft.armor=suits.indexOf(schools[i][4]);draft.weapon=defaults[i];draft.point=schools[i][2]}
   if(['size','frame','point','form'].includes(k))draft[k]=i;
   if(k==='preset')for(const key of Object.keys(draft.colors))if(!existing||['Scarf','Coat','Armor','Trim'].includes(key))draft.colors[key]=palette(i)[key];

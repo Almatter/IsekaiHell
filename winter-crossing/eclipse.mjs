@@ -1684,7 +1684,7 @@ function cell(name,i,x,y,w,h,d=1,pivot=.5,base=1,rot=0){
 }
 function shadow(x,w,y=0){
  if(room.trial&&x+cam>westIce&&x+cam<eastIce&&y)return;
- c.fillStyle='#10163261';c.beginPath();c.ellipse(x,Y+2,w/(1+y/240),6,0,0,7);c.fill()}
+ c.fillStyle='#10163261';c.beginPath();c.ellipse(x,Y+2,w/(1+max(0,y)/240),6,0,0,7);c.fill()}
 function hero(x,y,frame=run.look.frame,weapon=run.look.weapon,size=run.look.size){
  c.save();c.translate(x,y);c.scale(widths[frame]*sizes[size],sizes[size]);c.scale(p.dir,1);drawSoldier(c,art,p,weapon,age);c.restore()
 }
@@ -1935,7 +1935,16 @@ function render(){
  }
  for(const d of drops)loot(d.item??20,d.x-cam,Y);
  const x=p.x-cam,y=Y-p.y;
- c.save();if(p.ground)c.translate(0,-p.y);if(!room.trial||p.ground||p.x<=westIce||p.x>=eastIce)shadow(x,59,p.ground?0:p.y);c.restore();
+ // Shadow size depends on clearance above the landing surface, not world elevation.
+ if(!room.trial||p.ground||p.x<=westIce||p.x>=eastIce){
+  let surface=0;
+  if(p.ground)surface=p.y;
+  else if(room.hatch&&p.y<0){
+   surface=room.depthFloor;
+   for(const [cx,h,w] of room.steps)if(h<=p.y&&abs(p.x-cx)<w/2)surface=max(surface,h)
+  }
+  c.save();c.translate(0,-surface);shadow(x,59,p.y-surface);c.restore()
+ }
  if(p.snare)stampSnare();
  if(p.dash&&!low){for(let i=0;i<trail.length;i+=5){const a=trail[i];c.globalAlpha=.32*(1-(clock-a.time)/.12);hero(a.x-cam,Y-a.y)}c.globalAlpha=1}
  // Keep large radial casts behind both players so the weapon pose stays readable.
@@ -2019,7 +2028,7 @@ function layout(){
   const tier=side?2:1,width=side?3450:3000;
   const ledges=Array.from({length:7},(_,i)=>[445+i*(side?410:336),[120,233,351,240,125,236,118][(i+path.id)%7],314]);
   const landing=r=>{
-   for(let x=760;x<r.width-180;x+=185)if(r.doors.every(d=>abs(d.x-x)>225)&&abs((r.fire||0)-x)>590&&abs(x-signalFor(r.id))>195&&routes[r.id].every(b=>abs(b.x-x)>150)&&vents[r.id].every(v=>abs(v.x-x)>160))return x;
+   for(let x=760;x<r.width-180;x+=185)if(abs(r.hatch-x)>200&&r.doors.every(d=>abs(d.x-x)>225)&&abs((r.fire||0)-x)>590&&abs(x-signalFor(r.id))>195&&routes[r.id].every(b=>abs(b.x-x)>150)&&vents[r.id].every(v=>abs(v.x-x)>160))return x;
    return 765
   };
   const dest=rooms[exit];
@@ -2560,7 +2569,7 @@ function strait(seed){
   const pool=road.map(i=>rooms[i]).filter(r=>r.tier===tier&&!r.fire&&r.id!==11);
   const parent=pool[(seed>>>(sky?10:3))%pool.length];
   let x=1420;
-  while(x<parent.width-550&&(parent.doors.some(d=>abs(d.x-x)<310)||routes[parent.id].some(b=>abs(b.x-x)<230)||vents[parent.id].some(v=>abs(v.x-x)<260)))x+=195;
+  while(x<parent.width-550&&(abs(parent.hatch-x)<215||parent.doors.some(d=>abs(d.x-x)<310)||routes[parent.id].some(b=>abs(b.x-x)<230)||vents[parent.id].some(v=>abs(v.x-x)<260)))x+=195;
   parent.doors.push({to:id,x,y:0});
   const lineup=sky?[['k',970],['b',1160],['b',2195],['b',3350],['b',4505],['b',5830],['g',6270]]:
    [['g',665],['k',907],['g',1175],['k',5910],['h',6110],['g',6315],['k',6500]];

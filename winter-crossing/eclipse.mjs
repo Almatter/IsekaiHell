@@ -8,13 +8,13 @@ import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedit
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=22';
-import {createVoices} from './watch-voice.mjs?v=27';
-import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
+import {createVoices} from './watch-voice.mjs?v=28';
+import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
 import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=26';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
-import {captainMap} from './fleet-map.mjs?v=24';
+import {captainMap} from './fleet-map.mjs?v=28';
 import {names} from './fleet.mjs?v=18';
 import {createSoundscape} from './audio.mjs?v=24';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
@@ -22,8 +22,8 @@ const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape()
 let c=canvas.getContext('2d',{alpha:false}),forge;
 const art={},key='ih.eclipse.fleet.1',max=Math.max,min=Math.min,abs=Math.abs,clamp=(v,a,b)=>max(a,min(b,v));
 let n=0;
-await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars goblins floes'.split(' ').map(async k=>{
- const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 24';
+await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars goblins floes sky lift'.split(' ').map(async k=>{
+ const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 26';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
 await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/inventory',gloves:'eclipse/gloves',fuller:'eclipse/fuller',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
@@ -32,9 +32,11 @@ art.teeth=new Image();art.teeth.src='./assets/eclipse/iron-teeth.svg';await art.
 art.chart=new Image();art.chart.src='./assets/eclipse/chart.svg';await art.chart.decode();
 setAtlas(art.arts);
 const applyLook=wardrobe(art);
+const trialKey=new URLSearchParams(location.search).get('trial');
+const slice=trialKey==='ice'?29:trialKey==='sky'?30:0;
 let save={};try{save=JSON.parse(localStorage.getItem(key))||{}}catch{}
 let low=!!save.low,show=!!save.show,mute=!!save.mute;
-function persist(){try{localStorage.setItem(key,JSON.stringify({...save,low,show,mute}))}catch{}}
+function persist(){if(slice)return;try{localStorage.setItem(key,JSON.stringify({...save,low,show,mute}))}catch{}}
 const mix=save.mix??={Music:55,Effects:67,Voice:90};
 let hostFrozen=false;
 const choices=['council','lens','lever'];
@@ -182,6 +184,7 @@ function enter(i,from=-1){
  shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
  if(!run.seen.includes(i)){
   run.seen.push(i);
+  if(room.trial&&!slice)speech(i===29?'strait':'skyway');
   if(from>=0&&i===7)speech('choir');
   if(from>=0&&i===5&&!beacons.includes(i))speech('deep');
   if(from>=0&&i===11)speech(run.coven?'vesra':'boss')
@@ -191,6 +194,8 @@ function enter(i,from=-1){
  music();noticeTime=0;
 }
 function locked(d){
+ if(slice)return 'Practice';
+ if(room.trial)return d.returnGate&&!run.caches.includes(zone)?'Recover the case':'';
  if(d.returnOnly&&!won(28))return 'Open from inside';
  if(d.to===28)return '';
  if(zone===28){
@@ -285,7 +290,7 @@ function drawBeacon(){
 }
 function interact(){
  if(offer())return mode!=='play';
- const d=doorway(),open=won(zone)||run.seen.includes(d?.to);
+ const d=!slice&&doorway(),open=won(zone)||run.seen.includes(d?.to);
  const signal=signalX();
  if(!guest()&&signal>0&&won(zone)&&!run.litFire.includes(zone)&&abs(p.x-signal)<145&&p.y<60){
   rest=false;prompt='Light';anchor=[signal,zone===11?405:305];
@@ -477,7 +482,7 @@ function init(resume=false,look=fresh()){
  p.focus=focusMax();p.hp=min(hp(),checkpoint?.hp||hp());p.heal=min(cap(),checkpoint?.heal??cap());clock=checkpoint?.clock||0;hitCount=checkpoint?.hits||0;chain=fade=shake=freeze=noticeTime=wait=0;shots=[];drops=[];fx=[];mobs=[];rest=false;
  enter(run.home);stageTitle=3.2;
 }
-const front=id=>['wake','title','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||id==='settings'&&returnTo!=='pause';
+const front=id=>['practice','wake','title','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||id==='settings'&&returnTo!=='pause';
 let session=null,invite=roomFromLink(location.href),role='',pending='',lobbyNote='',lobbyBack='title',round=0,netTime=0,remoteTarget='',guestShots=[];
 const players=new Map(),connected=new Set();
 const guest=()=>role==='guest';
@@ -568,8 +573,9 @@ function openCache(id){
  if(run.caches.includes(zone))return;
  if(id&&!session.send({kind:'reward',drop:{cache:true}},id))return;
  run.caches.push(zone);bounty();
+ if(room.trial&&!won(zone))resolve()
  if(!id)claim({cache:true});
- renown(3)
+ renown(3);if(room.trial){checkpoint();if(slice)panel('trialDone')}
 }
 function claim(drop){
  if(drop.cache){
@@ -688,7 +694,7 @@ function receiveParty(m,id){
    if(d&&(won(zone)||run.seen.includes(d.to))&&!locked(d)){
     if(d.to===11&&run.history.pursuit==='courier'){run.history.pursuit=null;run.history.missedCourier=true;run.coven=false;publish()}
     transfer(id,d.to,zone);
-    if(!run.seen.includes(d.to)){run.seen.push(d.to);if(d.to===11)speech(run.coven?'vesra':'boss',d.to);if(d.to===7)speech('choir',d.to);if(d.to===5&&!beacons.includes(5))speech('deep',d.to)}
+    if(!run.seen.includes(d.to)){run.seen.push(d.to);if(rooms[d.to].trial)speech(d.to===29?"strait":"skyway",d.to);if(d.to===11)speech(run.coven?'vesra':'boss',d.to);if(d.to===7)speech('choir',d.to);if(d.to===5&&!beacons.includes(5))speech('deep',d.to)}
    }
   }
   if(m.kind==='cache'&&room.cache&&abs(actor.x-room.cache[0])<150&&abs(actor.y-room.cache[1])<88)openCache(id);
@@ -795,6 +801,7 @@ function loadout(){
 }
 let creatorView;
 function panel(id){
+ if(slice&&['wake','title'].includes(id))id='practice';
  if(guest()&&hostFrozen&&choices.includes(mode)&&id==='play'&&!run.history.end)return;
  if(id==='play'&&!slotted().includes(school().selected))school().selected=slotted()[0]??0;
  if(id==='create'&&creatorView){
@@ -864,11 +871,24 @@ function panel(id){
  if(id==='stats'||id==='kit'){
   head=atCamp()?'Shelter':'Character info';tag=p.xp+' renown   ◆   '+schools[run.look.kit][0];
   const tabs='<nav>'+btn('stats','Attributes',id==='stats')+['Equipment','Weapon arts','Healing'].map((name,i)=>btn('page'+i,name,id==='kit'&&i===kitPage)).join('')+'</nav>';
-  body=tabs+(id==='stats'?sheet()+'<p>Vanguards · '+['Reach','Glass','Choir','Anchorfall'].map((name,i)=>((run.history.fronts||[]).includes(i)?'✓ ':'○ ')+name).join(' · ')+'<br>Side missions · '+(quests.filter(q=>won(q.id)).length+Number(!!run.history.sideDone))+'/5 · Pace target '+(road.length*2+10)+' min<br>'+((guest()?hostLook:run.look)?.lastStand?'Last Stand · If the host or solo hero falls fighting the commander, the run ends.':'Standard · Shelter retries enabled.')+'</p>'+rules+'<p>Standing · '+fame[reach(p.xp)]+' · '+p.xp+' held<br>Carry 20 for the rolls or 60 for a proclamation. The balance locks when the commander engages.</p>'+btn('book','Distinctions'):loadout())+'<div class="actions">'+back+(atCamp()&&run.smith?btn('smith','Forge · '+run.iron+' iron'):'')+(run.chart?btn('chart','Map'):'')+'</div>'
+  body=tabs+(id==='stats'?sheet()+'<p>Vanguards · '+['Reach','Glass','Choir','Anchorfall'].map((name,i)=>((run.history.fronts||[]).includes(i)?'✓ ':'○ ')+name).join(' · ')+'<br>Scored orders · '+(questCredits())+'/5 · Pace target '+(road.length*2+10)+' min<br>'+((guest()?hostLook:run.look)?.lastStand?'Last Stand · If the host or solo hero falls fighting the commander, the run ends.':'Standard · Shelter retries enabled.')+'</p>'+rules+'<p>Standing · '+fame[reach(p.xp)]+' · '+p.xp+' held<br>Carry 20 for the rolls or 60 for a proclamation. The balance locks when the commander engages.</p>'+btn('book','Distinctions'):loadout())+'<div class="actions">'+back+(atCamp()&&run.smith?btn('smith','Forge · '+run.iron+' iron'):'')+(run.chart?btn('chart','Map'):'')+'</div>'
  }
  if(id==='restart'){head='New crossing';body='<p>Starting again will replace your shelter save on this device.</p>'+btn('new','Start over')+btn('title','Keep save',true)}
  if(id==='dead'){head='Fallen';tag='The last watch';body='<p>Your unspent renown was lost on the ice. Training endures.</p>'+btn('retry','Rise at shrine',true)+btn('title','Title')}
  if(id==='won'){head='Daybreak';tag='The warning reached the shore';body='<p>The Horde kept marching across the ice. On the second continent, the Kingdom’s soldiers were already taking their places on the wall.</p><h2>'+Math.floor(clock/60)+'m '+Math.floor(clock%60)+'s · '+hitCount+' hits · '+p.xp+' renown</h2><p>Your training and renown are saved at the far shelter.</p>'+btn('play','Explore',true)+btn('title','Title')}
+ if(slice){
+  const trial=rooms[slice];
+  const links=btn('switchTrial',slice===29?'Try Gallows Rise':'Try Splinter Strait')+btn('fullGame','Main game');
+  if(id==='practice'){
+   head=trial.name;tag=trial.biome+'  ◆  Practice';
+   body='<p>Recover the case on the far side. '+(slice===29?'Hold jump to clear the gaps. The water kills.':'Jump off the lifts before they sink into the clouds.')+' Stamina costs +'+trial.tier*5+'%. Your save is untouched.</p><div class="inventory">'+schools.map(([name],kit)=>btn('test'+kit,name)).join('')+'</div><p>'+links+'</p>'
+  }
+  if(id==='pause')body=back+btn('stats','Character info')+btn('settings','Settings')+btn('practice','Change class')+links;
+  if(id==='dead'||id==='trialDone'){
+   tag=trial.name+' · '+elapsed(clock);head=id==='dead'?'Fallen':'Case recovered';
+   body='<p>'+run.history.kills+' foes defeated · '+weariness()+'% extra stamina cost</p>'+btn('test'+run.look.kit,'Run again',true)+btn('practice','Change class')+links
+  }
+ }
  const extra=extraPanel(id);
  if(extra)[head,tag,body]=extra;
  scene.classList.add('console','ui-'+id);if(id==='stats'&&age-restWave<.08)scene.classList.add('resting');
@@ -883,6 +903,7 @@ function panel(id){
  if(['chart','kit','stats','pause'].includes(id))scene.insertAdjacentHTML('beforeend','<button aria-label="Resume" class="exit" data-id="play">×</button>');
 }
 function checkpoint(){
+ if(slice)return;
  if(guest()){
   if(round<0||!guestBase)return;
   const local=structuredClone(guestBase);
@@ -906,7 +927,13 @@ scene.addEventListener('input',e=>{
 scene.onclick=handleMenu;
 function handleMenu(e){
  if(mode==='wake'){sound.start();if(invite)panel('visitor');else panel('title');return}
- const a=e.target.closest('[data-id]')?.dataset.id;if(!a)return;sound.start();if(extraAction(a))return;
+ const a=e.target.closest('[data-id]')?.dataset.id;if(!a)return;sound.start();
+ if(slice){
+  if(a==='fullGame'){location.assign('./');return}
+  if(a==='switchTrial'){location.assign('?trial='+(slice===29?'sky':'ice'));return}
+  if(/^test[0-5]$/.test(a)){practice(+a[4]);return}
+ }
+ if(extraAction(a))return;
  if(a==='resume'){
   if(save.visitor&&save.run){panel('characters');return}
   activeSlot=save.run?'run':'visitor'
@@ -1104,7 +1131,8 @@ function wound(e,dmg,dir,lift=0,strong=false,airHit=false){
   const gearDrop=boss||Math.random()<(e.elite?.26:.085);
   if(gearDrop||value>=3||Math.random()<.13){
    const pool=spoils[e.coven?'coven':e.type],piece=pool[Math.floor(Math.random()*pool.length)];
-   drops.push({uid:++dropId,x:e.x,item:gearDrop?(piece<5?16:17):0,type:gearDrop?(piece<5?'weapons':'armors'):null,index:piece%5})
+   const at=room.trial&&e.x>westIce&&e.x<eastIce?eastIce+160:e.x;
+   drops.push({uid:++dropId,x:at,item:gearDrop?(piece<5?16:17):0,type:gearDrop?(piece<5?'weapons':'armors'):null,index:piece%5})
   }
   if(room.hunt&&e.elite&&!won(zone))resolve();
   if(!distant)sfx('shatter');if(!mobs.some(a=>a.hp>0)){shots=[];if(!distant)music();wait=.95}
@@ -1329,7 +1357,7 @@ function swing(dt){
 }
 
 function travel(dt,dir){
- const ice=zone===16,ride=p.floe;
+ const ice=room.trial,ride=p.floe;
  if(ice&&ride!=null&&p.ground){
   const prev=floe(ride,tide()-dt),now=floe(ride,tide());
   p.x+=now.x-prev.x;p.y=now.h
@@ -1355,6 +1383,7 @@ function travel(dt,dir){
  }
  const prev=p.x;
  p.x=clamp(p.x+p.v*dt,46,right-46);
+ if(ice&&p.y<0&&prev>westIce&&prev<eastIce)p.x=clamp(p.x,westIce+1,eastIce-1);
  if(!p.dash){
   for(const e of mobs){
    if(!e.hp||abs(e.y-p.y)>116)continue;
@@ -1378,12 +1407,12 @@ function travel(dt,dir){
  else p.vy-=dt*(p.vy>0&&!held.has('w')&&p.jumping?3320:1800);
  p.y+=p.vy*dt;
  const water=ice&&p.x>westIce&&p.x<eastIce;
- let floor=water||ice&&old< -1?-Infinity:0;
+ let floor=water?-Infinity:0;
  if(ice&&p.vy<=0&&p.drop===-1)for(let i=0;i<10;i++){
   const f=floe(i,tide());
   if(abs(p.x-f.x)<=f.w/2&&p.y<=f.h&&(ride===i&&p.ground||old>=floe(i,tide()-dt).h-.1)){floor=f.h;p.floe=i;break}
  }
- if(ice&&p.y<=-55&&p.hp){sfx('shatter');fall();return}
+ if(ice&&p.y<=(zone===30?-96:-55)&&p.hp){sfx('shatter');fall();return}
  if(p.vy<=0)for(const [x,h,w] of room.ledges)if(h<=old+.1&&abs(p.x-x)<w*.5+4&&p.drop!==h)floor=max(h,floor);
  let lift=null;
  if(room.tier===3&&p.vy<=0&&p.drop===-1)for(const b of routes[zone]){
@@ -1582,7 +1611,7 @@ function encounters(dt){
    if(before>p.x)e.x=min(right-40,max(e.x,p.x+gap));
    else e.x=max(40,min(e.x,p.x-gap))
   }
-  if(zone===16)e.x=e.left<westIce?min(westIce-62,e.x):max(eastIce+62,e.x);
+  if(room.trial&&e.type!=='bat')e.x=e.left<westIce?min(westIce-62,e.x):max(eastIce+62,e.x);
  }
  shots=shots.filter(a=>{
   a.x+=a.v*a.d*dt;a.y+=(a.dy||0)*dt;
@@ -1608,7 +1637,7 @@ function encounters(dt){
  });
  if(wait>0&&(wait-=dt)<=0){
   wait=0;
-  resolve();
+  if(!room.trial)resolve();
  }
  if(distant)return;
  const target=clamp(p.x-W*.45+clamp(p.v*.11,-58,58),0,max(0,right-W));
@@ -1622,7 +1651,9 @@ function cell(name,i,x,y,w,h,d=1,pivot=.5,base=1,rot=0){
  c.save();c.translate(x,y);c.scale(d,1);c.rotate(rot);
  c.drawImage(im,Math.round(i%cols*sw)+2,Math.floor(i/cols)*sh+2,sw-4,sh-4,-w*pivot,-h*base,w,h);c.restore();
 }
-function shadow(x,w,y=0){c.fillStyle='#10163261';c.beginPath();c.ellipse(x,Y+2,w/(1+y/240),6,0,0,7);c.fill()}
+function shadow(x,w,y=0){
+ if(room.trial&&x+cam>westIce&&x+cam<eastIce&&y)return;
+ c.fillStyle='#10163261';c.beginPath();c.ellipse(x,Y+2,w/(1+y/240),6,0,0,7);c.fill()}
 function hero(x,y,frame=run.look.frame,weapon=run.look.weapon,size=run.look.size){
  c.save();c.translate(x,y);c.scale(widths[frame]*sizes[size],sizes[size]);c.scale(p.dir,1);drawSoldier(c,art,p,weapon,age);c.restore()
 }
@@ -1733,11 +1764,12 @@ function platforms(){
   const [x,h]=room.ledges[0];loot(21,x-cam,Y-h)
  }
  for(const d of room.doors){
+  if(slice)continue;
   const x=d.x-cam,y=Y-d.y;
   if(x< -80||x>W+80)continue;
 
   const bright=!locked(d)&&(won(zone)||run.seen.includes(d.to));
-  const label=rooms[d.to].name;
+  const label=rooms[d.to].trial?'◆ '+rooms[d.to].name:rooms[d.to].name;
   c.save();c.font='bold 19px Georgia';c.textAlign='center';
   const w=min(244,Math.ceil(c.measureText(label).width)+32);
   const cx=clamp(x,w/2+6,W-w/2-6),cy=y-229;
@@ -1814,17 +1846,18 @@ function render(){
  c.setTransform(S*zoom,0,0,S*zoom,0,0);
  const jolt=low?0:shake;c.translate(jolt*(Math.random()-.5),jolt*(Math.random()-.5));
  const vw=max(W*1.12,1460),sky=room.tier<2?art.reach:art.choir;
- c.drawImage(sky,0,room.tier%2?629:0,1254,622,-8-(vw-W)*min(1,cam/right),-12+min(9,pan*.05),vw+16,840);
+ if(zone===30)c.drawImage(art.sky,-8-(vw-W)*cam/right,-14,vw+16,860);
+ else c.drawImage(sky,0,room.tier%2?629:0,1254,622,-8-(vw-W)*min(1,cam/right),-12+min(9,pan*.05),vw+16,840);
  c.fillStyle=['#0a142937','#08173158','#100e2e39','#0b102241'][room.tier];c.fillRect(-10,-12,W+20,840);
  c.translate(0,pan);
  if(room.scene==='vista')for(let j=0;j<6;j++){prop(3,660+j*1050-cam*.74,278,.68);prop(1,1220+j*1050-cam*.74,445,.57)}
 
  if(room.scene==='vista')for(let j=0;j<6;j++)prop(0,1320+j*1230-cam,490,.89);
- if(zone===16){
-  c.save();c.beginPath();c.rect(-20,0,westIce-cam+20,1200);c.rect(eastIce-cam,0,W+20+cam-eastIce,1200);c.clip();floorArt();c.restore();soundArt()
+ if(room.trial){
+  c.save();c.beginPath();c.rect(-20,0,westIce-cam+20,1200);c.rect(eastIce-cam,0,W+20+cam-eastIce,1200);c.clip();floorArt();c.restore();if(zone===30)skyArt();else soundArt()
  }else floorArt();
  const mist=c.createLinearGradient(0,235,0,Y);
- mist.addColorStop(0,'#ffffff00');mist.addColorStop(1,['#c7ccff60','#56e0e444','#ecd8ff4d','#ff98662e'][room.tier]);c.fillStyle=mist;c.fillRect(0,235,W,Y-235);
+ mist.addColorStop(0,'#ffffff00');mist.addColorStop(1,zone===30?'#c7ccff00':['#c7ccff60','#56e0e444','#ecd8ff4d','#ff98662e'][room.tier]);c.fillStyle=mist;c.fillRect(0,235,W,Y-235);
  if(room.fire){
   const x=room.fire-cam;
   if(x>-450&&x<W+450){
@@ -1860,7 +1893,7 @@ function render(){
  }
  for(const d of drops)loot(d.item??20,d.x-cam,Y);
  const x=p.x-cam,y=Y-p.y;
- c.save();if(p.ground)c.translate(0,-p.y);shadow(x,59,p.ground?0:p.y);c.restore();
+ c.save();if(p.ground)c.translate(0,-p.y);if(!room.trial||p.ground||p.x<=westIce||p.x>=eastIce)shadow(x,59,p.ground?0:p.y);c.restore();
  if(p.snare)stampSnare();
  if(p.dash&&!low){for(let i=0;i<trail.length;i+=5){const a=trail[i];c.globalAlpha=.32*(1-(clock-a.time)/.12);hero(a.x-cam,Y-a.y)}c.globalAlpha=1}
  // Keep large radial casts behind both players so the weapon pose stays readable.
@@ -1930,7 +1963,7 @@ const crown=rooms[11],baseLedges=crown.ledges.slice(),baseRoutes=routes[11].slic
 function resetRoad(seed){
  rooms.length=28;routes.length=28;vents.length=28;
  crown.ledges=baseLedges.slice();routes[11]=baseRoutes.slice();vents[11]=[];
- const result=roll(seed);strait();return result
+ const result=roll(seed);strait(seed);return result
 }
 function layout(){
  const h=run.history,[path,,arena]=h.events;
@@ -1948,10 +1981,10 @@ function layout(){
   origin.doors.push({to:28,x:landing(origin),y:0});
   dest.doors.push({to:28,x:landing(dest),y:0,returnOnly:true});
   const pack=['hffs','bwhbw','shsb','bwbfs','ssfh','bshww','fwhs','wwwbh'][path.id*2+side];
-  rooms.push({id:28,name:tales[path.id][7+side],depth:origin.depth+1,width,tier,scene:side?'abbey':'grotto',biome:side?'Hollow Choir':'Glass Below',snow:0,
+  rooms[28]=({id:28,name:tales[path.id][7+side],depth:origin.depth+1,width,tier,scene:side?'abbey':'grotto',biome:side?'Hollow Choir':'Glass Below',snow:0,
    line:side?'The stolen record was sealed beneath the ice.':'The last footsteps led back toward the watch.',
    doors:[{to:path.zone,x:110,y:0},{to:exit,x:width-110,y:0}],ledges,cache:ledges[2],captain:pack.length-1,lineup:[...pack].map((k,i)=>[k,850+i*432])});
-  Object.assign(rooms[28].doors[0],descent(rooms[28]));routes.push([]);vents.push([{x:1520,acid:!side,offset:.6}]);active.push(28)
+  Object.assign(rooms[28].doors[0],descent(rooms[28]));routes[28]=[];vents[28]=[{x:1520,acid:!side,offset:.6}];active.push(28)
  }
  crown.ledges=baseLedges.slice();routes[11]=baseRoutes.slice();vents[11]=[];
  if(arena.choice===null)return;
@@ -2099,7 +2132,7 @@ function complete(companion){
   if(r.rank===2)feats.push(9);
   if(r.account==='proof')feats.push(11)
  }else if(companion&&present&&r.fate!=='defeat')feats.push(8);
- const record={...r,stages:road.length,quests:quests.filter(q=>won(q.id)).length+Number(!!h.sideDone),fronts:h.fronts?.length||0,maxed:p.stats.filter(v=>v>=5).length,lastStand:!!(companion?hostLook:run.look)?.lastStand,title:companion?'Witness · '+r.title:r.title,companion,party:companion?'Companion · '+personal.join:h.party?'Co-op host':'Solo',
+ const record={...r,stages:road.length,quests:questCredits(),fronts:h.fronts?.length||0,maxed:p.stats.filter(v=>v>=5).length,lastStand:!!(companion?hostLook:run.look)?.lastStand,title:companion?'Witness · '+r.title:r.title,companion,party:companion?'Companion · '+personal.join:h.party?'Co-op host':'Solo',
   name:run.look.name,look:structuredClone(run.look),build:schools[run.look.kit][0]+'   /   '+arms[run.look.weapon][0]+'   /   '+suits[run.look.armor]+' / '+technique(run.look).split(' · ')[0],
   feats,badge:book.selected,falls:stats.falls,earned:stats.earned,lost:stats.lost,spent:stats.spent,upgrades:stats.upgrades,
   carried:companion?personal.carried??p.xp:h.carried,kills:h.kills,seed:run.seed,enemy:run.coven?'Vesra':'Drowned Executioner',
@@ -2387,7 +2420,10 @@ function healingPage(){
 
 const finishURL='https://winter-crossing-honors.handy-staircase.workers.dev/finishes';
 let leaders,position=-1;
-const rules='<details><summary>How to earn 100 points</summary><p>Light the beacon (20). Defeat a vanguard in each region (5 each). Complete the four side missions and the optional passage (4 each). Pace starts at 20. Allow two minutes per main stage plus ten minutes, then lose one point per two minutes started. Survival starts at 10, minus two per fall. Restraint starts at 10, minus two per A-grade attribute. Any class can earn S.</p><p>S 100 · A 90+ · B 80+ · C 70+ · D 60+ · E below 60 · F defeat</p></details>';
+function questCredits(){
+ return quests.filter(q=>won(q.id)&&(q.id!==13||won(29))&&(q.id!==15||won(30))).length+Number(!!run.history.sideDone)
+}
+const rules='<details><summary>How to earn 100 points</summary><p>Light the beacon (20). Defeat a vanguard in each region (5 each). Complete the four side orders and the optional passage (4 each). For score credit, pair the Ossuary with the Splinter Strait case and the Bell Loft with the Gallows Rise case. Gear rewards are immediate. Pace starts at 20. Allow two minutes per main stage plus ten minutes, then lose one point per two minutes started. Survival starts at 10, minus two per fall. Restraint starts at 10, minus two per A-grade attribute. Any class can earn S.</p><p>S 100 · A 90+ · B 80+ · C 70+ · D 60+ · E below 60 · F defeat</p></details>';
 function breakdown(r){
  return '<h2>'+rating(r)+'</h2><p>'+Object.entries(points(r)).map(([k,v])=>k+' '+v+'/'+maximum[k]).join(' · ')+'</p><p>'+(r.lastStand?'Last Stand':'Standard')+' · Full pace bonus through '+par(r)+' min</p>'+rules
 }
@@ -2464,16 +2500,34 @@ function useTechnique(){
 // Both collision and painting sample the same party tide, even on a remote shore.
 const westIce=1490,eastIce=5610;
 function floe(i,t){
+ if(zone===30){
+  const fixed=i%2===0;
+  return {x:1810+385*i,h:fixed?42:11+130*Math.cos(t*1.22+i*2.17),w:fixed?268:246,fixed}
+ }
  const a=i*2.41+t*(.94+i%3*.19);
  return {x:1810+385*i+Math.sin(a)*51,h:41+[0,30,10,43,4][i%5]+19*Math.cos(a*1.27),w:[250,222,263,236][i%4]}
 }
-function strait(){
- const r=rooms[16];
- r.name='Splinter Strait';r.snow=.74;r.scene='sound';r.line='The sea split beneath us. We crossed on the drifting ice.';
- r.ledges=[[495,110,280],[878,219,270],[6105,116,315],[6440,227,260]];
- r.cache=r.ledges[3];routes[16]=[];
- const n=r.lineup.length;
- r.lineup=r.lineup.map((pair,i)=>[i===0||i===n-1?'g':i===1||i===n-2?'k':pair[0],i<3?680+i*264:5890+(i-3)*850/(n-4)]);
+function strait(seed){
+ // Reserve 28 for the branching story passage. Trials never enter the critical path.
+ routes[28]=[];vents[28]=[];
+ for(const id of [29,30]){
+  const sky=id===30,tier=sky?3:1;
+  const pool=road.map(i=>rooms[i]).filter(r=>r.tier===tier&&!r.fire&&r.id!==11);
+  const parent=pool[(seed>>>(sky?10:3))%pool.length];
+  let x=1420;
+  while(x<parent.width-550&&(parent.doors.some(d=>abs(d.x-x)<310)||routes[parent.id].some(b=>abs(b.x-x)<230)||vents[parent.id].some(v=>abs(v.x-x)<260)))x+=195;
+  parent.doors.push({to:id,x,y:0});
+  const lineup=sky?[['k',970],['b',1160],['b',2195],['b',3350],['b',4505],['b',5830],['g',6270]]:
+   [['g',665],['k',907],['g',1175],['k',5910],['h',6110],['g',6315],['k',6500]];
+  if(seed&4)lineup.at(-1)[0]=sky?'b':'g';
+  lineup.forEach((pair,j)=>pair[1]+=((seed>>>(3*j))%127)-63);
+  rooms[id]={id,tier,depth:parent.depth+1,biome:parent.biome,width:7100,trial:true,
+   name:sky?'Gallows Rise':'Splinter Strait',scene:sky?'sky':'sound',snow:sky?.19:0,
+   line:sky?'The lift crew cut the brakes to keep the Horde off the tower.':'We took back the flares the knife gang stole.',
+   ledges:[[495,110,280],[878,219,270],[6105,116,315]],cache:[6630,0,200],lineup,captain:-1,
+   doors:[{to:parent.id,x:115,y:0},{to:parent.id,x:6970,y:0,returnGate:true}]};
+  routes[id]=[];vents[id]=[];active.push(id)
+ }
  for(const id of [1,2,4,7,10,20,23,25,27]){
   const pack=rooms[id].lineup;
   pack[1][0]='g';pack[pack.length-2][0]='k'
@@ -2489,7 +2543,7 @@ function soundArt(){
  c.globalAlpha=.37;
  for(let j=0;j<155;j+=low?6:3){
   const wave=9*Math.sin(j*.38+t*2)+6*Math.sin(j*2-t);
-  c.drawImage(art.reach,8,486-j*.8,1228,4,-30-cam*.04+wave,Y+55+j,W+375,low?6:3)
+  c.drawImage(art.reach,8,1115-j*.8,1228,4,-30-cam*.04+wave,Y+55+j,W+375,low?6:3)
  }
  c.globalAlpha=1;
  // Narrow bands of reflected sky over the deep channel.
@@ -2567,6 +2621,34 @@ function drawFae(e,x,y,d){
  }
  c.drawImage(art.goblins,sx,sy,w,h,-anchor,-h,w,h);
  c.restore()
+}
+function practice(kit){
+ const look={...fresh(),name:'Watch',kit,weapon:defaults[kit],armor:suits.indexOf(schools[kit][4]),point:schools[kit][2],form:slice===29?3:2};
+ voices.reset();init(false,look);
+ enter(slice,rooms[slice].doors[0].to);panel('play');
+ if(!heard.has(slice)){heard.add(slice);speech(slice===29?'strait':'skyway')}
+}
+const heard=new Set();
+function skyArt(){
+ const t=tide();
+ for(let i=0;i<10;i++){
+  const {x,h,w,fixed}=floe(i,t),u=x-cam,y=Y-h;
+  if(u< -190||u>W+190)continue;
+  c.save();
+  for(const d of [-1,1])c.drawImage(art.crossings,695,606,42,382,u+d*(w/2-8)-9,y-980,18,992);
+  if(fixed)c.filter='saturate(.58) hue-rotate(155deg)';
+  else if(h<10&&Math.sin(t*1.22+i*2.17)>0)c.filter='hue-rotate(-32deg) brightness('+(1.45+.4*Math.cos(t*16))+')';
+  c.drawImage(art.lift,u-w/2-7,y-6,w+14,w*.245);
+  c.restore()
+ }
+ const fog=c.createLinearGradient(0,Y+28,0,Y+174);
+ fog.addColorStop(0,'#451b4d00');fog.addColorStop(.55,'#452948cc');fog.addColorStop(1,'#1c1232');
+ c.fillStyle=fog;c.fillRect(0,Y+28,W,260);
+ if(!low)for(let j=0;j<60;j++){
+  const p=(t*.37+j*.61)%1;
+  c.fillStyle='rgba(255,186,128,'+(.62*Math.sin(p*Math.PI))+')';
+  c.fillRect((j*167+8200-cam*.7+p*102)%(W+90),Y+186-p*195,2,4)
+ }
 }
 init();panel('wake');
 let last=performance.now(),frames=0,mark=last,rosterTime=0;

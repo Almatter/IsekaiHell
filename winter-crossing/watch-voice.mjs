@@ -1,5 +1,5 @@
 import {moments,speakers} from './watch-story.mjs?v=24';
-import {lines,durations} from './watch-lines.mjs?v=27';
+import {lines,durations} from './watch-lines.mjs?v=28';
 export function createVoices(box,duck,portrait){
  const variants={dash:6,hurt:4,finish:4,strike:3},last={};
  const audio=new Audio(),queue=[];

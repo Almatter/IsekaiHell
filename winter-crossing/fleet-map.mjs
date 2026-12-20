@@ -4,7 +4,7 @@ import {regions} from './fleet.mjs?v=18';
 
 export function captainMap(run,zone,locked,party=[]){
  const room=rooms[zone],seen=i=>run.seen.includes(i),done=i=>run.cleared.includes(i),litFire=i=>run.litFire.includes(i);
- const known=i=>seen(i)||i===4||quests.some(q=>q.id===i)||beacons.includes(i)||rooms[i].doors.some(d=>seen(d.to))||contracts.some(t=>t.id===i);
+ const known=i=>rooms[i].trial||seen(i)||i===4||quests.some(q=>q.id===i)||beacons.includes(i)||rooms[i].doors.some(d=>seen(d.to))||contracts.some(t=>t.id===i);
  const nodes=new Map();
  const bands=regions.map((name,t)=>{
   const row=road.filter(i=>rooms[i].tier===t);
@@ -19,6 +19,12 @@ export function captainMap(run,zone,locked,party=[]){
  if(rooms[28]){
   const [x,y]=nodes.get(rooms[28].doors[0].to);
   nodes.set(28,[x>500?855:165,y+54])
+ }
+ for(const i of [29,30]){
+  if(!rooms[i])continue;
+  const [x,y]=nodes.get(rooms[i].doors[0].to);
+  const available=Array.from({length:6},(_,j)=>105+j*162).filter(u=>[...nodes.values()].every(([v,w])=>Math.abs(w-y-54)>44||Math.abs(u-v)>139));
+  nodes.set(i,[available.sort((a,b)=>Math.abs(a-x)-Math.abs(b-x))[0]??x,y+54])
  }
  const paths=[],labels=[];
  for(const i of active){
@@ -49,12 +55,13 @@ export function captainMap(run,zone,locked,party=[]){
   markers.push('<g class="partyPin" transform="translate('+(x-52+(i%5)*21)+' '+(y-20-20*Math.floor(i/5))+')"><title>'+member.name+' · '+rooms[member.zone].name+'</title><circle r="11" stroke="#07172e" stroke-width="2" fill="'+member.color+'"/><text y="5" fill="#031327" font-family="system-ui" font-size="15" font-weight="bold" text-anchor="middle">'+member.number+'</text></g>')
  }
  const legend=party.map(m=>'<span style="color:'+m.color+'">'+m.number+' · '+m.name+' — '+rooms[m.zone].name+'</span>').join(' &nbsp; ');
- const task=done(zone)?beacons.includes(zone)&&!litFire(zone)?'Light the beacon':'Patrol defeated':zone===11?'Defeat the beacon guard':room.hunt?'Slay the vanguard':'Clear the patrol';
+ const task=room.trial?(done(zone)?'Case recovered':'Recover the far case'):done(zone)?beacons.includes(zone)&&!litFire(zone)?'Light the beacon':'Patrol defeated':zone===11?'Defeat the beacon guard':room.hunt?'Slay the vanguard':'Clear the patrol';
  const item=(complete,text)=>'<div class="order'+(complete?' complete':'')+'">'+(complete?'✓ ':'◇ ')+text+'</div>';
  return watchOrders(run,zone,rooms,beacons)+
  '<div class="sea"><svg viewBox="0 0 1020 525" role="img" aria-label="Captain’s map. You are at '+room.name+'">'+bands.join('')+paths.join('')+labels.join('')+markers.join('')+'</svg><div class="partyKey">'+legend+'</div></div>'+
  '<div class="keyline">✦ Beacon　 ◆ Shelter　 ✓ Cleared　 ? Beyond sight　 ┄ Shortcut</div>'+
  '<div class="split"><article><h2>'+room.name+' · '+task+'</h2>'+room.doors.map(d=>'<div>'+(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+(locked(d)?' · '+locked(d):'')+'</div>').join('')+
+ '<h2>Optional crossings</h2>'+[29,30].map(i=>item(done(i),rooms[i].name+' · from '+rooms[rooms[i].doors[0].to].name+' · recover the far case for 3 iron and 13 renown. Pair with '+(i===29?'the Ossuary':'the Bell Loft')+' for score credit.')).join('')+
  item(run.smith,'Rescue Oren at Keelbreak · Shelter forge')+
  (done(zone)&&(!beacons.includes(zone)||litFire(zone))?'<p>'+room.line+'</p>':'')+'</article><article><h2>Watch orders · 8 renown each</h2>'+
  contracts.map(t=>item(run.paid.includes(t.id),t.verb+' · '+rooms[t.id].name)).join('')+

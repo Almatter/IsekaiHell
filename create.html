@@ -98,8 +98,8 @@
         <div class="form-grid two">
           <label>Size<select id="sizeSelect"></select><small id="sizeNote"></small></label>
           <label>Earned Points (including Scoop carry-in)<input id="earnedPoints" type="number" min="0" step="1" value="0"><small>Enter all earned points, including points brought in from a scooped character. These count toward Standing and the spendable budget; do not also add them to starting points. Size bonuses are added automatically.</small></label>
-          <label>Evolution Path<select id="evolutionPath"><option value="variant">Variant</option><option value="native">Native</option><option value="hybrid">Hybrid / Mixed Race</option></select></label>
-          <label>Recorded Evolution Tier<select id="evolutionTier"><option value="mundane">Mundane</option><option value="intermediate">Intermediate</option><option value="ascended">Ascended</option></select><small>Record an approved evolution here. This does not grant evolution perks automatically.</small></label>
+          <label>Evolution Path<select id="evolutionPath" class="no-enhance"><option value="variant">Variant</option><option value="native">Native</option><option value="hybrid">Hybrid / Mixed Race</option></select><small>Choose the racial path separately from the evolution tier below. Switching to Variant uses your own race build.</small></label>
+          <label>Recorded Evolution Tier<select id="evolutionTier" class="no-enhance"><option value="mundane">Mundane</option><option value="intermediate">Intermediate</option><option value="ascended">Ascended</option></select><small>Record an approved evolution here. This does not grant evolution perks automatically.</small></label>
           <label>World Race Template<select id="raceTemplateSelect"><option value="">Custom / write-in race</option></select><small>Selecting a known world race links its setting profile and creation requirements to the build.</small></label>
           <label>Primary Racial Tree<select id="treeSelect"></select><small id="treeWarning"></small></label>
           <label id="freeAreaKnowledgeWrap" class="hidden">Free Area Knowledge<input id="freeAreaKnowledgeDetail" autocomplete="off" placeholder="Ryke / Ryken, Republic / Nan Gau..."><small>World Natives receive Area Knowledge for free, but the area and specific locale still need to be named.</small></label>
@@ -367,7 +367,7 @@
   <script src="js/transformation.js?v=0.12.2"></script>
   <script src="js/site-shell.js?v=fx-only"></script>
   <script src="js/character-data.js?v=registry-roleplayer"></script>
-  <script src="js/app.js?v=registry-roleplayer"></script>
+  <script src="js/app.js?v=race-path-fixes"></script>
   <script src="js/header-layout.js"></script>
 </body>
 </html>

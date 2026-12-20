@@ -187,7 +187,7 @@ function bindGlobal(){
   $('#originChoices').on('click','.choice-card',function(){state.origin.type=$(this).data('origin');if(state.origin.evolutionPath==='variant')state.origin.perk='Chosen Path';renderAll()});
   $('#sizeSelect').on('change',function(){state.origin.size=this.value;renderAll()});
   $('#earnedPoints').on('input change',function(){state.earnedPoints=pointAmount(this.value);renderAll()});
-  $('#evolutionPath').on('change',function(){state.origin.evolutionPath=this.value;if(this.value==='variant')state.origin.perk='Chosen Path';else if(this.value==='hybrid')state.origin.perk='Born For These';else state.origin.perk='';renderAll()});
+  $('#evolutionPath').on('change',function(){setEvolutionPath(this.value);renderAll()});
   $('#evolutionTier').on('change',function(){state.origin.evolutionTier=this.value;renderAll()});
   $('#raceTemplateSelect').on('change',function(){selectRaceTemplate(this.value,true)});
   $('#raceSearch').on('input',renderRaceCatalog);
@@ -854,6 +854,18 @@ function raceById(id){return RACES.find(r=>r.id===id)||null}
 function recognizedRaceByName(name){const key=normalizedRaceName(name);if(!key)return null;return RACES.find(r=>[r.name,...(r.aliases||[])].some(a=>normalizedRaceName(a)===key))||null}
 function activeRaceTemplate(){return state.origin.customRace?null:raceById(state.origin.raceId)||recognizedRaceByName(state.identity.raceTitle)}
 function raceParentTrees(race){if(!race)return[];const hay=(race.requirements||[]).join(' ');return ['Prime','Beast','Fae','Monster','Construct'].filter(t=>new RegExp('\\b'+t+'\\b','i').test(hay))}
+function setEvolutionPath(path){
+  if(!['variant','native','hybrid'].includes(path)||path===state.origin.evolutionPath)return;
+  const template=activeRaceTemplate();
+  state.origin.evolutionPath=path;
+  state.origin.perk=path==='variant'?'Chosen Path':path==='hybrid'?'Born For These':'';
+  if(path!=='hybrid')state.origin.parents=[];
+  if(template&&(path==='variant'||(template.tree==='Hybrid')!==(path==='hybrid'))){
+    state.origin.raceId='';
+    state.origin.customRace=true;
+    state.origin.raceOverrideReason='';
+  }
+}
 function selectRaceTemplate(id,updateTitle){
   const r=raceById(id);
   state.origin.raceId=r?.id||'';
@@ -878,7 +890,22 @@ function raceRequirementChecks(race){
   const magicReq=full.match(/(\d+)\s+magic skills?\/affinities/gi);if(magicReq){const n=Number(magicReq[0].match(/\d+/)[0]);add(countCategory('Magic')+state.affinities.length>=n,`${n} magic skills/affinities`)}
   const martialReq=full.match(/(\d+)\s+martial skills?\/techniques/gi);if(martialReq){const n=Number(martialReq[0].match(/\d+/)[0]);add(countCategory('Martial')+state.techniques.length>=n,`${n} martial skills/techniques`)}
   // Exact, high-confidence skill requirements found at the beginning of a requirement line.
-  const defs=SKILLS.slice().sort((a,b)=>b.name.length-a.name.length);for(const line of lines){const c=line.replace(/\([^)]*pts?[^)]*\)/ig,'').replace(/\([^)]*\)/g,'').trim();if(/^(Total Cost|Evolves into|Titles?:|Features?:|Stats?:|Skills?:|Choose|Perk|or\b)/i.test(c))continue;let matched=false;for(const d of defs){const base=d.name.replace(/\[[^\]]+\]/g,'').replace(/\([^)]*\)/g,'').trim();if(base.length<3)continue;const re=new RegExp('^'+base.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:\\s+\\[[^\\]]+\\])?\\s*(?:-|:)?\\s*([FEDCBAS])\\b','i');const mm=c.match(re);if(mm){const g=bestSkillGrade(base,raceSkills)||bestSkillGradeExact(d.name,raceSkills);add(!!g&&atLeast(g,mm[1].toUpperCase()),`${base} ${mm[1].toUpperCase()}`);matched=true;break}}if(matched)continue;if(/^\[(.+?)\].*Affinity\s*(?:-|:)?\s*([FEDCBAS])\b/i.test(c)){const mm=c.match(/Affinity\s*(?:-|:)?\s*([FEDCBAS])\b/i);add(state.affinities.some(a=>atLeast(a.grade,mm[1].toUpperCase())),`Affinity ${mm[1].toUpperCase()}`);continue}if(/^\[[^\]]+\]|^(Natural|Special|Heightened|Sixth|Flight|Darkvision|Wings|Tail|Horns|Scales)/i.test(c))manual.push(c)}
+  const defs=SKILLS.slice().sort((a,b)=>b.name.length-a.name.length);for(const line of lines){const c=line.replace(/\([^)]*pts?[^)]*\)/ig,'').replace(/\([^)]*\)/g,'').trim();
+    const gear=/^(?:Items?|Equipment):\s*(.*)$/i.exec(c);
+    if(gear){
+      const requirement=gear[1];
+      if(!requirement)continue;
+      const options=requirement.split(/\s+or\s+/i).map(option=>/^Natural (Weapons?|Armor)(?:\s+\[[^\]]+\])?\s+([FEDCBAS])$/i.exec(option.trim()));
+      if(options.every(Boolean)){
+        const pass=options.some(option=>{
+          const types=/^armor$/i.test(option[1])?['natural-light','natural-heavy']:['natural-melee','natural-ranged'];
+          return state.equipment.some(row=>equipmentTypeIds(row).some(type=>types.includes(type))&&atLeast(row.grade,option[2].toUpperCase()));
+        });
+        add(pass,requirement);
+      }else manual.push(c);
+      continue;
+    }
+    if(/^(Total Cost|Evolves into|Titles?:|Features?:|Stats?:|Skills?:|Choose|Perk|or\b)/i.test(c))continue;let matched=false;for(const d of defs){const base=d.name.replace(/\[[^\]]+\]/g,'').replace(/\([^)]*\)/g,'').trim();if(base.length<3)continue;const re=new RegExp('^'+base.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=\\s|\\[|[-:]|$)(?:\\s+\\[[^\\]]+\\])?\\s*(?:-|:)?\\s*([FEDCBAS])\\b','i');const mm=c.match(re);if(mm){const g=bestSkillGrade(base,raceSkills)||bestSkillGradeExact(d.name,raceSkills);add(!!g&&atLeast(g,mm[1].toUpperCase()),`${base} ${mm[1].toUpperCase()}`);matched=true;break}}if(matched)continue;if(/^\[(.+?)\].*Affinity\s*(?:-|:)?\s*([FEDCBAS])\b/i.test(c)){const mm=c.match(/Affinity\s*(?:-|:)?\s*([FEDCBAS])\b/i);add(state.affinities.some(a=>atLeast(a.grade,mm[1].toUpperCase())),`Affinity ${mm[1].toUpperCase()}`);continue}if(/^\[[^\]]+\]|^(Natural|Special|Heightened|Sixth|Flight|Darkvision|Wings|Tail|Horns|Scales)/i.test(c))manual.push(c)}
   // Track source/title alignment independently.
   if(race.tree!=='Hybrid')add(state.origin.tree===race.tree.toLowerCase(),`${race.tree} racial tree`);else add(state.origin.evolutionPath==='hybrid','Hybrid racial path');
   return {checks:checks.filter((x,i,a)=>a.findIndex(y=>y.msg===x.msg)===i),manual:[...new Set(manual)]};

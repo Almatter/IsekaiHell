@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..');
 function fixture(){
   const $=()=>({text(){return this},html(){return ''}}),ctx={window:{},jQuery:$,console};vm.createContext(ctx);
   for(const file of ['data/meta.js','data/skills.js','data/techniques.js','data/affinities.js','data/races.js','js/builder-rules.js','js/transformation.js','js/character-data.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx,{filename:file});
-  const source=fs.readFileSync(path.join(root,'js/app.js'),'utf8').replace('$(init);','window.testApi={defaultState,setState:s=>state=s,validateSkill,ruleContext,validation,skillCost,techniqueCost,techniqueGrade,affinityCost,mergeState,generateSheet,skillRuleSummary,finalizeEducatedChoices,componentPool,abilityCalc,acquiredSkills,pointsEarned,pointsAtStart,availablePoints,standingGrade,statGradeOptions,classStatus,racialValidation,raceRequirementChecks,skillDisplayName,automaticTitles,totalSpent,transformationBuild,transformationCheck,transformationSheet,withCharacter};');
+  const source=fs.readFileSync(path.join(root,'js/app.js'),'utf8').replace('$(init);','window.testApi={defaultState,setState:s=>state=s,validateSkill,ruleContext,validation,skillCost,techniqueCost,techniqueGrade,affinityCost,mergeState,generateSheet,skillRuleSummary,finalizeEducatedChoices,componentPool,abilityCalc,acquiredSkills,pointsEarned,pointsAtStart,availablePoints,standingGrade,statGradeOptions,classStatus,racialValidation,raceRequirementChecks,setEvolutionPath,activeRaceTemplate,skillDisplayName,automaticTitles,totalSpent,transformationBuild,transformationCheck,transformationSheet,withCharacter};');
   vm.runInContext(source,ctx,{filename:'app.js'});
   const a=ctx.window.testApi,s=a.defaultState(),rules=ctx.window.IH_RULES;
   Object.keys(s.stats).forEach(k=>s.stats[k]='B');s.identity.name='Test';s.origin.evolutionPath='native';s.origin.perk='Born For This';a.setState(s);
@@ -305,4 +305,34 @@ test('Energized reduces cooldown by one when its grade covers the ability',()=>{
   fast.grade='F';assert.equal(calc().cooldown,0);
   ability.gradeOverride='S';assert.equal(calc().cooldown,null);
   assert.equal(f.a.skillDisplayName({name:'Feature [Feature Name]',detail:'Wings'}),'Feature [Wings]');
+});
+
+
+test('Tanuki has Natural Weapons F from its lore and no inferred Item S',()=>{
+  const f=fixture();
+  const race=f.ctx.window.IH_RACES.find(row=>row.id==='beast-mundane-tanuki');
+  f.s.origin.tree='beast';
+  const checks=()=>f.a.raceRequirementChecks(race).checks;
+  assert.equal(checks().some(row=>row.msg==='Item S'),false);
+  assert.equal(checks().find(row=>row.msg==='Natural Weapons F').pass,false);
+  f.s.equipment.push({id:'claws',types:['natural-melee'],grade:'F'});
+  assert.equal(checks().find(row=>row.msg==='Natural Weapons F').pass,true);
+  assert.ok(f.a.raceRequirementChecks({tree:'Beast',requirements:['Item S']}).checks.some(row=>row.msg==='Item S'));
+});
+test('switching a native mundane template to Variant preserves the named race and detaches requirements',()=>{
+  const f=fixture();
+  f.s.identity.raceTitle='Tanuki';
+  Object.assign(f.s.origin,{tree:'beast',raceId:'beast-mundane-tanuki',evolutionPath:'native',evolutionTier:'mundane',raceOverrideReason:'old note'});
+  f.a.setEvolutionPath('variant');
+  assert.equal(f.s.origin.evolutionPath,'variant');
+  assert.equal(f.s.origin.evolutionTier,'mundane');
+  assert.equal(f.s.origin.perk,'Chosen Path');
+  assert.equal(f.s.identity.raceTitle,'Tanuki');
+  assert.equal(f.a.activeRaceTemplate(),null);
+  assert.equal(f.a.racialValidation().ok,true);
+  assert.ok(!f.a.validation().errors.some(error=>error.includes('Tanuki template unmet')));
+  f.a.setState(f.a.mergeState(JSON.parse(JSON.stringify(f.s))));
+  assert.equal(f.a.activeRaceTemplate(),null);
+  f.a.setEvolutionPath('native');
+  assert.equal(f.a.activeRaceTemplate(),null);
 });

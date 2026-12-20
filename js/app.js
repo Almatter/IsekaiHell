@@ -1123,7 +1123,7 @@ function renderCharacterActions(){
   $('#btnRemoveCharacter').prop({hidden:!activeCharacterId,disabled:loadingShare||shareBusy});
   $('#btnPublishCharacter').prop({hidden:locked,disabled:locked||shareBusy}).text(published?'Update character':'Publish to registry');
   $('#btnGenerateSheet').prop('disabled',loadingShare||shareBusy).text(sharedCharacter?'Generate Sheet':published?'Generate & Update Sheet':'Generate & Publish Sheet');
-  $('#publishedCharacterActions').prop('hidden',locked||!published);
+  $('#publishedCharacterActions,#shareBackupHelp').prop('hidden',locked||!published);
   $('#btnRefreshReview').prop({hidden:sharedCharacter||!published||!shareConflict,disabled:loadingShare||shareBusy});
   $('#btnRefreshPublished,#btnShareCharacter,#btnShareEdit,#btnDeletePublished').prop('disabled',locked||!published||shareBusy);
   const status=loadingShare?'Opening link':sharedCharacter?'View only':localSaveFailed?'Browser save unavailable':published?'Listed in registry'+(pendingUpdate?' · Unpublished changes':''):activeCharacterId?'Saved in this browser':'Draft · Autosaves in this browser';
@@ -1358,18 +1358,31 @@ async function copyCharacterText(text,success,label){
     await navigator.clipboard.writeText(text);
     characterDataStatus(success);
     playUiSound('confirm');
+    return true;
   }catch(_){
     field[0].focus();
     field[0].select();
     characterDataStatus('Select and copy the text below.');
+    return false;
   }
 }
-function shareCharacter(edit=false){
+async function shareCharacter(edit=false){
   if(sharedCharacter||loadingShare||shareBusy||!activeShare?.published||!activeShare.key)return;
   if(edit&&!confirm('Anyone with this private link can update or delete this published sheet. Copy it?'))return;
   const url=new URL(location.pathname,location.origin);
   url.hash='share='+activeShare.id+(edit?'.'+activeShare.key:'');
-  return copyCharacterText(url.href,edit?'Private edit link copied.':'View link copied.',edit?'Private edit link':'View link');
+  const snapshot=characterSnapshot();
+  const share={...activeShare};
+  const pending=Boolean(pendingUpdate||loadedCharacterSnapshot!==JSON.stringify(snapshot));
+  const entry={id:activeCharacterId||uid('character'),character:snapshot,share,...(pending?{pendingUpdate:true}:{})};
+  const copy=copyCharacterText(url.href,edit?'Private edit link copied.':'View link copied.',edit?'Private edit link':'View link');
+  let backupStatus='Private backup download started. Keep the JSON private.';
+  try{
+    const name=String(snapshot.identity?.name||'character').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'character';
+    downloadLibrary([entry],name+'-private-backup.json');
+  }catch(_){backupStatus='Backup download failed. Use Export library to save a private backup.'}
+  const copied=await copy;
+  characterDataStatus((copied?(edit?'Private edit link copied. ':'View link copied. '):'Select and copy the text below. ')+backupStatus);
 }
 function characterRegistryProfile(){
   const {name,raceTitle,gender,height,weight,imageUrl}=state.identity;
@@ -1448,25 +1461,44 @@ async function publishCharacter(report=characterDataStatus){
   }
   finally{shareBusy=false;renderCharacterActions();queueAutosave()}
 }
+function downloadLibrary(entries,filename){
+  const blob=new Blob([DATA.exportLibrary(entries)],{type:'application/json'});
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);
+  link.download=filename;
+  document.body.appendChild(link);
+  try{link.click()}
+  finally{setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove()},1000)}
+}
 function exportCharacterLibrary(){
   try{
     autosaveCharacter();
     const {entries}=DATA.readLibrary(localStorage);
     if(!entries.length)return;
     if(entries.some(entry=>entry.share?.key)&&!confirm('This library file includes private edit access for shared sheets. Keep it private. Export library?'))return;
-    const blob=new Blob([DATA.exportLibrary(entries)],{type:'application/json'});
-    const link=document.createElement('a');
-    link.href=URL.createObjectURL(blob);
-    link.download='isekai-hell-character-library.json';
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove()},1000);
+    downloadLibrary(entries,'isekai-hell-character-library.json');
   }catch(_){characterDataStatus('Could not export this character library.')}
+}
+async function restoreCharacterBackup(backup){
+  if(!canLeaveCharacter())return;
+  const hosted=await DATA.fetchShareInfo(backup.share);
+  const latest=normalizeCharacter(hosted.character);
+  const share={...backup.share,listed:hosted.listed,revision:hosted.revision};
+  const library=DATA.readLibrary(localStorage);
+  const existing=library.entries.find(entry=>entry.share?.id===share.id);
+  const id=existing?.id||uid('character');
+  const localDraft=backup.pendingUpdate?backup.character:null;
+  storeLatestCharacter(id,share,latest,localDraft);
+  changeCharacter(latest,id,false,share);
+  clearCharacterUrl();
+  characterNotice('Private backup restored. Latest published sheet opened with edit access.'+
+    (localDraft||existing?.pendingUpdate?' Any differing unpublished edits are in Saved characters as local drafts.':''));
 }
 async function importCharacterLibrary(event){
   const files=Array.from(event.target.files);
   event.target.value='';
   if(!files.length||shareBusy||loadingShare)return;
+  autosaveCharacter();
   shareBusy=true;
   renderCharacterActions();
   try{
@@ -1475,6 +1507,10 @@ async function importCharacterLibrary(event){
     for(const file of files){
       try{imported.push(...DATA.readTransfer(await file.text(),normalizeCharacter,()=>uid('character')))}
       catch(_){throw new Error(`Could not read “${file.name}”. Choose a library or character export.`)}
+    }
+    if(imported.length===1&&imported[0].share?.published){
+      await restoreCharacterBackup(imported[0]);
+      return;
     }
     const library=DATA.readLibrary(localStorage);
     const merged=DATA.mergeLibraries(library,imported);

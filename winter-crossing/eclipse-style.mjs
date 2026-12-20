@@ -109,7 +109,7 @@ export function wardrobe(art){
    const colors=Object.keys(dyes).map(k=>rgb(look.colors[k]));
    const armor=look.armor;
    const locks=canvas(443,443);
-   art.body={armor,locks,form:look.form,costume:mantle(art.mantles,armor,colors,look.form%2?art.cuirasses:null),head:face(art.visages,look.form,true,colors,locks),front:face(art.visages,look.form,false,colors),
+   art.body={armor,colors,locks,form:look.form,costume:mantle(art.mantles,armor,colors,look.form%2?art.cuirasses:null),head:face(art.visages,look.form,true,colors,locks),front:face(art.visages,look.form,false,colors),
     parts:[...cuts[armor],[387,131,85,122],[131,131,58,122]].map((rect,i)=>
       cut(i<3?art.limbs:art.base,rect,colors,armor,i+2))};
    const wear=look.wear||1,b=art.body;

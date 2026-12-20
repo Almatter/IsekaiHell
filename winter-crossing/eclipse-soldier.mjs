@@ -1,23 +1,42 @@
 import {skin,deform} from './eclipse-mesh.mjs?v=8';
 // Eclipse side rig. Coordinates in world pixels, origin between planted feet.
-// The two wrist sockets and weapon share one transform, including recoil.
-const grips=[
- [95,50,0,0,.267, [35,0,240,0,240,23,520,23,520,58,236,58,236,87,35,87]],
- [205,131,-112,0,.263,[2,87,254,87,254,61,312,61,312,85,779,85,779,160,310,160,310,181,252,181,252,165,2,165]],
- [98,208,0,0,.34,[39,168,204,168,204,182,267,182,267,233,39,233]],
- [337,263,0,0,.248,[8,234,275,234,275,223,405,223,405,237,595,237,595,205,770,205,770,287,596,287,596,269,400,269,400,294,285,294,285,273,8,273]],
- [218,361,152,-10,.218,[76,299,326,299,326,303,526,274,592,274,592,299,700,299,700,389,76,389]]
+// Each grip is a point on the bare inventory art, measured in a 300px cell.
+// The second point is optional and expressed in levelled weapon space.
+const fittings=[
+ [54,237,.733,.42,0,0],
+ [387,207,.735,.49,-24,0],
+ [670,221,.725,.285,0,0],
+ [152,447,.79,.48,0,0],
+ [385,490,.39,.385,32,-6]
 ];
+export const adjustments={};
 function weapons(im){
- return grips.map(([x,y,dx,dy,s,poly])=>{
-  const xs=poly.filter((_,i)=>!(i%2)),ys=poly.filter((_,i)=>i%2);
-  const l=Math.min(...xs),t=Math.min(...ys),w=Math.max(...xs)-l,h=Math.max(...ys)-t;
-  const out=document.createElement('canvas');out.width=w;out.height=h;
-  const c=out.getContext('2d');c.imageSmoothingQuality='high';c.translate(-l,-t);c.beginPath();
-  for(let i=0;i<poly.length;i+=2)c.lineTo(poly[i],poly[i+1]);
-  c.clip();c.drawImage(im,0,0,780,390);
-  return {out,x:x-l,y:y-t,dx:dx*s,dy:dy*s,s}
+ return fittings.map(([x,y,r,s,dx,dy],id)=>{
+  const out=document.createElement('canvas');out.width=900;out.height=310;
+  const c=out.getContext('2d'),u=id%3*300,v=Math.floor(id/3)*300;
+  c.translate(410,155);c.rotate(r);c.scale(2,2);
+  c.drawImage(im,u*4/3,v*4/3,400,400,u-x,v-y,300,300);
+  return {out,s:s/2,dx,dy}
  })
+}
+function gloves(art){
+ const colors=art.body.colors;
+ return [0,1,2].map(n=>{
+  const out=document.createElement('canvas');out.width=out.height=196;
+  const g=out.getContext('2d');
+  g.drawImage(art.gloves,n*724,0,724,724,0,0,196,196);
+  const data=g.getImageData(0,0,196,196),px=data.data;
+  for(let i=0;i<px.length;i+=4){
+   const r=px[i],b=px[i+2],v=Math.max(r,b);
+   px[i+3]=Math.max(0,(px[i+3]-204)*5.5);
+   const trim=r>b*1.34,base=trim?colors[6]:v>88?colors[5]:colors[4];
+   for(let j=0;j<3;j++)px[i+j]=base[j]*v/(trim?174:v>88?214:100)+v*.24
+  }
+  g.putImageData(data,0,0);return out
+ })
+}
+export function poseName(p){
+ return p.swing?p.cut===5?'art'+p.gesture:'cut'+p.cut:p.guard?'guard':p.dash?'dash':p.hurt?'hurt':p.charge?'charge':!p.ground?'jump':p.stride?'run':'idle'
 }
 const mix=(a,b,t)=>a+(b-a)*t, sat=x=>Math.max(0,Math.min(1,x));
 function tween(a,b,t){return a.map((v,i)=>mix(v,b[i],t))}
@@ -79,7 +98,7 @@ function gesture(id,n){
 // absorbs weight, while leathers drive farther off the rear foot.
 const steps=[[.39,13,16,25],[.24,7,8,18],[.12,-2,10,15],[.54,23,24,35],
  [.43,8,14,24],[.18,7,13,15],[.56,20,27,36],[.46,25,14,33],[.25,1,19,18]];
-const ready=[[10,55,.55],[37,27,-.88],[15,50,.28],[31,40,-1.32],[13,34,.18]];
+const ready=[[10,55,.55],[37,27,-.88],[15,50,.28],[31,40,-1.32],[20,36,.18]];
 function joint(x,y,u,v,len,bend){
  const dx=u-x,dy=v-y,d=Math.max(.01,Math.hypot(dx,dy));
  const h=Math.sqrt(Math.max(0,len*len-d*d*.25))*bend/d;
@@ -92,6 +111,7 @@ function segment(c,im,x,y,u,v,w,top,bottom){
 function pose(c,art,p,id,t){
  const {armor:a,form,locks,costume,parts:[sleeve,bracer,boot,tail,thigh],head}=art.body;
  art.handsets??=weapons(art.grips);
+ const tune=adjustments[[a,id,poseName(p)].join('/') ]||{};
  const grip=art.handsets[id],two=!!grip.dx,gun=id===4;
  const feminine=form===1||form===3,veteran=form===2;
  const motion=p.swing>0,air=!p.ground,run=!air&&!p.dash&&!p.hurt?(p.stride??Math.min(1,Math.abs(p.v)/240))*(motion?1-sat(p.swing/p.wind*2):1):0;
@@ -165,7 +185,7 @@ function pose(c,art,p,id,t){
  }
  let hold=ready[id].slice();
  if(run){
-  const carry=[[-25,40,2.81],[41,26,-.56],[-23,42,2.62],[35,35,-1.01],[16,28,.05]][id];
+  const carry=[[-25,40,2.81],[41,26,-.56],[-23,42,2.62],[35,35,-1.01],[23,33,.05]][id];
   hold=tween(hold,carry,run);
   hold[0]+=run*(two?2:6)*swing;hold[1]+=run*4*Math.cos(phase*Math.PI/4);
   hold[2]+=run*.055*swing;
@@ -196,24 +216,31 @@ function pose(c,art,p,id,t){
  // Keep the edge above the deck throughout the recovery, even on deep lunges.
  const length=[111,150,54,104,99][id];
  const limit=sat((-sy-dy-3)/length);
- let angle=hold[2];
+ let angle=hold[2]+(tune.rotation||0)*Math.PI/180;
  if(!air&&!(run>0&&run<1)&&Math.sin(angle)>limit)angle=angle>Math.PI/2?Math.PI-Math.asin(limit):Math.asin(limit);
  const cos=Math.cos(angle),sin=Math.sin(angle);
  // The greatsword's painted origin is the guard-side hand. Bring that
  // socket forward so the near wrist can reach the pommel without crossing.
  const heavy=id===1;
- const hx=sx+dx+(heavy?cos*11:0),hy=sy+dy+(heavy?sin*11:0);
- if(!c)return [hx+(id===3?79:97),hy-(id===3?2:11)];
+ const hx=sx+dx+(heavy?cos*11:0)+(tune.x||0),hy=sy+dy+(heavy?sin*11:0)+(tune.y||0);
+ if(!c){
+  const reach=gun?92:88,height=gun?-16:0;
+  return [hx+cos*reach-sin*height,hy+sin*reach+cos*height]
+ }
+ const hands=art.body.hands??=gloves(art);
  const wrists=[];
  function arm(far){
   const x=sx+(far?13:0),y=sy+(far?1:0);
   const second=heavy?!far:far;
-  let u=second?hx+grip.dx*cos-grip.dy*sin:hx,v=second?hy+grip.dx*sin+grip.dy*cos:hy;
+  const slot=far?'far':'near',along=(second?grip.dx:0)+(tune[slot+'X']||0),across=(second?grip.dy:0)+(tune[slot+'Y']||0);
+  let u=hx+along*cos-across*sin,v=hy+along*sin+across*cos;
   if(far&&!two){u=x+12+run*((feminine?34:41)*swing-8)-drive*43;v=y+48-run*(12+19*swing*swing+10*swing)+drive*2}
   const [ex,ey]=joint(x,y,u,v,31,1);
   const fore=Math.atan2(ex-u,v-ey);
-  const cuffX=(ex-u)*cos+(ey-v)*sin,cuffY=(ey-v)*cos-(ex-u)*sin;
-  wrists[second?1:0]={side:cuffY<0?-1:1,turn:Math.atan2(cuffX,Math.abs(cuffY)),skew:Math.max(-.57,Math.min(.57,cuffX/33))};
+  const twist=(tune[slot+'Angle']||0)*Math.PI/180;
+  const tilt=.26*Math.sin(2*(angle-fore));
+  const glove={u,v,rotation:fore+Math.PI+tilt+twist,tilt,far,slot};
+  wrists[second?1:0]=glove;
   // Soften the inside of the elbow. The sleeve bends into the bracer
   // while the outside of the pauldron remains fixed to the shoulder.
   const upper=Math.atan2(x-ex,ey-y);
@@ -230,11 +257,14 @@ function pose(c,art,p,id,t){
   c.scale(1,Math.max(.78,(Math.hypot(ex-x,ey-y)+18)/51));
   deform(c,upperMesh,.012*bend,.19*bend);c.restore();
   segment(c,bracer,ex,ey,u,v,a===1?18:15,7,3);
-  if(far&&!two){
-   c.save();c.translate(u,v);c.rotate(fore);
-   c.drawImage(art.limbs,[416,412,416][a],[239,911,571][a],106,82,-7,-3,14,12);
-   c.restore()
-  }
+  if(far&&!two)hand(glove,0);
+ }
+ function hand({u,v,rotation,tilt,far},index){
+  const size=a===1?21:19;
+  c.save();c.translate(u,v);c.rotate(rotation);
+  c.transform(far?-1:1,0,Math.tan(tilt),1,0,0);
+  c.drawImage(hands[index],-size*(index===2?.41:.49),-size*.36,size,size*1.11);
+  c.restore();
  }
  c.save();c.translate(neckX-6,neckY+4);c.rotate(.53+run*.48+.071*Math.sin(t*6)+drive*.36);
  const scarf=art.body.scarf??=skin(tail,-42,-4,51,90,2,5);
@@ -276,42 +306,10 @@ function pose(c,art,p,id,t){
  c.restore();
  arm(false);
  c.save();c.translate(hx,hy);
- c.rotate(angle);c.scale(grip.s,grip.s*[1.4,1.12,1.28,1,1][id]);
- const im=grip.out;
- if(gun)c.drawImage(im,-grip.x,-grip.y);
- else{
-  // Split around the grip, not the blade. Shear each cuff toward its
-  // forearm while keeping the knuckles pinned to the rigid shaft.
-  const offset=[-8,-10,-9,-9][id];
-  const pieces=heavy?[[grip.x-112,1],[grip.x,0]]:[[grip.x,0]];
-  let cursor=0;
-  const rigid=(l,r)=>c.drawImage(im,l,0,r-l,im.height,l-grip.x,-grip.y,r-l,im.height);
-  for(const [center,index] of pieces){
-   const {side,skew,turn}=wrists[index],l=center-29,r=center+29;
-   rigid(cursor,l);cursor=r;
-   c.save();c.translate(center-grip.x,offset);c.scale(1,side);
-   if(heavy){
-    // Pivot the closed palm around the shaft and stretch the heel towards the
-    // elbow. Preserve a straight shaft underneath the rotated glove.
-    c.save();c.scale(1,side);
-    c.drawImage(im,grip.x-64,grip.y+offset-9,25,18,-30,-9,60,18);c.restore();
-    c.rotate(-turn*(.55+.35*run));
-    c.transform(1,0,Math.sin(turn)*.12,1-.13*Math.abs(Math.sin(turn)),0,0);
-    c.beginPath();c.roundRect(-25,-24,50,64,14);c.clip();
-    c.drawImage(im,l,0,58,im.height,-29,-grip.y-offset,58,im.height);
-   }else{
-    c.transform(1,0,skew*.6,1,0,0);
-    c.drawImage(im,l,0,r-l,im.height,-29,-grip.y-offset,r-l,im.height);
-   }
-   c.restore();
-   if(heavy&&index===0){
-    // The guard-side fingers wrap behind the hilt.
-    c.drawImage(im,grip.x-65,grip.y+offset-6,26,12,-27,offset-6,54,12)
-   }
-  }
-  rigid(cursor,im.width)
- }
- c.restore()
+ c.rotate(angle);c.scale(grip.s,grip.s);
+ c.drawImage(grip.out,-410,-155);c.restore();
+ if(two)hand(wrists[heavy?0:1],1);
+ hand(wrists[heavy?1:0],gun?2:0)
 }
 
 export const drawSoldier=pose;

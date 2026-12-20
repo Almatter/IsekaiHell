@@ -1,5 +1,6 @@
-import {awards,elapsed,esc,fame,band} from './crossing-record.mjs?v=23';
-import {lines} from './watch-lines.mjs?v=24';
+import {rating} from './standing.mjs?v=25';
+import {awards,elapsed,esc,fame,band} from './crossing-record.mjs?v=25';
+import {lines} from './watch-lines.mjs?v=25';
 const emblems=[
 'M12 13L33 34M16 8L38 30L39 39L30 37L8 16ZM9 22L22 9M8 8L13 13',
 'M15 16V11Q24 0 33 11V16M11 17H37L33 37H15ZM24 20L20 29L24 33L28 29ZM12 40H36',
@@ -24,9 +25,9 @@ export function seal(ctx,i,x,y,size){
  if(!paths[i])return;
  ctx.save();ctx.translate(x,y);ctx.scale(size/48,size/48);ctx.strokeStyle='#ffd788';ctx.lineWidth=2;ctx.fillStyle='#0a1d38';ctx.fill(outline);ctx.stroke(outline);ctx.stroke(paths[i]);ctx.restore()
 }
-export const fateText=r=>r.companion?'Witness to the High Fire':r.fate==='home'?'Returned from Crownwatch':r.fate==='lever'?'Fell holding the outer lights':'Fell beneath the tower lens';
+export const fateText=r=>r.fate==='defeat'?'Crownwatch fell':r.companion?'Witness to the High Fire':r.fate==='home'?'Returned from Crownwatch':r.fate==='lever'?'Fell holding the outer lights':'Fell beneath the tower lens';
 export function summary(r,full){
- return ['Winter Crossing   /   '+r.name+' · '+r.party,fateText(r),r.title+' · '+fame[r.rank],elapsed(r.duration)+' · '+r.falls+' falls · '+r.upgrades+' upgrades · '+r.carried+' renown carried',r.feats.map(i=>awards[i][0]).join(' • '),full?[r.enemy,...r.choices,'Seed '+r.seed].join(' / '):''].filter(Boolean).join('\n')
+ return ['Winter Crossing   /   '+r.name+' · '+r.party,rating(r),fateText(r),r.title+' · '+fame[r.rank],elapsed(r.duration)+' · '+r.falls+' falls · '+r.upgrades+' upgrades · '+r.carried+' renown carried',r.feats.map(i=>awards[i][0]).join(' • '),full?[r.enemy,...r.choices,'Seed '+r.seed].join(' / '):''].filter(Boolean).join('\n')
 }
 export function paint(canvas,r,full,portrait,bg){
  const g=canvas.getContext('2d'),w=1080;
@@ -43,7 +44,7 @@ export function paint(canvas,r,full,portrait,bg){
  const label=(s,y,size=32,col='#d9edf8',x=540,width=960,font='Georgia')=>{
   g.font='bold '+size+'px '+font;g.fillStyle=col;g.textAlign='center';g.shadowColor='#000';g.shadowBlur=10;g.fillText(s,x,y,width);g.shadowBlur=0
  };
- label('W I N T E R    C R O S S I N G',95,32,'#ffe3af');
+ label('W I N T E R    C R O S S I N G    /    '+rating(r),95,32,'#ffe3af');
  label(r.name,573,77,'white');label((awards[r.badge]?.[0]||'Kingdom soldier')+'   /   '+r.party,628,31);
  if(awards[r.badge])seal(g,r.badge,78,483,115);
  label(r.title,742,65,'#ffda92');label(fateText(r)+'   ·   '+fame[r.rank],800);

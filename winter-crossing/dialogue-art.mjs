@@ -1,4 +1,4 @@
-import {widths,distress} from './eclipse-style.mjs?v=24';
+import {widths,distress} from './eclipse-style.mjs?v=25';
 const color=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16));
 function sheet(w,h){
  const out=document.createElement('canvas');out.width=w;out.height=h;return out

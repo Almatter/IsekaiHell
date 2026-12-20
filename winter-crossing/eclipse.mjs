@@ -1,19 +1,19 @@
-import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=23';
-import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=24';
+import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=25';
+import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=25';
 import {setupTouch,mobile} from './touch-controls.mjs?v=24';
-import {dialogueArt} from './dialogue-art.mjs?v=24';
+import {dialogueArt} from './dialogue-art.mjs?v=25';
 import {quests} from './watch-story.mjs?v=24';
-import {points,score} from './standing.mjs';
+import {rating,points,maximum,par} from './standing.mjs?v=25';
 import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedition.mjs?v=24';
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=22';
-import {createVoices} from './watch-voice.mjs?v=24';
-import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=18';
-import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=18';
-import {wardrobe,widths} from './eclipse-style.mjs?v=24';
-import {muster,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=24';
-import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=24';
+import {createVoices} from './watch-voice.mjs?v=25';
+import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
+import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=25';
+import {wardrobe,widths} from './eclipse-style.mjs?v=25';
+import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=25';
+import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
 import {captainMap} from './fleet-map.mjs?v=24';
 import {names} from './fleet.mjs?v=18';
 import {createSoundscape} from './audio.mjs?v=24';
@@ -25,7 +25,7 @@ let n=0;
 await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars'.split(' ').map(async k=>{
  const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 22';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
-await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/grips',bolt:'crossbow-bolt'}).map(async([k,file])=>{
+await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/inventory',gloves:'eclipse/gloves',fuller:'eclipse/fuller',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
 }));
 art.chart=new Image();art.chart.src='./assets/eclipse/chart.svg';await art.chart.decode();
@@ -147,6 +147,7 @@ function group(){
   const atFire=room.fire&&abs(x-room.fire)<530;
   spawn(type,atFire?room.fire-590-140*i:x);
   const e=mobs.at(-1);
+  e.vanguard=room.captain===i;
   e.elite=code==='W'||code==='S'||room.captain===i;
   e.title=code==='W'?'THE HAG’S CANTOR':code==='S'?'THE IRON SACRISTAN':e.elite?'VANGUARD':'';
   e.max=e.hp=Math.round(e.hp*(e.elite?([13,15].includes(zone)?3.5:1.65):1)*(1+room.depth*.022+room.tier*.17));
@@ -170,7 +171,7 @@ function enter(i,from=-1){
   const old=snapshot();old.shots=old.shots.filter(a=>a.e);sectors.set(zone,old)
  }
  if(zone!==i||from>=0)stageTitle=3.2;
- p.riding=null;p.stride=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
+ p.boundUntil=0;p.snare=null;p.riding=null;p.stride=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
  run.look.wear=max(run.look.wear||1,room.tier+1);applyLook(run.look);
  const door=room.doors.find(d=>d.to===from);
  Object.assign(p,{x:door?.x??(run.camp===i&&room.fire?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
@@ -345,7 +346,8 @@ function support(kind){
 }
 const ceiling=k=>support(k)-1;
 const gradeText=n=>grades[n]||'Unranked';
-const slotted=()=>school().slots.filter(i=>Number.isInteger(i)&&i<=min(school().skill,ceiling('weapon')));
+const primary=k=>run.look.kit===k&&run.look.perk!==1;
+const slotted=()=>school().use.map((rank,i)=>i).filter(i=>i<=min(school().skill,ceiling('weapon'))).sort((a,b)=>school().use[a]-school().use[b]);
 function current(i=school().selected,rank=school().use[i]){
  if(!Number.isInteger(rank)||i>ceiling('weapon')||i>school().skill)return {name:'No art',cost:Infinity,rank:-1,factor:1};
  const a=spell(run.look.weapon,i,rank,run.look.kit);
@@ -360,7 +362,7 @@ function cycle(n=1){
 function slotArt(i,rank){
  const s=school();
  if(!Number.isInteger(i)||rank<0||rank>s.levels[i]||i>min(ceiling('weapon'),s.skill))return;
- s.slots=s.slots.map(id=>id===i?null:id);s.slots[rank]=i;s.use[i]=rank;s.selected=i
+ s.slots=s.slots.map(id=>id===i?null:id);if(rank>0){if(s.slots[rank]!=null)s.use[s.slots[rank]]=0;s.slots[rank]=i} s.use[i]=rank;s.selected=i
 }
 function weariness(){
  const h=run.history;
@@ -371,14 +373,14 @@ function artsPage(){
  const w=run.look.weapon,s=school(),stat=arms[w][2],limit=ceiling('weapon'),i=s.selected;
  const next=disciplines[w][s.skill+1],price=skillPrice(s);
  const lesson=next?'<h2>Learn '+next[0]+' · '+grades[s.skill+1]+'</h2><p>'+next[2]+'</p>'+(atCamp()&&limit>s.skill?train('learn','Train style',price):'<p>Requires '+statNames[stat]+' '+grades[s.skill+2]+' and a shelter.</p>'):'<p>Mastered</p>';
- const left='<h2>Fighting style · '+gradeText(s.skill)+'</h2><p>'+schools[run.look.kit][5]+'</p>'+s.levels.map((_,j)=>btn('art'+j,disciplines[w][j][0]+' · '+(s.slots.includes(j)?grades[s.use[j]]:'Reserve'),i===j)).join('')+lesson;
+ const left='<h2>Fighting style · '+gradeText(s.skill)+'</h2><p>'+technique(run.look)+'</p>'+s.levels.map((_,j)=>btn('art'+j,disciplines[w][j][0]+' · '+grades[s.use[j]],i===j)).join('')+lesson;
  if(!s.levels.length||limit<0)return split(left,'<h2>No art equipped</h2><p>Basic attacks work without training. Raise '+statNames[stat]+' to E to train your first F art.</p>');
  const a=current(),label=(j)=>{
   const old=s.slots[j],loss=Math.round((1-current(i,j).factor)*100);
   return grades[j]+(loss?' −'+loss+'%':'')+(old!=null&&old!==i?' · replaces '+disciplines[w][old][0]:'')
  };
- return split(left,'<canvas id="artPreview" width="250" height="250"></canvas><h2>'+a.name+' · '+(s.slots.includes(i)?'Equipped':'Reserve')+'</h2><p>'+a.note+' · '+a.cost+' focus · '+a.radius+' reach</p><p>Weapon '+gradeText(temper('weapon'))+' · One art per cast grade. Choose a grade to equip it.</p>'+
-  Array.from({length:s.levels[i]+1},(_,j)=>btn('rank'+j,label(j),s.slots[j]===i)).join('')+
+ return split(left,'<canvas id="artPreview" width="250" height="250"></canvas><h2>'+a.name+' · '+grades[s.use[i]]+'</h2><p>'+a.note+' · '+a.cost+' focus · '+a.radius+' reach</p><p>Weapon '+gradeText(temper('weapon'))+' · F holds any number of arts. E and above hold one each. Replaced arts return to F.</p>'+
+  Array.from({length:s.levels[i]+1},(_,j)=>btn('rank'+j,label(j),s.use[i]===j)).join('')+
   (a.factor<1?'<p style="color:#ffba82">Underpowered · −'+Math.round((1-a.factor)*100)+'% damage. Temper your weapon or lower the cast grade.</p>':'')+
   (atCamp()&&s.levels[i]<s.skill?train('raise','Improve art',rankPrice(i)):''))
 }
@@ -772,7 +774,7 @@ function sheet(){
  const rank=(label,k,title)=>'<div class="record"><strong>'+gradeText(k)+'</strong><div>'+label+'<b>'+title+'</b></div></div>';
  const detail=rank('Fighting style',school().skill,schools[run.look.kit][0])+rank('Weapon',temper('weapon'),arms[w][0])+rank('Armor',temper('armor'),suits[run.look.armor]+' armor');
  const rows=statNames.map((s,i)=>'<div class="record"><strong>'+grades[p.stats[i]]+'</strong><div><b>'+s+'</b>'+['Melee power','Staff, crossbow & crits','Mana & art power','Guard & plate health','Dash & light health'][i]+'</div>'+(cost(i)===Infinity?'Max':atCamp()?train('stat'+i,'Raise',cost(i)):cost(i)+' ◆')+'</div>').join('');
- return split('<h2>Combat profile</h2>'+info+detail+'<p>'+schools[run.look.kit][5]+'</p><p>March fatigue · +'+weariness()+'% stamina costs. Each region adds 5%, Crownwatch adds 5%, clearing a side passage adds 3% and risking the lens adds 4%.</p>','<h2>Training &nbsp; / &nbsp; '+p.xp+' renown</h2>'+rows+'<p>'+(atCamp()?'Spend renown to raise a grade.':'Train at a shelter. ◆ shows the cost in renown.')+'</p>')
+ return split('<h2>Combat profile</h2>'+info+detail+'<p>'+technique(run.look)+'</p><p>March fatigue · +'+weariness()+'% stamina costs. Each region adds 5%, Crownwatch adds 5%, clearing a side passage adds 3% and risking the lens adds 4%.</p>','<h2>Training &nbsp; / &nbsp; '+p.xp+' renown</h2>'+rows+'<p>'+(atCamp()?'Spend renown to raise a grade.':'Train at a shelter. ◆ shows the cost in renown.')+'</p>')
 }
 function loadout(){
  const w=run.look.weapon,stat=arms[w][2];
@@ -859,7 +861,7 @@ function panel(id){
  if(id==='stats'||id==='kit'){
   head=atCamp()?'Shelter':'Character info';tag=p.xp+' renown   ◆   '+schools[run.look.kit][0];
   const tabs='<nav>'+btn('stats','Attributes',id==='stats')+['Equipment','Weapon arts','Healing'].map((name,i)=>btn('page'+i,name,id==='kit'&&i===kitPage)).join('')+'</nav>';
-  body=tabs+(id==='stats'?sheet()+'<p>Standing · '+fame[reach(p.xp)]+' · '+p.xp+' held<br>Carry 20 for the rolls or 60 for a proclamation. The balance locks when the commander engages.</p>'+btn('book','Distinctions'):loadout())+'<div class="actions">'+back+(atCamp()&&run.smith?btn('smith','Forge · '+run.iron+' iron'):'')+(run.chart?btn('chart','Map'):'')+'</div>'
+  body=tabs+(id==='stats'?sheet()+'<p>Vanguards · '+['Reach','Glass','Choir','Anchorfall'].map((name,i)=>((run.history.fronts||[]).includes(i)?'✓ ':'○ ')+name).join(' · ')+'<br>Side missions · '+(quests.filter(q=>won(q.id)).length+Number(!!run.history.sideDone))+'/5 · Pace target '+(road.length*2+10)+' min<br>'+((guest()?hostLook:run.look)?.lastStand?'Last Stand · If the host or solo hero falls fighting the commander, the run ends.':'Standard · Shelter retries enabled.')+'</p>'+rules+'<p>Standing · '+fame[reach(p.xp)]+' · '+p.xp+' held<br>Carry 20 for the rolls or 60 for a proclamation. The balance locks when the commander engages.</p>'+btn('book','Distinctions'):loadout())+'<div class="actions">'+back+(atCamp()&&run.smith?btn('smith','Forge · '+run.iron+' iron'):'')+(run.chart?btn('chart','Map'):'')+'</div>'
  }
  if(id==='restart'){head='New crossing';body='<p>Starting again will replace your shelter save on this device.</p>'+btn('new','Start over')+btn('title','Keep save',true)}
  if(id==='dead'){head='Fallen';tag='The last watch';body='<p>Your unspent renown was lost on the ice. Training endures.</p>'+btn('retry','Rise at shrine',true)+btn('title','Title')}
@@ -968,7 +970,7 @@ function handleMenu(e){
   if(a.startsWith('art')&&i<=s.skill)s.selected=i;
   if(a.startsWith('rank')&&i<=s.levels[j])slotArt(j,i);
   if(a==='learn'&&atCamp()&&s.skill<4&&p.stats[arms[w][2]]>=s.skill+2&&p.xp>=skillPrice(s)){
-   spend(skillPrice(s));s.selected=++s.skill;s.levels.push(0);s.use.push(0);if(s.slots[0]==null)slotArt(s.selected,0);sfx('save')
+   spend(skillPrice(s));s.selected=++s.skill;s.levels.push(0);s.use.push(0);slotArt(s.selected,0);sfx('save')
   }
   if(a==='raise'&&atCamp()&&s.levels[j]<s.skill&&p.xp>=rankPrice(j)){
    spend(rankPrice(j));slotArt(j,++s.levels[j]);sfx('save')
@@ -1118,7 +1120,7 @@ function hurt(e,x,damage){
  const drain=strain(max(8,damage*1.25-3*p.stats[3])*(run.look.kit===1?.75:1)*(won(13)?.8:1));
  if(guard&&(p.parry>0||p.st>=drain)){
   sfx('block');burst(2,p.x+p.dir*42,Y-p.y-96,130);
-  if(p.parry>0){if(run.look.kit===5)p.reversal=true;call('guard');if(run.charm===2)restore(15);if(e.hp>0&&abs(e.x-p.x)<300)wound(e,28,p.dir,0,true);
+  if(p.parry>0){if(primary(5))p.reversal=true;call('guard');if(run.charm===2)restore(15);if(e.hp>0&&abs(e.x-p.x)<300)wound(e,28,p.dir,0,true);
    else if(e.hp>0&&e.type==='witch'){
     const dx=e.x-p.x,dy=e.y-p.y;
     shots.push({magic:true,art:20,hue:hue(run.look),angle:-Math.atan2(dy,abs(dx)),x:p.x,y:p.y+85,d:Math.sign(dx),v:940,dy:940*dy/abs(dx),range:abs(dx)+135,targets:1,hit:new Set(),power:48})
@@ -1130,6 +1132,12 @@ function hurt(e,x,damage){
  if(!p.hp){
  const record=guest()?personal:run.history;
  record.falls++;record.lost+=p.xp;
+ if(!guest()&&zone===11&&run.look.lastStand&&!won(11)){
+  record.carried??=p.xp;
+  p.xp=0;forge?.close();forge=null;
+  record.end={id:crypto.randomUUID(),duration:clock,rank:reach(record.carried),title:'The Silent Beacon',fate:'defeat'};
+  checkpoint();publish();complete(false);syncParty(1);return
+ }
  if(!won(11)){delete record.carried;if(!guest())publish()}
  p.xp=0;if(!session){run.loose={};run.safe=won(11)?[11]:[]}reviveAt=age+2.5;checkpoint();forge?.close();forge=null;panel('dead')}
 }
@@ -1231,7 +1239,7 @@ function enemy(e,dt){
    e.phase+=dt*speed/55;
   }
   if(e.cd<=0&&(dist<=range||boss&&dist<650)){
-   e.t=.001;e.turn++;e.wave=boss&&e.turn%3===2;e.wind=boss?(e.hp<e.max*.5?.66:.91):mage?.69:dog?.33:shell?.74:bat?.49:.49;
+   e.t=.001;e.turn++;e.wave=boss&&e.turn%3===2;e.wind=boss?(e.hp<e.max*.5?.66:.91):mage?.69:dog?.33:shell?.74:bat?.76:.49;
    e.alt=e.y;e.aim=p.y;e.done=false;if(boss)sfx('alert');
   }
  }else{
@@ -1318,7 +1326,7 @@ function travel(dt,dir){
  p.riding=null;
  const speed=493+14*p.stats[4];
  if(!p.hurt){
-  const target=dir*speed*(p.gust&&!p.ground?1.36:1)*(p.guard?.32:p.charge>.28?.5:1);
+  const target=p.boundUntil>clock&&!p.ground?p.dir*860:dir*speed*(p.gust&&!p.ground?1.36:1)*(p.guard?.32:p.charge>.28?.5:1);
   if(p.dive)p.v=0;
   else if(p.dash)p.v=(p.withdraw?-1:1)*p.dir*(750+3100*p.dash);
   else if(p.swing){
@@ -1475,7 +1483,7 @@ function tick(dt){
  if(!p.hurt&&!p.swing&&!p.dash&&dir&&p.dir!==dir){p.dir=dir;p.v=0;p.phase=0}
  if(held.has('j'))p.charge+=dt;
 
- if(run.look.kit===0&&p.connected&&p.swing&&press.has('g'))p.swing=0;
+ if(primary(0)&&p.connected&&p.swing&&press.has('g'))p.swing=0;
  p.guard=!p.hurt&&!p.dash&&!p.swing&&held.has('g')&&p.st>0;
  if(p.guard&&press.has('g'))p.parry=.15;
  if(press.has('w'))p.buffer=mobile.matches?.2:.14;
@@ -1484,16 +1492,17 @@ function tick(dt){
   p.pendingHeal=press.has('h')?.22:max(0,(p.pendingHeal||0)-dt)
  }
  if(press.has('shift'))p.evade=.12;
+ if(run.look.perk===1)useTechnique();
  if(press.has('c'))cycle();
- if(press.has('s')&&!(run.look.kit===4&&p.evade)&&p.ground&&p.y){p.drop=p.y;p.ground=false;p.grace=0;p.vy=-140}
- if(p.evade&&!p.dive&&p.swing&&p.connected&&p.swing>p.wind+.068&&p.st>=strain(max(10,25-3*p.stats[4]))&&!p.cd&&(p.ground||run.look.kit===2&&!p.air))p.swing=0;
+ if(press.has('s')&&!(primary(4)&&p.evade)&&p.ground&&p.y){p.drop=p.y;p.ground=false;p.grace=0;p.vy=-140}
+ if(p.evade&&!p.dive&&p.swing&&p.connected&&p.swing>p.wind+.068&&p.st>=strain(max(10,25-3*p.stats[4]))&&!p.cd&&(p.ground||primary(2)&&!p.air))p.swing=0;
  if(!p.hurt&&!p.dash&&!p.swing&&!p.dive){
   const dc=strain(max(10,25-3*p.stats[4]));
-  if(p.evade&&p.st>=dc&&!p.cd&&(p.ground||run.look.kit===2&&!p.air)){p.withdraw=run.look.kit===4&&held.has('s');
-   if(p.guard&&run.look.kit===1)for(const e of mobs)if(e.hp&&abs(e.y-p.y)<120&&(e.x-p.x)*p.dir>=0&&abs(e.x-p.x)<255){wound(e,18,p.dir,0,true);if(guest())session.send({kind:'effect',round,i:mobs.indexOf(e),type:'stun',duration:.54});else applyEffect(e,'stun',.54,p.x,p.dir)}
+  if(p.evade&&p.st>=dc&&!p.cd&&(p.ground||primary(2)&&!p.air)){p.withdraw=primary(4)&&held.has('s');
+   if(p.guard&&primary(1))for(const e of mobs)if(e.hp&&abs(e.y-p.y)<120&&(e.x-p.x)*p.dir>=0&&abs(e.x-p.x)<255){wound(e,18,p.dir,0,true);if(guest())session.send({kind:'effect',round,i:mobs.indexOf(e),type:'stun',duration:.54});else applyEffect(e,'stun',.54,p.x,p.dir)}
    p.air=!p.ground;p.dive=false;p.evade=0;call('dash');p.evaded=false;p.dash=.2;p.inv=.25;p.cd=run.look.kit===2?.294:.42;p.st-=dc;p.guard=false;sfx('dodge')}
   else if(!p.guard){
-   if(p.buffer&&(p.grace||p.ground||run.look.kit===3&&p.focus>=24)){
+   if(p.buffer&&(p.grace||p.ground||primary(3)&&p.focus>=24)){
     const second=!p.ground&&!p.grace;
     if(second){p.focus-=24;burst(1,p.x,Y-p.y,118,p.dir)}
     const site=!second&&routes[zone].find(b=>abs(p.x-b.x)<(room.tier===0?173:122)&&p.y<180);
@@ -1603,7 +1612,11 @@ function mob(e){
   const col=!e.hp||e.stun>0?2:row===2?(t&&!hit?1:0):(t&&hit||e.moving&&Math.floor(e.phase)%2)?1:0;
   const size=[215,184,234][row]*(e.elite?1.29:1);
   c.save();c.translate(x,y);c.scale(d,1);
-  if(t&&!hit)c.rotate(t/e.wind*.10);
+  if(t&&!hit&&row===1){
+   const q=t/e.wind,coil=Math.sin(Math.min(1,q*1.24)*1.57);
+   c.translate(34*coil,-26*coil);c.rotate(.38*coil);
+   if(q>.7&&!low)c.filter='brightness('+(1+(q-.7)*2.6)+')'
+  }else if(t&&!hit)c.rotate(t/e.wind*.10);
   c.drawImage(art.beasts,col*418+4,row*418+4,410,410,-size*.52,-size*([.77,.94,.94][row]),size,size);c.restore()
  }else if(b){
   const j=!e.hp?3:t?hit?2:1:0;
@@ -1722,7 +1735,7 @@ function platforms(){
 const action=$('#action');
 function displayAction(){
  if(mode==='play'&&mobile.matches){
-  controls.update(p,prompt,run.chart,slotted().length,current().cost,p.heal>=.999&&p.hp<hp(),strain(arms[run.look.weapon][4]),!p.ground&&(run.look.kit!==2||p.air)?Infinity:strain(max(10,25-3*p.stats[4])))
+  controls.update(p,prompt,run.chart,slotted().length||+(run.look.kit===3&&!primary(3)),p.guard&&!primary(3)&&run.look.kit===3?36:current().cost,p.heal>=.999&&p.hp<hp(),strain(arms[run.look.weapon][4]),!p.ground&&(!primary(2)||p.air)?Infinity:strain(max(10,25-3*p.stats[4])))
  }
  action.hidden=mode!=='play'||!prompt||!anchor;
  if(action.hidden)return;
@@ -1802,11 +1815,11 @@ function render(){
 
   c.restore()
  }
- if(zone===1&&run.chart)c.drawImage(art.watch,765,553,771,471,room.width-530-cam-115,Y-137,230,141);
+ if(zone===1)c.drawImage(art.fuller,room.width-530-cam-24,Y-258,390,260);
  for(const d of discoveries()){
   const x=d.x-cam;
   if(d.smith)c.drawImage(art.watch,1022,108,514,440,x-84,Y-136,168,144);
-  else if(d.chart)c.drawImage(art.watch,765,553,771,471,x-115,Y-137,230,141);
+  else if(d.chart)stamp(c,19,'e9c987',x+21,Y-29,50,50,1,age);
   else if(d.charm===0)c.drawImage(art.watch,0,562,758,462,x-111,Y-131,222,135);
   else {loot(d.icon,x,Y);continue}
   if(abs(d.x-p.x)>=111)itemArt(d.icon??0,x,Y-165,32+Math.sin(age*3)*3)
@@ -1814,6 +1827,7 @@ function render(){
  for(const d of drops)loot(d.item??20,d.x-cam,Y);
  const x=p.x-cam,y=Y-p.y;
  c.save();if(p.ground)c.translate(0,-p.y);shadow(x,59,p.ground?0:p.y);c.restore();
+ if(p.snare)stampSnare();
  if(p.dash&&!low){for(let i=0;i<trail.length;i+=5){const a=trail[i];c.globalAlpha=.32*(1-(clock-a.time)/.12);hero(a.x-cam,Y-a.y)}c.globalAlpha=1}
  // Keep large radial casts behind both players so the weapon pose stays readable.
  for(const f of fx)if(behindHeroes.has(f.art)&&f.t<=f.life)manifestation(c,f,1-f.t/f.life,cam,low);
@@ -1972,6 +1986,10 @@ function casualty(e){
  const h=run.history;
  if(h.end)return;
  h.kills++;
+ if(e.vanguard&&road.includes(zone)){
+  h.fronts??=[];
+  if(!h.fronts.includes(room.tier)){h.fronts.push(room.tier);publish();receipt(21,'Vanguard defeated',h.fronts.length+' / 4 regions')}
+ }
  if(e.type!=='whale'&&(!road.includes(zone)||room.hunt&&!e.elite||won(zone)||e.story||run.seen.includes(road[road.indexOf(zone)+1])))h.optional++;
  if(e.story==='warden'){h.warden=true;tellParty('Gallery keys recovered · prisoners free')}
  if(e.story==='adept'){h.pursuit=null;h.adept=true;if(h.events[1].id===4)distinction(3)}
@@ -2038,7 +2056,7 @@ function complete(companion){
  const h=run.history,r=h.end;
  if(!r||book.cards.some(a=>a.id===r.id))return;
  const stats=companion?personal:h,feats=companion?[...personal.awards]:[...h.awards];
- if(!companion){
+ if(!companion&&r.fate!=='defeat'){
   if(!h.legacy&&!h.optional)feats.push(0);
   if(!h.legacy&&!h.upgrades)feats.push(1);
   if(!h.legacy&&!h.falls)feats.push(7);
@@ -2046,15 +2064,16 @@ function complete(companion){
   if(r.fate==='ashes')feats.push(10);
   if(r.rank===2)feats.push(9);
   if(r.account==='proof')feats.push(11)
- }else if(present)feats.push(8);
- const record={...r,title:companion?'Witness · '+r.title:r.title,companion,party:companion?'Companion · '+personal.join:h.party?'Co-op host':'Solo',
-  name:run.look.name,look:structuredClone(run.look),build:schools[run.look.kit][0]+'   /   '+arms[run.look.weapon][0]+'   /   '+suits[run.look.armor],
+ }else if(companion&&present&&r.fate!=='defeat')feats.push(8);
+ const record={...r,stages:road.length,quests:quests.filter(q=>won(q.id)).length+Number(!!h.sideDone),fronts:h.fronts?.length||0,maxed:p.stats.filter(v=>v>=5).length,lastStand:!!(companion?hostLook:run.look)?.lastStand,title:companion?'Witness · '+r.title:r.title,companion,party:companion?'Companion · '+personal.join:h.party?'Co-op host':'Solo',
+  name:run.look.name,look:structuredClone(run.look),build:schools[run.look.kit][0]+'   /   '+arms[run.look.weapon][0]+'   /   '+suits[run.look.armor]+' / '+technique(run.look).split(' · ')[0],
   feats,badge:book.selected,falls:stats.falls,earned:stats.earned,lost:stats.lost,spent:stats.spent,upgrades:stats.upgrades,
   carried:companion?personal.carried??p.xp:h.carried,kills:h.kills,seed:run.seed,enemy:run.coven?'Vesra':'Drowned Executioner',
   choices:h.events.map(e=>tales[e.id][1]+'   /   '+(e.choice==null?'Passed':tales[e.id][3+2*e.choice]))};
  for(const f of feats)grant(f);
  book.cards.unshift(record);selectedCard=0;fullCard=false;cardBack='won';persist();checkpoint();
  voices.reset();panel('won');
+ if(r.fate==='defeat')return;
  if(r.fate==='home')playLine('ending',companion?hostLook:run.look);
  else elder(r.fate);
  elder(r.account);elder(band[r.rank])
@@ -2099,7 +2118,8 @@ function extraPanel(id){
  if(id==='won'&&h.end){
   const r=book.cards.find(a=>a.id===h.end.id);
   if(!r)return ['Daybreak','The shore answered',btn('title','Title')];
-  return [r.title,fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+' falls</p>'+r.feats.map(i=>badge(i)).join('')+'<br>'+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
+  if(r.fate==='defeat')return [r.title,'Game over   ◆   Last Stand','<h2>The beacon stayed dark.</h2><p>The Horde reached the army before the warning did.</p>'+breakdown(r)+btn('showCard','View chronicle')+btn('title','Title')];
+  return [r.title,rating(r)+'   ◆   '+fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+' falls</p>'+r.feats.map(i=>badge(i)).join('')+'<br>'+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
  }
 }
 function vote(n){
@@ -2333,11 +2353,12 @@ function healingPage(){
 
 const finishURL='https://winter-crossing-honors.handy-staircase.workers.dev/finishes';
 let leaders,position=-1;
+const rules='<details><summary>How to earn 100 points</summary><p>Light the beacon (20). Defeat a vanguard in each region (5 each). Complete the four side missions and the optional passage (4 each). Pace starts at 20. Allow two minutes per main stage plus ten minutes, then lose one point per two minutes started. Survival starts at 10, minus two per fall. Restraint starts at 10, minus two per A-grade attribute. Any class can earn S.</p><p>S 100 · A 90+ · B 80+ · C 70+ · D 60+ · E below 60 · F defeat</p></details>';
 function breakdown(r){
- return '<h2>'+score(r)+' points</h2><p>'+Object.entries(points(r)).map(([k,v])=>k+' '+v).join(' · ')+'</p>'
+ return '<h2>'+rating(r)+'</h2><p>'+Object.entries(points(r)).map(([k,v])=>k+' '+v+'/'+maximum[k]).join(' · ')+'</p><p>'+(r.lastStand?'Last Stand':'Standard')+' · Full pace bonus through '+par(r)+' min</p>'+rules
 }
 function entryForm(r){
- if(r.companion)return '';
+ if(!r.stages)return '<p>Legacy chronicle</p>';if(r.companion||r.fate==='defeat')return breakdown(r);
  return breakdown(r)+(r.published?'<p>Submitted as '+esc(r.published)+'</p>':
  '<label>Public username <input id="entrant" minlength="2" maxlength="20" autocomplete="off" placeholder="2–20 characters"></label><p>Share your name and full card, including story choices, on the public leaderboard. One submission per crossing.</p>'+btn('submitRun','Submit score')+'<p id="result" role="status"></p>')
 }
@@ -2363,10 +2384,49 @@ async function leaderboard(){
 }
 function standings(){
  const r=leaders?.[position]?.card;
- const list=leaders===false?'Unavailable. '+btn('board','Try again'):!leaders?'Reading the rolls…':!leaders.length?'No finishes posted yet.':leaders.map(({username,score,card},i)=>'<div class="record">'+btn('place-'+i,(i+1)+' · '+esc(username),position===i)+'<div><b>'+score+' pts</b>'+card.party+' · '+elapsed(card.duration)+'</div></div>').join('');
- return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Submit a completed solo or host chronicle from Distinctions. Opening a card reveals story choices.</p>'+list)]
+ const list=leaders===false?'Unavailable. '+btn('board','Try again'):!leaders?'Reading the rolls…':!leaders.length?'No finishes posted yet.':leaders.map(({username,score,card},i)=>'<div class="record">'+btn('place-'+i,(i+1)+' · '+esc(username),position===i)+'<div><b>'+rating(card)+'</b>'+card.party+' · '+elapsed(card.duration)+'</div></div>').join('');
+ return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'':rules)+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Submit a completed solo or host chronicle from Distinctions. Opening a card reveals story choices.</p>'+list)]
 }
 
+function stampSnare(){
+ stamp(c,21,hue(run.look),p.snare.x-cam,Y-p.snare.y-9,155,42)
+}
+function useTechnique(){
+ const k=run.look.kit;
+ const bind=(e,t)=>{
+  if(guest())session.send({kind:'effect',round,i:mobs.indexOf(e),type:'stun',duration:t});
+  else applyEffect(e,'stun',t,p.x,p.dir)
+ };
+ if(p.snare){
+  const s=p.snare,target=mobs.find(e=>e.hp&&abs(e.x-s.x)<88&&abs(e.y-s.y)<95);
+  if(target){bind(target,2.3);spark(s.x,Y-s.y-65,144,hue(run.look));sfx('block')}
+  if(target||clock>s.until)p.snare=null
+ }
+ if(p.hurt||p.swing)return;
+ if(k===2&&p.dash&&press.has('j')){
+  const target=mobs.find(e=>e.hp&&abs(e.x-p.x)<190&&abs(e.y-p.y)<140);
+  if(target){p.dir=Math.sign(target.x-p.x)||p.dir;p.dash=0;p.v=0;bind(target,1.3);p.heavy=false;queued=.3;held.delete('j');p.charge=0}
+ }
+ if(!p.guard)return;
+ if(p.ground&&[0,1,5].includes(k)&&press.has('w')&&p.st>=strain(20)){
+  p.st-=strain(20);p.buffer=p.grace=0;p.ground=p.guard=false;p.jumping=true;
+  p.vy=[1060,820,0,0,0,930][k];p.riding=null;
+  if(k===1)p.boundUntil=clock+.39;
+  if(k===5){
+   for(const e of mobs)if(e.hp&&abs(e.x-p.x)<168&&abs(e.y-p.y)<145)wound(e,attackPower(),p.dir,850,true);
+   emit({id:1,hue:hue(run.look),arc:run.look.weapon,x:p.x+p.dir*56,y:Y-p.y-106,size:212,d:p.dir,rise:true,heavy:true,t:.27,life:.27});
+   p.cut=2;p.airStrike=true;p.connected=true;p.swing=.01;p.wind=.12;p.end=.39;p.airCuts=4
+  }
+  sfx('dodge')
+ }else if(k===3&&press.delete('q')&&p.focus>=36){
+  p.focus-=36;p.pendingArt=0;
+  for(const e of mobs)if(e.hp&&abs(e.x-p.x)<305&&abs(e.y-p.y)<220)bind(e,2);
+  showArt({art:18,hue:hue(run.look)},p.x,Y-p.y-80,1,580,.6);sfx('spell')
+ }else if(k===4&&p.ground&&press.has('j')&&p.focus>=20){
+  held.delete('j');p.charge=queued=0;p.focus-=20;
+  p.snare={x:p.x+55*p.dir,y:p.y,until:clock+12};sfx('block')
+ }
+}
 init();panel('wake');
 let last=performance.now(),frames=0,mark=last,rosterTime=0;
 function frame(t){

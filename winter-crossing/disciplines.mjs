@@ -23,5 +23,8 @@ export function equipState(run){
  const {weapon,armor}=run.look;
  run.weapons??=[weapon];run.armors??=[armor];run.charms??=[];
  run.charm??=-1;run.discipline??=disciplines.map(()=>({skill:-1,levels:[],use:[],selected:0}));
- for(const s of run.discipline)if(!s.slots)s.slots=s.use.reduce((a,r,i)=>{if(a[r]==null||i===s.selected)a[r]=i;return a},[])
+ for(const s of run.discipline){
+  s.slots=[];
+  s.use.forEach((r,i)=>{if(r>0&&s.slots[r]==null)s.slots[r]=i;else s.use[i]=0})
+ }
 }

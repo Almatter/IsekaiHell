@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Winter Crossing • Voice auditions</title>
+<style>
+body{background:#060e1e;color:#c6d5ea;font:16px/1.55 system-ui;margin:4vh auto;width:min(96%,960px)}
+h1,h2{font:normal 32px Georgia;color:#ffe1a8;margin:0}h1{font-size:clamp(36px,6vw,68px)}small,a{color:#86d7eb;letter-spacing:.16em}
+article{background:linear-gradient(110deg,#152847,#0a162a);border:1px solid #415877;border-left:3px solid #e6c586;padding:16px;margin:14px 0;display:grid;gap:14px;grid-template-columns:1fr 2fr 2fr 2fr;align-items:center}
+audio{display:block;width:100%;height:42px;margin-top:6px}p{margin:6px 0}summary{cursor:pointer}h2{font-size:23px}
+@media(max-width:890px){article{grid-template-columns:1fr}}
+</style><small>WINTER CROSSING　 /　 VOICE DIRECTION</small><h1>The last watch</h1>
+<p>Four voices. The same four lines in every take. Compare the neutral reading with the game’s pacing and a third version directed phrase by phrase.</p>
+<details><summary>Read the lines</summary><ol></ol></details><main></main><a href="./">RETURN TO GAME</a>
+<script type="module">
+import {lines} from './watch-lines.mjs?v=25';
+for(const k of ['cup','smith','boss','farewell']){
+ const li=document.createElement('li');li.textContent=lines[k];document.querySelector('ol').append(li)
+}
+const voices=['Michael','Emma','Fenrir','Kore'];
+['Windswept','Bob','Veteran','High knot'].forEach((name,i)=>{
+ const row=document.createElement('article');row.innerHTML='<div><h2>'+name+'</h2>Kokoro · '+voices[i]+'</div>';
+ for(const key of ['studio','game','directed']){
+ const label=document.createElement('label');label.textContent=key==='studio'?'A　Neutral':key==='game'?'B　In game':'C　Phrase by phrase';
+ const a=document.createElement('audio');a.controls=true;a.src='./assets/auditions/'+i+'-'+key+'.mp3';a.preload='none';
+ a.onplay=()=>document.querySelectorAll('audio').forEach(b=>{if(a!==b)b.pause()});label.append(a);row.append(label)
+ }
+ document.querySelector('main').append(row)
+})
+</script></html>

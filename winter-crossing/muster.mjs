@@ -1,8 +1,8 @@
 import {hue,stamp} from './fleet-effects.mjs?v=18';
-import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=18';
-import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=24';
+import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=25';
+import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=25';
 import {grades,statNames} from './progression.mjs';
-import {spell} from './disciplines.mjs?v=24';
+import {spell} from './disciplines.mjs?v=25';
 
 export const schools=[
  ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','Riposte · Tap guard after a strike connects to cancel recovery and parry.'],
@@ -13,7 +13,16 @@ export const schools=[
  ['Kingdom oathblade',[2,0,0,0,2],0,0,'Light','Reversal · A perfect guard primes your next strike for an instant heavy blow.']
 ];
 export const suits=['Light','Plate','Cloth'],sizes=[1,.88,1.12];
-export const fresh=()=>({name:'',weapon:0,armor:0,size:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
+export const perks=[
+ 'Vault · Hold guard and jump on the ground to pole-vault over a patrol.',
+ 'Breaching leap · Hold guard and jump to bound forward. Release jump to drop onto a ledge.',
+ 'Ambush · Press Strike while dashing through a foe to turn back and stun them.',
+ 'Binding circle · Hold guard and tap Art to root nearby enemies for 36 focus.',
+ 'Tripwire · Hold guard and tap Strike to lay a snare. Costs 20 focus.',
+ 'Skyward cut · Hold guard and jump to launch yourself and nearby enemies.'
+];
+export const technique=look=>look.perk===1?perks[look.kit]:schools[look.kit][5];
+export const fresh=()=>({name:'',lastStand:false,perk:0,weapon:0,armor:0,size:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
 export function vitality(stats,kit,id){
  const armor=suits[id]??schools[kit][4];
  return armor==='Plate'?126+stats[3]*14:armor==='Cloth'?96+stats.reduce((a,b)=>a+b,0)*2:108+stats[4]*14;
@@ -53,7 +62,7 @@ export function muster(scene,apply,look,existing,currentStats){
   if(existing)scroll.innerHTML='<h2>Equipment colors</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div>'+swatches(['Scarf','Coat','Armor','Trim'])+aura();
   else if(tab===1)scroll.innerHTML='<h2>Full palettes</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div><h2>Uniform</h2>'+swatches(['Scarf','Coat','Armor','Trim'])+aura()+'<h2>Features</h2>'+swatches(['Hair','Eyes','Skin']);
 
-  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<p>'+kit[5]+'</p>'+'<h2>First trainable art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus. Train at a shelter with '+statNames[arms[draft.weapon][2]]+' E or higher.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP · '+(100+stats[2]*16+(draft.armor===2?30:0))+' focus &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate gains 14 HP per Vitality point. Light gains 14 per Speed point. Cloth gains 2 per point in any stat and grants 30 extra focus.</p>';
+  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<h2>Choose one technique</h2>'+[kit[5],perks[draft.kit]].map((v,i)=>button('perk',i,v.split(' · ')[0]+'<span>'+v.split(' · ')[1]+'</span>',(draft.perk||0)===i)).join('')+'<h2>Final battle</h2>'+button('stakes',0,'Standard',!draft.lastStand)+button('stakes',1,'Last Stand',!!draft.lastStand)+'<p>'+(draft.lastStand?'Your death during the Crownwatch fight ends the run. In co-op only the host’s death ends it.':'Retry from shelter if you fall. Both modes allow a perfect score.')+'</p><h2>First trainable art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus. Train at a shelter with '+statNames[arms[draft.weapon][2]]+' E or higher.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP · '+(100+stats[2]*16+(draft.armor===2?30:0))+' focus &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate gains 14 HP per Vitality point. Light gains 14 per Speed point. Cloth gains 2 per point in any stat and grants 30 extra focus.</p>';
  }
  const original=scene.onclick;
  scene.onclick=e=>{
@@ -65,12 +74,14 @@ export function muster(scene,apply,look,existing,currentStats){
   const k=b.dataset.do,i=+b.dataset.v;
   if(existing&&(!['reset','turn','pose','dye','preset','aura','linkAura'].includes(k)||k==='dye'&&!['Scarf','Coat','Armor','Trim'].includes(b.dataset.v)))return;
   if(k==='kit'||k==='cover')chosen=true;
-  if(k==='cover')Object.assign(draft,{kit:5,point:0,form:0,frame:0,size:0,armor:0,weapon:1,colors:palette(0)});
+  if(k==='cover')Object.assign(draft,{kit:5,perk:0,point:0,form:0,frame:0,size:0,armor:0,weapon:1,colors:palette(0)});
+  if(k==='stakes')draft.lastStand=!!i;
+  if(k==='perk')draft.perk=i;
   if(k==='pose')pose=i;
   if(k==='turn')dir=-dir;
   if(k==='tab'){tab=i;scroll.scrollTop=0}
   if(k==='reset'){chosen=existing;Object.assign(draft,structuredClone(look));name.value=existing?look.name:''}
-  if(k==='kit'){draft.kit=i;draft.armor=suits.indexOf(schools[i][4]);draft.weapon=defaults[i];draft.point=schools[i][2]}
+  if(k==='kit'){draft.perk=0;draft.kit=i;draft.armor=suits.indexOf(schools[i][4]);draft.weapon=defaults[i];draft.point=schools[i][2]}
   if(['size','frame','point','form'].includes(k))draft[k]=i;
   if(k==='preset')for(const key of Object.keys(draft.colors))if(!existing||['Scarf','Coat','Armor','Trim'].includes(key))draft.colors[key]=palette(i)[key];
   if(k==='aura')draft.aura=b.dataset.hex;

@@ -7,22 +7,27 @@ article{background:linear-gradient(110deg,#152847,#0a162a);border:1px solid #415
 audio{display:block;width:100%;height:42px;margin-top:6px}p{margin:6px 0}summary{cursor:pointer}h2{font-size:23px}
 @media(max-width:890px){article{grid-template-columns:1fr}}
 </style><small>WINTER CROSSING　 /　 VOICE DIRECTION</small><h1>The last watch</h1>
-<p>Four voices. The same four lines in every take. Compare the neutral reading with the game’s pacing and a third version directed phrase by phrase.</p>
+<p>Compare the new cast with the previous voices on the same four lines, then hear the new cast in combat. These are synthetic Kokoro readings. Each player stops when another starts.</p>
 <details><summary>Read the lines</summary><ol></ol></details><main></main><a href="./">RETURN TO GAME</a>
 <script type="module">
-import {lines} from './watch-lines.mjs?v=26';
+import {lines} from './watch-lines.mjs?v=27';
 for(const k of ['cup','smith','boss','farewell']){
  const li=document.createElement('li');li.textContent=lines[k];document.querySelector('ol').append(li)
 }
-const voices=['Michael','Emma','Fenrir','Kore'];
-['Windswept','Bob','Veteran','High knot'].forEach((name,form)=>{
- const i=[2,1,0,3][form];
- const row=document.createElement('article');row.innerHTML='<div><h2>'+name+'</h2>Kokoro · '+voices[i]+'</div>';
- for(const key of ['studio','game','directed']){
- const label=document.createElement('label');label.textContent=key==='studio'?'A　Neutral':key==='game'?'B　In game':'C　Phrase by phrase';
- const a=document.createElement('audio');a.controls=true;a.src='./assets/auditions/'+i+'-'+key+'.mp3?v=26';a.preload='none';
+const cast=[
+ ['High knot','Sarah',[['In game · Sarah','3-recast'],['Previous · Kore','3-game'],['Alternative · Bella','bella']]],
+ ['High knot','Other readings',[['Heart','heart'],['Sarah · combat','3-combat'],['Kore · directed','3-directed']]],
+ ['Veteran','Onyx + Eric',[['In game · Flint','0-recast'],['Previous · Michael','0-game'],['Alternative · Onyx','onyx']]],
+ ['Veteran','Other readings',[['Onyx + Fenrir · Iron','iron'],['Flint · combat','0-combat'],['Michael · directed','0-directed']]],
+ ...[['Windswept','Fenrir',2],['Bob','Emma',1]].map(([name,actor,i])=>[name,actor,[['In game',i+'-game'],['Neutral',i+'-studio'],['Directed',i+'-directed']]])
+];
+for(const [name,actor,clips] of cast){
+ const row=document.createElement('article');row.innerHTML='<div><h2>'+name+'</h2>'+actor+'</div>';
+ for(const [title,key] of clips){
+ const label=document.createElement('label');label.textContent=title;
+ const a=document.createElement('audio');a.controls=true;a.src='./assets/auditions/'+key+'.mp3?v=27';a.preload='none';
  a.onplay=()=>document.querySelectorAll('audio').forEach(b=>{if(a!==b)b.pause()});label.append(a);row.append(label)
  }
  document.querySelector('main').append(row)
-})
+}
 </script></html>

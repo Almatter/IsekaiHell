@@ -8,7 +8,7 @@ import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedit
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=22';
-import {createVoices} from './watch-voice.mjs?v=26';
+import {createVoices} from './watch-voice.mjs?v=27';
 import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
 import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=26';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
@@ -22,8 +22,8 @@ const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape()
 let c=canvas.getContext('2d',{alpha:false}),forge;
 const art={},key='ih.eclipse.fleet.1',max=Math.max,min=Math.min,abs=Math.abs,clamp=(v,a,b)=>max(a,min(b,v));
 let n=0;
-await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars'.split(' ').map(async k=>{
- const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 22';
+await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars goblins floes'.split(' ').map(async k=>{
+ const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 24';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
 await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/inventory',gloves:'eclipse/gloves',fuller:'eclipse/fuller',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
@@ -146,7 +146,7 @@ function scenery(){
 }
 function group(){
  room.lineup.forEach(([code,x],i)=>{
-  const type=names[code.toLowerCase()]||'whale';
+  const type=({g:"cutpurse",k:"springheel"})[code]||names[code.toLowerCase()]||'whale';
   const atFire=room.fire&&abs(x-room.fire)<530;
   spawn(type,atFire?room.fire-590-140*i:x);
   const e=mobs.at(-1);
@@ -174,7 +174,7 @@ function enter(i,from=-1){
   const old=snapshot();old.shots=old.shots.filter(a=>a.e);sectors.set(zone,old)
  }
  if(zone!==i||from>=0)stageTitle=3.2;
- p.boundUntil=0;p.snare=null;p.riding=null;p.stride=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
+ p.floe=null;p.boundUntil=0;p.snare=null;p.riding=null;p.stride=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
  run.look.wear=max(run.look.wear||1,room.tier+1);applyLook(run.look);
  const door=room.doors.find(d=>d.to===from);
  Object.assign(p,{x:door?.x??(run.camp===i&&room.fire?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
@@ -455,7 +455,7 @@ function clear(){controls.reset();if(p)p.pendingArt=p.pendingHeal=p.evade=p.buff
 const focusMax=()=>mana(p.stats)+(run.look.armor===2?30:0);
 const hp=()=>vitality(p.stats,run.look.kit,run.look.armor),cost=i=>upgradeCost(p.stats[i]);
 function spawn(type,x){
- const life={fiend:94,witch:123,hound:82,bat:70,shell:156,whale:820}[type];
+ const life={cutpurse:78,springheel:88,fiend:94,witch:123,hound:82,bat:70,shell:156,whale:820}[type];
  mobs.push({type,x,left:x,hp:life,max:life,y:0,vy:0,v:0,dir:-1,phase:0,t:0,cd:.5,stun:0,dead:0,flash:0,turn:0});
 }
 function init(resume=false,look=fresh()){
@@ -1065,7 +1065,7 @@ function impact(x,y,power,weapon=false){if(distant)return;if(!weapon)burst(2,x,y
 
 const shielding=e=>e.type==='shell'&&e.hp>0&&!(e.broken>0)&&e.stun<=0&&(!e.t||e.t<e.wind*.72);
 // Indices 0–4 are weapons, 5–7 are armor. Salvage iron is universal salvage.
-const spoils={fiend:[0,5],witch:[3,7],hound:[2,5],bat:[4],shell:[1,6],whale:[1,6],coven:[3,7]};
+const spoils={cutpurse:[2,5],springheel:[2,4],fiend:[0,5],witch:[3,7],hound:[2,5],bat:[4],shell:[1,6],whale:[1,6],coven:[3,7]};
 function wound(e,dmg,dir,lift=0,strong=false,airHit=false){
  if(guest()){
   session.send({kind:'hit',round,i:mobs.indexOf(e),damage:dmg,dir,lift,strong,airHit});
@@ -1132,7 +1132,10 @@ function hurt(e,x,damage){
  }
  p.hp=max(0,p.hp-damage);p.guard=false;p.hurt=.28;p.inv=.7;p.step=p.swing=p.dash=0;p.dive=false;p.v=Math.sign(p.x-x)*330;
  impact(p.x,Y-p.y-94,true);sfx('hurt');if(p.hp)call('hurt');
- if(!p.hp){
+ if(!p.hp)fall()
+}
+function fall(){
+ p.hp=0;
  const record=guest()?personal:run.history;
  record.falls++;record.lost+=p.xp;
  if(!guest()&&zone===11&&run.look.lastStand&&!won(11)){
@@ -1142,7 +1145,7 @@ function hurt(e,x,damage){
   checkpoint();publish();complete(false);syncParty(1);return
  }
  if(!won(11)){delete record.carried;if(!guest())publish()}
- p.xp=0;if(!session){run.loose={};run.safe=won(11)?[11]:[]}reviveAt=age+2.5;checkpoint();forge?.close();forge=null;panel('dead')}
+ p.xp=0;if(!session){run.loose={};run.safe=won(11)?[11]:[]}reviveAt=age+2.5;checkpoint();forge?.close();forge=null;panel('dead')
 }
 function sister(e,dt,dist){
  if(e.morph>0){e.morph=max(0,e.morph-dt);return}
@@ -1206,6 +1209,7 @@ function enemy(e,dt){
  if(boss&&(e.engaged||dist<800))bossAttempt();
  if(e.coven)return sister(e,dt,dist);
  if(e.stun>0)return;
+ const fae=e.type==='cutpurse'||e.type==='springheel';
  const bat=e.type==='bat',dog=e.type==='hound',shell=e.type==='shell';
  if(bat||mage){
   const hover=bat?222+Math.sin(clock*3+e.left)*19:e.perch||min(240,p.y+25);
@@ -1232,6 +1236,7 @@ function enemy(e,dt){
   e.t=0;e.engaged=false;return pace()
  }
  e.engaged=true;e.moving=false;
+ if(fae)return ambusher(e,dt,dist);
  if(!e.t){
   e.dir=p.x<e.x?-1:1;
   const range=boss?300:mage?660:bat?330:dog?245:shell?155:164;
@@ -1324,6 +1329,12 @@ function swing(dt){
 }
 
 function travel(dt,dir){
+ const ice=zone===16,ride=p.floe;
+ if(ice&&ride!=null&&p.ground){
+  const prev=floe(ride,tide()-dt),now=floe(ride,tide());
+  p.x+=now.x-prev.x;p.y=now.h
+ }
+ p.floe=null;
  const rider=p.riding;
  if(rider&&p.ground&&abs(p.x-rider.x)<135)p.y=liftHeight(rider.x,tide());
  p.riding=null;
@@ -1366,7 +1377,13 @@ function travel(dt,dir){
  else if(p.dash&&p.air)p.vy=0;
  else p.vy-=dt*(p.vy>0&&!held.has('w')&&p.jumping?3320:1800);
  p.y+=p.vy*dt;
- let floor=0;
+ const water=ice&&p.x>westIce&&p.x<eastIce;
+ let floor=water||ice&&old< -1?-Infinity:0;
+ if(ice&&p.vy<=0&&p.drop===-1)for(let i=0;i<10;i++){
+  const f=floe(i,tide());
+  if(abs(p.x-f.x)<=f.w/2&&p.y<=f.h&&(ride===i&&p.ground||old>=floe(i,tide()-dt).h-.1)){floor=f.h;p.floe=i;break}
+ }
+ if(ice&&p.y<=-55&&p.hp){sfx('shatter');fall();return}
  if(p.vy<=0)for(const [x,h,w] of room.ledges)if(h<=old+.1&&abs(p.x-x)<w*.5+4&&p.drop!==h)floor=max(h,floor);
  let lift=null;
  if(room.tier===3&&p.vy<=0&&p.drop===-1)for(const b of routes[zone]){
@@ -1402,7 +1419,7 @@ function travel(dt,dir){
 // A fixed vent has a hot lip throughout its cycle. The same plume height
 // controls both contact and the painted jet on all peers.
 const vents=rooms.map((r,i)=>{
- if(![4,5,6,9,10,16,17,19,22,23,26,27].includes(i))return [];
+ if(![4,5,6,9,10,17,19,22,23,26,27].includes(i))return [];
  const points=[];
  for(let x=905+i*19;x<(r.fire||r.width)-830;x+=1310+((i+x)%4)*83){
   if(r.doors.some(d=>abs(d.x-x)<220)||abs(x-(r.fire-507))<260)continue;
@@ -1507,7 +1524,7 @@ function tick(dt){
  if(press.has('shift'))p.evade=.12;
  if(run.look.perk===1)useTechnique();
  if(press.has('c'))cycle();
- if(press.has('s')&&!(primary(4)&&p.evade)&&p.ground&&p.y&&!p.riding){p.drop=p.y;p.ground=false;p.grace=0;p.vy=-140}
+ if(press.has('s')&&!(primary(4)&&p.evade)&&p.ground&&p.y&&!p.riding&&p.floe==null){p.drop=p.y;p.ground=false;p.grace=0;p.vy=-140}
  if(p.evade&&!p.dive&&p.swing&&p.connected&&p.swing>p.wind+.068&&p.st>=strain(max(10,25-3*p.stats[4]))&&!p.cd&&(p.ground||primary(2)&&!p.air))p.swing=0;
  if(!p.hurt&&!p.dash&&!p.swing&&!p.dive){
   const dc=strain(max(10,25-3*p.stats[4]));
@@ -1546,7 +1563,7 @@ function tick(dt){
  }
  press.clear();queued-=dt;swing(dt);
  if(!p.swing&&!p.dash&&!p.guard)p.st=min(100,p.st+dt*(won(12)?36:31));
- travel(dt,dir);encounters(dt);
+ travel(dt,dir);if(p.hp)encounters(dt);
 }
 function encounters(dt){
  const h=run.history;
@@ -1565,6 +1582,7 @@ function encounters(dt){
    if(before>p.x)e.x=min(right-40,max(e.x,p.x+gap));
    else e.x=max(40,min(e.x,p.x-gap))
   }
+  if(zone===16)e.x=e.left<westIce?min(westIce-62,e.x):max(eastIce+62,e.x);
  }
  shots=shots.filter(a=>{
   a.x+=a.v*a.d*dt;a.y+=(a.dy||0)*dt;
@@ -1619,7 +1637,8 @@ function mob(e){
  const y=Y-e.y-(m?24+Math.sin(age*3)*9:0),d=-e.dir;
  c.save();c.globalAlpha=clamp((1.1-e.dead)*2,0,1);shadow(x,b?130:52,e.y);
  if(e.flash>0&&!low)c.filter='brightness(1.9)';
- if(e.coven)drawSister(e,x,y,d);
+ if(e.type==='cutpurse'||e.type==='springheel')drawFae(e,x,y,d);
+ else if(e.coven)drawSister(e,x,y,d);
  else if(['hound','bat','shell'].includes(e.type)){
   const row=['hound','bat','shell'].indexOf(e.type);
   const col=!e.hp||e.stun>0?2:row===2?(t&&!hit?1:0):(t&&hit||e.moving&&Math.floor(e.phase)%2)?1:0;
@@ -1801,7 +1820,9 @@ function render(){
  if(room.scene==='vista')for(let j=0;j<6;j++){prop(3,660+j*1050-cam*.74,278,.68);prop(1,1220+j*1050-cam*.74,445,.57)}
 
  if(room.scene==='vista')for(let j=0;j<6;j++)prop(0,1320+j*1230-cam,490,.89);
- floorArt();
+ if(zone===16){
+  c.save();c.beginPath();c.rect(-20,0,westIce-cam+20,1200);c.rect(eastIce-cam,0,W+20+cam-eastIce,1200);c.clip();floorArt();c.restore();soundArt()
+ }else floorArt();
  const mist=c.createLinearGradient(0,235,0,Y);
  mist.addColorStop(0,'#ffffff00');mist.addColorStop(1,['#c7ccff60','#56e0e444','#ecd8ff4d','#ff98662e'][room.tier]);c.fillStyle=mist;c.fillRect(0,235,W,Y-235);
  if(room.fire){
@@ -1909,7 +1930,7 @@ const crown=rooms[11],baseLedges=crown.ledges.slice(),baseRoutes=routes[11].slic
 function resetRoad(seed){
  rooms.length=28;routes.length=28;vents.length=28;
  crown.ledges=baseLedges.slice();routes[11]=baseRoutes.slice();vents[11]=[];
- return roll(seed)
+ const result=roll(seed);strait();return result
 }
 function layout(){
  const h=run.history,[path,,arena]=h.events;
@@ -2439,6 +2460,113 @@ function useTechnique(){
   held.delete('j');p.charge=queued=0;p.focus-=20;
   p.snare={x:p.x+55*p.dir,y:p.y,until:clock+12};sfx('block')
  }
+}
+// Both collision and painting sample the same party tide, even on a remote shore.
+const westIce=1490,eastIce=5610;
+function floe(i,t){
+ const a=i*2.41+t*(.94+i%3*.19);
+ return {x:1810+385*i+Math.sin(a)*51,h:41+[0,30,10,43,4][i%5]+19*Math.cos(a*1.27),w:[250,222,263,236][i%4]}
+}
+function strait(){
+ const r=rooms[16];
+ r.name='Splinter Strait';r.snow=.74;r.scene='sound';r.line='The sea split beneath us. We crossed on the drifting ice.';
+ r.ledges=[[495,110,280],[878,219,270],[6105,116,315],[6440,227,260]];
+ r.cache=r.ledges[3];routes[16]=[];
+ const n=r.lineup.length;
+ r.lineup=r.lineup.map((pair,i)=>[i===0||i===n-1?'g':i===1||i===n-2?'k':pair[0],i<3?680+i*264:5890+(i-3)*850/(n-4)]);
+ for(const id of [1,2,4,7,10,20,23,25,27]){
+  const pack=rooms[id].lineup;
+  pack[1][0]='g';pack[pack.length-2][0]='k'
+ }
+}
+function soundArt(){
+ const t=tide(),a=westIce-cam,b=eastIce-cam;
+ if(a>W||b<0)return;
+ c.save();c.beginPath();c.rect(a,Y-155,b-a,530);c.clip();
+ const water=c.createLinearGradient(0,Y+52,0,Y+156);
+ water.addColorStop(0,'#376999');water.addColorStop(.16,'#163960');water.addColorStop(1,'#040e25');
+ c.fillStyle=water;c.fillRect(a,Y+55,b-a,320);
+ c.globalAlpha=.37;
+ for(let j=0;j<155;j+=low?6:3){
+  const wave=9*Math.sin(j*.38+t*2)+6*Math.sin(j*2-t);
+  c.drawImage(art.reach,8,486-j*.8,1228,4,-30-cam*.04+wave,Y+55+j,W+375,low?6:3)
+ }
+ c.globalAlpha=1;
+ // Narrow bands of reflected sky over the deep channel.
+ for(let j=0;j<(low?65:195);j++){
+  const x=(j*313.4-cam*.56+7500)%1780-105+Math.sin(j+t)*23;
+  const y=Y+55+j*j%139+3*Math.sin(t*2+j);
+  c.fillStyle=j%3?'#98dfff47':'#08183e80';c.fillRect(x,y,6+16*(1+Math.cos(t*2+j)),1+j%2)
+ }
+ for(let i=0;i<10;i++){
+  const {x,h,w}=floe(i,t),u=x-cam;
+  if(u< -175||u>W+175)continue;
+  c.drawImage(art.floes,0,[158,510,875][i%3],1254,234,u-w/2,Y-h-19,w,h+105);
+ }
+ c.globalAlpha=.38;
+ c.fillStyle=water;c.fillRect(a,Y+55,b-a,320);
+ for(let j=0;j<5;j++){
+  c.beginPath();
+  for(let u=-10;u<W+12;u+=8)c.lineTo(u,Y+55+j*5+Math.sin((u+cam)*.037+t*2+j)*2+Math.sin(u*.11-t+j));
+  c.strokeStyle=j===0?'#e0ffff':'#79cbff66';c.stroke()
+ }
+ c.restore();
+ for(const edge of [a,b]){
+  c.save();c.translate(edge,Y);c.scale(edge===a?1:-1,1);
+  c.drawImage(art.floes,907,510,347,234,-80,-10,89,108);c.restore()
+ }
+}
+function ambusher(e,dt,dist){
+ const spring=e.type==='springheel',reach=spring?285:188;
+ if(!e.t){
+  e.dir=p.x<e.x?-1:1;
+  if(dist>reach||e.cd>0&&dist<123){
+   const speed=dist>reach?256:-158;
+   e.x=clamp(e.x+e.dir*speed*dt,52,right-52);
+   e.phase+=abs(speed)*dt/55;e.moving=true
+  }else if(e.cd<=0){
+   e.turn++;e.t=.001;e.done=e.touch=false;
+   e.wind=spring?.63:e.turn%2?.58:.43;
+  }
+  return
+ }
+ e.t+=dt;
+ if(!e.done){
+  // Give ground before the thrust. Commit to the original facing so rolls can punish it.
+  if(!spring&&e.t<e.wind*.52)e.x=clamp(e.x-e.dir*dt*224,52,right-52);
+  if(e.t<e.wind)return;
+  e.done=true;e.v=e.dir*(spring?1590:1310);
+  if(spring)e.vy=422;
+  sfx('strike')
+ }
+ const elapsed=e.t-e.wind;
+ if(!e.touch&&elapsed>.045&&elapsed<(spring?.49:.27)&&dist<133&&(p.x-e.x)*e.dir>=-24&&abs(p.y-e.y)<114){
+  e.touch=true;hurt(e,e.x,spring?17:14)
+ }
+ if(elapsed>(spring?.72:.55)){e.t=0;e.cd=spring?.86:.57}
+}
+function drawFae(e,x,y,d){
+ const spring=e.type==='springheel',q=e.t-e.wind;
+ const moving=e.moving&&e.hp&&e.stun<=0;
+ const frame=!e.hp||e.stun>0?5:e.t?(e.done?(q>(spring?.49:.27)?0:4):3):moving?[0,1,2,1][Math.floor(e.phase*2)%4]:0;
+ const [sx,sy,w,h,anchor]=[[56,100,393,362,262],[535,63,477,398,237],[1065,68,380,397,205],
+ [46,530,429,463,238],[422,605,645,372,337],[1075,565,455,430,237]][frame];
+ const z=(spring?.384:.353)*(e.elite?1.24:1);
+ c.save();c.translate(x,y-(moving?abs(Math.sin(e.phase*Math.PI))*8:0));c.scale(d*z,z);
+ if(spring&&!low&&e.flash<=0)c.filter='hue-rotate(42deg) saturate(1.35)';
+ if(!e.hp)c.rotate(min(1.24,e.dead*4));
+ else if(frame===3)c.rotate((spring?-.14:.18)*e.t/e.wind);
+ else if(frame===4)c.rotate(-.1+q*.43);
+ else if(!moving)c.scale(1,1+.012*Math.sin(age*4+e.x*.04));
+ if(frame===3||frame===4){
+  // The knife in the thrust reaches into the adjacent cell above the planted boot.
+  c.beginPath();
+  if(frame===3){c.rect(-anchor,-h,w,182);c.rect(-anchor,-h+182,370,94);c.rect(-anchor,-h+276,w,h-276)}
+  else {c.rect(-anchor,-h,w,208);c.rect(63-anchor,208-h,w-63,h-208)}
+  c.clip()
+ }
+ c.drawImage(art.goblins,sx,sy,w,h,-anchor,-h,w,h);
+ c.restore()
 }
 init();panel('wake');
 let last=performance.now(),frames=0,mark=last,rosterTime=0;

@@ -50,7 +50,7 @@ export function createSoundscape() {
     if(playing?.name===mode){void playing.element.play().catch(()=>{requested=null;});return;}
     let track=tracks.get(mode);
     if(!track){
-      const element=new Audio(new URL('./assets/score/'+mode+'.mp3',import.meta.url));
+      const element=new Audio(new URL('./assets/score/'+mode+'.mp3?v=24',import.meta.url));
       element.loop=true;
       const bus=audio.createGain();bus.gain.value=0;
       audio.createMediaElementSource(element).connect(bus).connect(music);

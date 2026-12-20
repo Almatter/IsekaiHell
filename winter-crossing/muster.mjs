@@ -1,16 +1,16 @@
 import {hue,stamp} from './fleet-effects.mjs?v=18';
 import {arms,defaults,power,combo,timing} from './eclipse-arms.mjs?v=18';
-import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=11';
+import {forms,profiles,dyes,palette,presets} from './eclipse-style.mjs?v=24';
 import {grades,statNames} from './progression.mjs';
-import {spell} from './disciplines.mjs?v=11';
+import {spell} from './disciplines.mjs?v=24';
 
 export const schools=[
- ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','A balanced duelist. Every third cut restores 10 stamina.'],
- ['Steibach watchguard',[2,0,0,2,0],0,9,'Plate','Heavy strikes break shields. Blocking consumes 25% less stamina.'],
- ['Draegath scout',[0,1,1,0,2],4,1,'Light','A swift counterfighter. Dash recovery is 30% shorter.'],
- ['Valcori spellblade',[0,1,2,1,0],2,5,'Cloth','A church-trained caster. Arts cost 20% less focus.'],
- ['Hornbach outrider',[1,2,0,0,1],1,3,'Light','A precise skirmisher. Critical hits restore 8 focus.'],
- ['Kingdom oathblade',[2,0,0,0,2],0,0,'Light','The title knight. A mobile greatsword fighter in light armor.']
+ ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','Riposte · Tap guard after a strike connects to cancel recovery and parry.'],
+ ['Steibach watchguard',[2,0,0,2,0],0,9,'Plate','Shield rush · Hold guard and dash on the ground to stagger enemies in your path.'],
+ ['Draegath scout',[0,1,1,0,2],4,1,'Light','Wind step · Dash once in midair before landing.'],
+ ['Valcori spellblade',[0,1,2,1,0],2,5,'Cloth','Sky step · Jump again in midair for 24 focus. Repeat while you have focus.'],
+ ['Hornbach outrider',[1,2,0,0,1],1,3,'Light','Withdrawal · Hold down and dash to leap backward while facing your target.'],
+ ['Kingdom oathblade',[2,0,0,0,2],0,0,'Light','Reversal · A perfect guard primes your next strike for an instant heavy blow.']
 ];
 export const suits=['Light','Plate','Cloth'],sizes=[1,.88,1.12];
 export const fresh=()=>({name:'',weapon:0,armor:0,size:0,form:0,frame:0,kit:0,point:2,colors:palette(0)});
@@ -53,7 +53,7 @@ export function muster(scene,apply,look,existing,currentStats){
   if(existing)scroll.innerHTML='<h2>Equipment colors</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div>'+swatches(['Scarf','Coat','Armor','Trim'])+aura();
   else if(tab===1)scroll.innerHTML='<h2>Full palettes</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div><h2>Uniform</h2>'+swatches(['Scarf','Coat','Armor','Trim'])+aura()+'<h2>Features</h2>'+swatches(['Hair','Eyes','Skin']);
 
-  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<p>'+kit[5]+'</p>'+'<h2>Starting art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP · '+(100+stats[2]*16+(draft.armor===2?30:0))+' focus &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate gains 14 HP per Vitality point. Light gains 14 per Speed point. Cloth gains 2 per point in any stat and grants 30 extra focus.</p>';
+  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<p>'+kit[5]+'</p>'+'<h2>First trainable art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus. Train at a shelter with '+statNames[arms[draft.weapon][2]]+' E or higher.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP · '+(100+stats[2]*16+(draft.armor===2?30:0))+' focus &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate gains 14 HP per Vitality point. Light gains 14 per Speed point. Cloth gains 2 per point in any stat and grants 30 extra focus.</p>';
  }
  const original=scene.onclick;
  scene.onclick=e=>{

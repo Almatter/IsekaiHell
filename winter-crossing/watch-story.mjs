@@ -28,7 +28,7 @@ export function watchOrders(run,zone,rooms,beacons){
  ];
  const current=steps.findIndex(([done])=>!done),end=run.litFire.includes(11);
  const row=([done,label,place],i)=>'<li class="'+(done?'met':current===i?'now':'later')+'"><span>'+(done?'✓':current===i?'◆':'◇')+'</span><div>'+label+'<small>'+place+'</small></div></li>';
- return '<div class="ordersheet"><div><h2>Main mission · '+steps.filter(s=>s[0]).length+' of 5</h2><h3>'+(end?'The shore answered':'Warn the Kingdom')+'</h3><p>'+(end?'The Queen turned her father’s Fuller to face the ambush. The watch held long enough for Rotia to form a second line.':'The Hag’s portals leap miles across the frozen sea. Her army will emerge behind Rotia’s Fullers. Light both relays to reach Crownwatch. The High Fire will warn the second continent.')+'</p><strong>'+rooms[zone].biome+' / '+rooms[zone].name+'</strong></div><ul>'+steps.map(row).join('')+'</ul></div>'
+ return '<div class="ordersheet"><div><h2>Main mission · '+steps.filter(s=>s[0]).length+' of 5</h2><h3>'+(end?'The shore answered':'Warn the Kingdom')+'</h3><p>'+(end?'The Queen turned her army in time. The soldiers on the shore held the line.':'The Hag’s portals leap miles across the frozen sea. Her monsters will emerge behind the Kingdom’s army. Light both relays to reach Crownwatch. The High Fire will warn the second continent.')+'</p><strong>'+rooms[zone].biome+' / '+rooms[zone].name+'</strong></div><ul>'+steps.map(row).join('')+'</ul></div>'
 }
 export function sideOrders(run,rooms){
  return '<h2>Kingdom side missions</h2><div class="watchQuests">'+quests.map(q=>{

@@ -1,5 +1,5 @@
-import {watchOrders,sideOrders,quests} from './watch-story.mjs?v=19';
-import {rooms,road,active,contracts,beacons} from './expedition.mjs?v=18';
+import {watchOrders,sideOrders,quests} from './watch-story.mjs?v=24';
+import {rooms,road,active,contracts,beacons} from './expedition.mjs?v=24';
 import {regions} from './fleet.mjs?v=18';
 
 export function captainMap(run,zone,locked,party=[]){

@@ -28,6 +28,12 @@ export const beacons=[];
 const main=id=>spine.includes(id);
 const exits=spine.slice(0,-1).map((id,j)=>rooms[id].doors.find(d=>d.to===spine[j+1]));
 const branches=pool.map(r=>r.doors.filter(d=>!main(r.id)||!main(d.to)||Math.abs(spine.indexOf(d.to)-spine.indexOf(r.id))!==1));
+const decks=pool.map(r=>r.ledges.slice());
+export function descent(r,right=false){
+ const near=right?r.width-180:180,far=right?r.width-412:412;
+ for(let n=1;n<=5;n++)r.ledges.push([n%2?near:far,n*124,294]);
+ return {x:near,y:620}
+}
 export function roll(seed){
  let state=seed>>>0;
  const random=n=>{
@@ -40,7 +46,9 @@ export function roll(seed){
  };
  road.length=0;
  for(const r of rooms){
-  r.doors=branches[r.id].slice();
+  r.ledges=decks[r.id].slice();
+  r.doors=branches[r.id].map(d=>({...d}));
+  if(r.id>=12&&r.id<=15)Object.assign(r.doors[0],descent(r,rooms[r.doors[0].to].tier%2===1));
   for(const b of routes[r.id])b.until=0
  }
  for(let t=0;t<4;t++){
@@ -60,8 +68,12 @@ export function roll(seed){
   // A shortcut can coincide with a rolled main connection.
   a.doors=a.doors.filter(d=>d.to!==b.id);
   b.doors=b.doors.filter(d=>d.to!==a.id);
-  a.doors.push({...exit,to:b.id});
-  b.doors.push({to:a.id,x:110,y:0,needs:''})
+  const reverse=a.tier%2,drop=a.tier!==b.tier;
+  const out=reverse?{x:110,y:0}:exit;
+  a.doors.push({...out,to:b.id,needs:''});
+  const high=b.tier%2===1;
+  const entry=drop?descent(b,high):{x:high?b.width-110:110,y:0};
+  b.doors.push({to:a.id,...entry,needs:''})
  }
  // Depth always grows along the rolled route, even when a shelter moves.
  for(const r of rooms){
@@ -77,6 +89,7 @@ export function roll(seed){
    if(r.id!==1)pack=shuffle([...pack]).join('')
   }
   r.lineup=formation(r,pack).map(([code,x],i)=>[code,fixed||r.id===1&&i<2?x:x+random(127)-63]);
+  if(r.id===11)r.lineup[0][1]=r.width*.39;
   r.captain=fixed||r.id===1?-1:Math.floor(r.lineup.length*.38)+random(Math.ceil(r.lineup.length*.56));
   r.hunt=r.captain>=0&&random(3)===0
  }

@@ -77,3 +77,10 @@
  .console .split{grid-template-columns:1fr}
 }
 #turn{z-index:10}
+@media (max-height:520px) and (orientation:landscape){
+ main.cover nav:has([data-id=board]){display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4vh}
+ main.cover nav:has([data-id=board]) button{width:100%;min-width:0;letter-spacing:.06em;font-size:clamp(10px,1.7vw,14px);margin:0;padding:6px 1px;min-height:42px}
+}
+.ui-card #entrant{display:block;max-width:100%;background:#071125;border:1px solid #8fbed5;color:white;font:inherit;padding:9px}
+.ui-board .record{justify-content:space-between;max-width:480px}
+.ui-board .record button{overflow-wrap:anywhere}

@@ -11,7 +11,7 @@ export const charms=[
  ['Blood tithe','Recover 14 HP per kill. Elites and bosses restore 24 HP.'],
  ['Mercy seal','Recover 15 HP on a perfect guard or dodge.']
 ];
-export const canHop=w=>w===2||w===3;
+
 export const mana=stats=>100+stats[2]*16;
 export const spell=(weapon,index,rank,kit)=>{
  const [name,type,note]=disciplines[weapon][index];
@@ -22,5 +22,6 @@ export const spell=(weapon,index,rank,kit)=>{
 export function equipState(run){
  const {weapon,armor}=run.look;
  run.weapons??=[weapon];run.armors??=[armor];run.charms??=[];
- run.charm??=-1;run.discipline??=disciplines.map(()=>({skill:0,levels:[0],use:[0],selected:0,hop:false}))
+ run.charm??=-1;run.discipline??=disciplines.map(()=>({skill:-1,levels:[],use:[],selected:0}));
+ for(const s of run.discipline)if(!s.slots)s.slots=s.use.reduce((a,r,i)=>{if(a[r]==null||i===s.selected)a[r]=i;return a},[])
 }

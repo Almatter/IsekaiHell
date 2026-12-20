@@ -104,7 +104,7 @@ function cut(sheet,[x,y,w,h],colors,armor,kind){
 export function wardrobe(art){
  let last;
  return look=>{
-  const key=JSON.stringify([look.form,look.colors,look.armor]);
+  const key=JSON.stringify([look.form,look.colors,look.armor,look.wear]);
   if(key!==last){
    const colors=Object.keys(dyes).map(k=>rgb(look.colors[k]));
    const armor=look.armor;
@@ -112,8 +112,68 @@ export function wardrobe(art){
    art.body={armor,locks,form:look.form,costume:mantle(art.mantles,armor,colors,look.form%2?art.cuirasses:null),head:face(art.visages,look.form,true,colors,locks),front:face(art.visages,look.form,false,colors),
     parts:[...cuts[armor],[387,131,85,122],[131,131,58,122]].map((rect,i)=>
       cut(i<3?art.limbs:art.base,rect,colors,armor,i+2))};
+   const wear=look.wear||1,b=art.body;
+   distress(b.front,wear,'portrait');distress(b.head,wear,'profile');
+   distress(b.costume.out,wear,'coat');
+   b.parts.forEach((part,i)=>distress(part,wear,i===3?'cloth':'gear'));
    last=key;
   }
   return art.body.front
  }
+}
+
+// Bake wear into the dyed surfaces once. Stable marks follow each joint.
+export function distress(out,level,kind){
+ const c=out.getContext('2d'),w=out.width,h=out.height;
+ const wear=Math.min(4,Math.max(1,level|0)),face=kind==='portrait'||kind==='profile';
+ let seed=1715+w*13+h;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ c.save();c.scale(w/440,h/440);c.globalCompositeOperation='source-atop';
+ function stain(x,y,r,color){
+  const wash=c.createRadialGradient(x,y,0,x,y,r);
+  wash.addColorStop(0,color);wash.addColorStop(1,'transparent');
+  c.fillStyle=wash;c.fillRect(x-r,y-r,2*r,2*r)
+ }
+ function scar(x,y,l,slope,col){
+  c.save();c.translate(x,y);c.rotate(slope);c.fillStyle=col;
+  c.beginPath();c.moveTo(-l*.42,0);c.lineTo(1,-l*.059);c.lineTo(l*.58,-1);c.lineTo(-l*.22,l*.045);c.fill();c.restore()
+ }
+ if(face){
+  const x=kind==='profile'?305:169;
+  const cheek=kind==='profile'?301:277;
+  stain(cheek,289,43,'#613424b8');
+  scar(cheek,292,57,-.94,'#722628ed');
+  scar(cheek+6,300,39,-1,'#943632c9');
+  if(wear>1){
+   stain(x+16,274,50,'#54243177');
+   scar(x+22,318,56,.74,'#602028dd')
+  }
+  stain(x,295,54,'#542e2380');stain(x+19,265,34,'#3f25384a');
+  scar(x,297,51,-.68,'#612126d9');scar(x+8,302,31,-.7,'#7d3032cc');
+  if(wear>=3){stain(274,293,48,'#44293369');scar(272,298,36,.8,'#602326b5')}
+ }else {
+  stain(204,421,218,'#221715b0');
+  for(let i=0;i<wear;i++){
+   const x=[86,378,155,269][i],y=[143,210,327,97][i];
+   stain(x,y,78,'#331c13b8');
+   scar(x,y+3,83,-.73,'#ecd69c9c');scar(x,y,86,-.73,'#1a1317eb');
+   scar(x+19,y-2,58,-.82,'#301b17d9')
+  }
+ }
+ for(let i=0;i<(face?4:13)+wear*(face?3:9);i++){
+  const x=face&&i%2?(kind==='profile'?293:155)+rand()*64-32:rand()*440;
+  const y=face&&i%2?285+rand()*48:rand()*440;
+  const size=face?20:40+rand()*29;
+  stain(x,y,size,'#5233224d');
+  for(let n=0;n<24;n++){
+   const a=x+(rand()-rand())*size,b=y+(rand()-rand())*size;
+   scar(a,b,1+rand()**3*(face?9:21),-.75+rand()*.45,n%6?'#27190fc4':'#d2b69a8c')
+  }
+  if(!face&&i%3===0){scar(x,y+2,47,-.94,'#eee5ce85');scar(x,y,50,-.94,'#100f17ed')}
+ }
+ if(['coat','cloth'].includes(kind)){
+  c.globalCompositeOperation='destination-out';
+  for(let i=0;i<9+3*wear;i++)scar(rand()*440,433,40+rand()*52,-1.1,'black')
+ }
+ c.restore();return out
 }

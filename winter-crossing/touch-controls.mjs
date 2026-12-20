@@ -60,7 +60,7 @@ export function setupTouch(root,canvas,down,up,cancel,openMap){
    const state=[prompt,chart,count,p.focus<cost,p.cd>0||p.st<dashCost,p.st<damageCost,p.charge>=.4,canHeal,p.heal|0].join('/');
    if(last===state)return;last=state;
    buttons.e.hidden=!prompt;buttons.e.lastChild.textContent=prompt;
-   buttons.map.hidden=!chart;buttons.c.hidden=count<2;
+   buttons.q.hidden=!count;buttons.map.hidden=!chart;buttons.c.hidden=count<2;
    buttons.q.classList.toggle('dim',p.focus<cost);
    buttons.shift.classList.toggle('dim',p.cd>0||p.st<dashCost);
    buttons.j.classList.toggle('dim',p.st<damageCost);

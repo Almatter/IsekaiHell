@@ -1,4 +1,4 @@
-import {widths} from './eclipse-style.mjs?v=18';
+import {widths,distress} from './eclipse-style.mjs?v=24';
 const color=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16));
 function sheet(w,h){
  const out=document.createElement('canvas');out.width=w;out.height=h;return out
@@ -19,7 +19,7 @@ function uniform(image,look){
   for(let n=0;n<3;n++)px[i+n]=light<1?light*dye[n]:dye[n]+(255-dye[n])*(light-1)
  }
  ctx.putImageData(data,0,0);
- return out
+ return distress(out,look.wear||1,'uniform')
 }
 export function dialogueArt(art){
  let cache,key;
@@ -30,7 +30,7 @@ export function dialogueArt(art){
    out.getContext('2d').drawImage(art.comrades,speaker===6?0:1090,0,1080,724,0,0,1024,724);
    return out
   }
-  const tag=JSON.stringify([look.form,look.armor,look.frame,look.colors]);
+  const tag=JSON.stringify([look.form,look.armor,look.frame,look.colors,look.wear]);
   if(key===tag)return cache;
   const out=sheet(770,786),ctx=out.getContext('2d'),gear=uniform(art.collars,look);
   const breadth=widths[look.frame]*(look.form%2?.94:1);

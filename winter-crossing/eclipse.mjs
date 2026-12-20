@@ -8,11 +8,11 @@ import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedit
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=22';
-import {createVoices} from './watch-voice.mjs?v=25';
+import {createVoices} from './watch-voice.mjs?v=26';
 import {arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
-import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=25';
+import {drawSoldier,muzzleAtContact} from './eclipse-soldier.mjs?v=26';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
-import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=25';
+import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
 import {captainMap} from './fleet-map.mjs?v=24';
 import {names} from './fleet.mjs?v=18';
@@ -28,6 +28,7 @@ await Promise.all('reach choir watch shores vents coven ruins witch whale fiend 
 await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/inventory',gloves:'eclipse/gloves',fuller:'eclipse/fuller',bolt:'crossbow-bolt'}).map(async([k,file])=>{
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
 }));
+art.teeth=new Image();art.teeth.src='./assets/eclipse/iron-teeth.svg';await art.teeth.decode();
 art.chart=new Image();art.chart.src='./assets/eclipse/chart.svg';await art.chart.decode();
 setAtlas(art.arts);
 const applyLook=wardrobe(art);
@@ -136,7 +137,9 @@ function scenery(){
   }else{
    const y=Y-liftHeight(b.x,tide());
    for(const dx of [-95,95])c.drawImage(art.crossings,695,606,42,382,x+dx-9,y-851,18,630);
-   c.drawImage(art.crossings,627,595,627,659,x-133,y-225,266,280)
+   c.save();c.beginPath();c.rect(x-135,y-226,270,Y-y+226);c.clip();
+   c.drawImage(art.teeth,x-130,y+19,260,60);
+   c.drawImage(art.crossings,627,595,627,659,x-133,y-225,266,280);c.restore()
   }
   c.restore()
  }
@@ -1383,6 +1386,16 @@ function travel(dt,dir){
   if(!p.ground&&p.vy< -265){p.land=.093;sfx('snow')}
   Object.assign(p,{airCuts:0,vy:0,y:floor,ground:true,grace:.094,jumps:0,jumping:false,air:false,drop:-1});
  }else {if(p.ground)p.jumps=1;p.ground=false}
+ // Feet use the deck surface. Only the exposed underside reaches the body.
+ if(room.tier===3&&p.hp&&p.inv<=0)for(const b of routes[zone]){
+  if(b.bell||b===p.riding||abs(p.x-b.x)>128+13*widths[run.look.frame])continue;
+  const h=liftHeight(b.x,tide()),head=p.y+(p.ground?(p.guard?146:162):146)*sizes[run.look.size];
+  if(p.y>=h-23||head<h-76)continue;
+  p.guard=false;p.vy=min(p.vy,-160);p.buffer=0;
+  hurt({hp:0},b.x,24);
+  if(p.x===b.x)p.v=330*p.dir;
+  sfx('block');break
+ }
  if(p.dash&&!low)trail.push({x:p.x,y:p.y,time:clock});
  trail=trail.filter(a=>clock-a.time<.12);
 }
@@ -1494,7 +1507,7 @@ function tick(dt){
  if(press.has('shift'))p.evade=.12;
  if(run.look.perk===1)useTechnique();
  if(press.has('c'))cycle();
- if(press.has('s')&&!(primary(4)&&p.evade)&&p.ground&&p.y){p.drop=p.y;p.ground=false;p.grace=0;p.vy=-140}
+ if(press.has('s')&&!(primary(4)&&p.evade)&&p.ground&&p.y&&!p.riding){p.drop=p.y;p.ground=false;p.grace=0;p.vy=-140}
  if(p.evade&&!p.dive&&p.swing&&p.connected&&p.swing>p.wind+.068&&p.st>=strain(max(10,25-3*p.stats[4]))&&!p.cd&&(p.ground||primary(2)&&!p.air))p.swing=0;
  if(!p.hurt&&!p.dash&&!p.swing&&!p.dive){
   const dc=strain(max(10,25-3*p.stats[4]));

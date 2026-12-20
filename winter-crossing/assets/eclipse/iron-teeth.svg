@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="240" viewBox="0 0 260 60">
+<defs>
+ <linearGradient id="iron"><stop stop-color="#251722"/><stop offset=".37" stop-color="#b09a91"/><stop offset=".47" stop-color="#fbdbba"/><stop offset=".5" stop-color="#67404b"/><stop offset=".8" stop-color="#281b29"/><stop offset="1" stop-color="#e2654e"/></linearGradient>
+ <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#100e1b"/><stop offset=".23" stop-color="#514052"/><stop offset=".65" stop-color="#9a6170"/><stop offset="1" stop-color="#fff0db"/></linearGradient>
+ <g id="fang">
+  <path fill="url(#iron)" stroke="#160e18" stroke-width="1.4" d="M-9 3H9L7 23 0 57-7 23Z"/>
+  <path fill="url(#edge)" d="M-7 9L0 18V56L-5 23Z"/>
+  <path fill="#271320" d="M0 14L5 21 0 35-5 21Z"/>
+  <path fill="#ff764c" d="M0 16L2 21 0 31-2 21Z"/>
+  <path fill="url(#iron)" stroke="#150f1c" d="M-11 1H11V8L0 15-11 8Z"/>
+  <path stroke="#f79664" fill="none" d="M-8 7L0 12 8 7"/>
+ </g>
+</defs>
+<path fill="#180e18" stroke="#67404c" d="M2 3H258V10H2Z"/>
+<use href="#fang" transform="translate(15 0) scale(1 0.87)"/>
+<use href="#fang" transform="translate(38 0) scale(1 1)"/>
+<use href="#fang" transform="translate(61 0) scale(1 0.87)"/>
+<use href="#fang" transform="translate(84 0) scale(1 1)"/>
+<use href="#fang" transform="translate(107 0) scale(1 0.87)"/>
+<use href="#fang" transform="translate(130 0) scale(1 1)"/>
+<use href="#fang" transform="translate(153 0) scale(1 0.87)"/>
+<use href="#fang" transform="translate(176 0) scale(1 1)"/>
+<use href="#fang" transform="translate(199 0) scale(1 0.87)"/>
+<use href="#fang" transform="translate(222 0) scale(1 1)"/>
+<use href="#fang" transform="translate(245 0) scale(1 0.87)"/>
+</svg>

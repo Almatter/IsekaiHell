@@ -6,7 +6,7 @@ import {spell} from './disciplines.mjs?v=25';
 
 export const schools=[
  ['Rotian line soldier',[1,1,0,1,1],2,0,'Light','Riposte · Tap guard after a strike connects to cancel recovery and parry.'],
- ['Steibach watchguard',[2,0,0,2,0],0,9,'Plate','Shield rush · Hold guard and dash on the ground to stagger enemies in your path.'],
+ ['Steibach watchguard',[2,0,0,2,0],0,9,'Plate','Shoulder rush · Hold guard and dash on the ground to stagger enemies in your path.'],
  ['Draegath scout',[0,1,1,0,2],4,1,'Light','Wind step · Dash once in midair before landing.'],
  ['Valcori spellblade',[0,1,2,1,0],2,5,'Cloth','Sky step · Jump again in midair for 24 focus. Repeat while you have focus.'],
  ['Hornbach outrider',[1,2,0,0,1],1,3,'Light','Withdrawal · Hold down and dash to leap backward while facing your target.'],
@@ -62,7 +62,10 @@ export function muster(scene,apply,look,existing,currentStats){
   if(existing)scroll.innerHTML='<h2>Equipment colors</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div>'+swatches(['Scarf','Coat','Armor','Trim'])+aura();
   else if(tab===1)scroll.innerHTML='<h2>Full palettes</h2><div class="row">'+row('preset',presets.map(a=>a[0]),-1)+'</div><h2>Uniform</h2>'+swatches(['Scarf','Coat','Armor','Trim'])+aura()+'<h2>Features</h2>'+swatches(['Hair','Eyes','Skin']);
 
-  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<h2>Choose one technique</h2>'+[kit[5],perks[draft.kit]].map((v,i)=>button('perk',i,v.split(' · ')[0]+'<span>'+v.split(' · ')[1]+'</span>',(draft.perk||0)===i)).join('')+'<h2>Final battle</h2>'+button('stakes',0,'Standard',!draft.lastStand)+button('stakes',1,'Last Stand',!!draft.lastStand)+'<p>'+(draft.lastStand?'Your death during the Crownwatch fight ends the run. In co-op only the host’s death ends it.':'Retry from shelter if you fall. Both modes allow a perfect score.')+'</p><h2>First trainable art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus. Train at a shelter with '+statNames[arms[draft.weapon][2]]+' E or higher.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP · '+(100+stats[2]*16+(draft.armor===2?30:0))+' focus &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate gains 14 HP per Vitality point. Light gains 14 per Speed point. Cloth gains 2 per point in any stat and grants 30 extra focus.</p>';
+  if(tab===2&&!existing)scroll.innerHTML='<h2>Choose your class</h2>'+choices()+'<h2>Choose one technique</h2><div class="techniques">'+[kit[5],perks[draft.kit]].map((v,i)=>{
+   const [title,description]=v.split(' · '),on=(draft.perk||0)===i;
+   return '<article class="'+(on?'selected':'')+'">'+button('perk',i,(on?'✓ ':'')+title,on)+'<p>'+description+'</p></article>'
+  }).join('')+'</div><h2>Final battle</h2>'+button('stakes',0,'Standard',!draft.lastStand)+button('stakes',1,'Last Stand',!!draft.lastStand)+'<p>'+(draft.lastStand?'Your death during the Crownwatch fight ends the run. In co-op only the host’s death ends it.':'Retry from shelter if you fall. Both modes allow a perfect score.')+'</p><h2>First trainable art · '+art.name+'</h2><p>'+art.note+' Costs '+art.cost+' focus. Train at a shelter with '+statNames[arms[draft.weapon][2]]+' E or higher.</p><h2>Choose one free grade</h2><div class="grades">'+row('point',statNames.map((s,i)=>s+'<b>'+grades[stats[i]]+'</b>'),draft.point)+'</div><p class="data">'+vitality(stats,draft.kit,draft.armor)+' HP · '+(100+stats[2]*16+(draft.armor===2?30:0))+' focus &nbsp; · &nbsp; '+power(draft.weapon,stats)+' base damage &nbsp; · &nbsp; '+stats[1]*7+'% critical<br>'+(32+9*stats[2]+4*stats[arms[draft.weapon][2]])+' base art power &nbsp; · &nbsp; '+(25-3*stats[4])+' dash cost</p><p>Plate gains 14 HP per Vitality point. Light gains 14 per Speed point. Cloth gains 2 per point in any stat and grants 30 extra focus.</p>';
  }
  const original=scene.onclick;
  scene.onclick=e=>{
@@ -87,7 +90,7 @@ export function muster(scene,apply,look,existing,currentStats){
   if(k==='aura')draft.aura=b.dataset.hex;
   if(k==='linkAura')delete draft.aura;
   if(k==='dye')draft.colors[b.dataset.v]=b.dataset.hex;
-  update();dirty=true;
+  const top=scroll.scrollTop;update();if(k==='perk'||k==='stakes')scroll.scrollTop=top;dirty=true;
  };
  scroll.oninput=e=>{
   const k=e.target.dataset.key;if(k==='aura'){draft.aura=e.target.value.slice(1);el('[data-do=linkAura]').setAttribute('aria-pressed','false');for(const b of e.target.parentElement.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.hex===draft.aura);return}if(!k||existing&&!['Scarf','Coat','Armor','Trim'].includes(k))return;

@@ -10,16 +10,17 @@ audio{display:block;width:100%;height:42px;margin-top:6px}p{margin:6px 0}summary
 <p>Four voices. The same four lines in every take. Compare the neutral reading with the game’s pacing and a third version directed phrase by phrase.</p>
 <details><summary>Read the lines</summary><ol></ol></details><main></main><a href="./">RETURN TO GAME</a>
 <script type="module">
-import {lines} from './watch-lines.mjs?v=25';
+import {lines} from './watch-lines.mjs?v=26';
 for(const k of ['cup','smith','boss','farewell']){
  const li=document.createElement('li');li.textContent=lines[k];document.querySelector('ol').append(li)
 }
 const voices=['Michael','Emma','Fenrir','Kore'];
-['Windswept','Bob','Veteran','High knot'].forEach((name,i)=>{
+['Windswept','Bob','Veteran','High knot'].forEach((name,form)=>{
+ const i=[2,1,0,3][form];
  const row=document.createElement('article');row.innerHTML='<div><h2>'+name+'</h2>Kokoro · '+voices[i]+'</div>';
  for(const key of ['studio','game','directed']){
  const label=document.createElement('label');label.textContent=key==='studio'?'A　Neutral':key==='game'?'B　In game':'C　Phrase by phrase';
- const a=document.createElement('audio');a.controls=true;a.src='./assets/auditions/'+i+'-'+key+'.mp3';a.preload='none';
+ const a=document.createElement('audio');a.controls=true;a.src='./assets/auditions/'+i+'-'+key+'.mp3?v=26';a.preload='none';
  a.onplay=()=>document.querySelectorAll('audio').forEach(b=>{if(a!==b)b.pause()});label.append(a);row.append(label)
  }
  document.querySelector('main').append(row)

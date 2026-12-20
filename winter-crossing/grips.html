@@ -1,12 +1,16 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Winter Crossing • Grip workshop</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Winter Crossing • Motion workshop</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1380px;background:#070e1d;color:#c5d6ed;font:15px system-ui}
 header,aside{padding:16px}header{border-bottom:1px solid #405272;color:#edd499;letter-spacing:.18em}main{display:grid;grid-template-columns:2fr minmax(310px,1fr)}
 canvas{width:100%;background:radial-gradient(#536983,#162542 72%)}button,select{background:#122540;border:1px solid #627d9c;color:#fff;padding:8px;margin:3px;border-radius:3px;cursor:pointer}
-label{display:grid;grid-template-columns:100px 1fr 42px;gap:4px;margin-top:9px}input{width:100%;accent-color:#f5cc7c}button.primary{background:#f4cd82;color:#142134}h2{font:24px Georgia;color:#f4cd82}p{line-height:1.5}
+aside label:has(select){grid-template-columns:92px 1fr;align-items:center}#help,#note{color:#a7bbd5;font-size:14px}label{display:grid;grid-template-columns:100px 1fr 42px;gap:4px;margin-top:9px}input{width:100%;accent-color:#f5cc7c}button.primary{background:#f4cd82;color:#142134}h2{font:24px Georgia;color:#f4cd82}p{line-height:1.5}
 @media(max-width:740px){main{display:block}canvas{max-height:47vh;object-fit:contain}}
-</style><header>WINTER CROSSING　/　GRIP WORKSHOP</header>
+</style><header>WINTER CROSSING　/　MOTION WORKSHOP</header>
 <main><div><canvas width="1100" height="840"></canvas><div id="tools"></div><label>Motion<input id="time" type="range" min="0" max="100" value="0"><output id="pct">0%</output></label></div>
-<aside><h2>Socket alignment</h2><div id="controls"></div><p>Offsets apply to this armor, weapon and pose on both facings. X follows the handle toward the tip. Y crosses it. Rotation is in degrees.</p>
+<aside><h2>Adjust the rig</h2>
+<label>Body part<select id="part"></select></label>
+<label>Apply to<select id="scope"><option>Whole pose</option><option>Current frame</option></select></label>
+<div id="controls"></div><p id="help"></p><div id="marks"></div>
+<button id="clearPart">Reset part</button>
 <button id="reset">Reset pose</button><button class="primary" id="save">Export all edits</button><p id="note">Edits stay in this browser. Send the exported JSON back to apply them in the game.</p></aside></main>
-<script type="module" src="./grip-workshop.mjs?v=25"></script></html>
+<script type="module" src="./grip-workshop.mjs?v=26"></script></html>

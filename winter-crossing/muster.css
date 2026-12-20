@@ -41,3 +41,10 @@ main.muster{grid-template-rows:minmax(0,1fr);background:radial-gradient(ellipse 
 #forge h2{margin-top:10px}
 #forge .tools{gap:3px}
 }
+
+#forge .techniques{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#forge .techniques article{padding:10px;border:1px solid #354965;background:#0e1c32}
+#forge .techniques .selected{border-color:#ebc487;background:linear-gradient(135deg,#362e26,#101d32)}
+#forge .techniques button{width:100%;min-height:44px;letter-spacing:.02em;text-transform:none;padding:6px}
+#forge .techniques p{margin:9px 2px 1px;line-height:1.45;text-transform:none;letter-spacing:0}
+@media(max-width:700px){#forge .techniques article{padding:5px}#forge .techniques button{letter-spacing:0;padding:3px}}

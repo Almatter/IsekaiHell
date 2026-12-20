@@ -12,10 +12,18 @@ const fittings=[
 export const adjustments={};
 function weapons(im){
  return fittings.map(([x,y,r,s,dx,dy],id)=>{
-  const out=document.createElement('canvas');out.width=900;out.height=310;
+  const out=document.createElement('canvas');out.width=1170;out.height=310;
   const c=out.getContext('2d'),u=id%3*300,v=Math.floor(id/3)*300;
   c.translate(410,155);c.rotate(r);c.scale(2,2);
   c.drawImage(im,u*4/3,v*4/3,400,400,u-x,v-y,300,300);
+  if(id===1){
+   // Lengthen only the blade beyond the quillons. Leave the hilt and both sockets intact.
+   c.resetTransform();
+   const blade=document.createElement('canvas');blade.width=out.width-510;blade.height=310;
+   blade.getContext('2d').drawImage(out,-510,0);
+   c.clearRect(510,0,blade.width,310);
+   c.drawImage(blade,510,0,blade.width*1.48,310)
+  }
   return {out,s:s/2,dx,dy}
  })
 }
@@ -108,10 +116,25 @@ function segment(c,im,x,y,u,v,w,top,bottom){
  c.save();c.translate(x,y);c.rotate(Math.atan2(x-u,v-y));
  c.drawImage(im,-w/2,-top,w,Math.hypot(u-x,v-y)+top+bottom);c.restore()
 }
+const neutral={};
+function alignment(base,p){
+ if(!base?.frames)return base||neutral;
+ const t=p.swing?p.swing/p.end*100:p.stride?(p.phase%8)*12.5:0;
+ const times=Object.keys(base.frames).map(Number).sort((a,b)=>a-b);
+ const out={...base};
+ for(const field of new Set(times.flatMap(k=>Object.keys(base.frames[k])))){
+  const keys=times.filter(k=>field in base.frames[k]);
+  const read=k=>base.frames[k]?.[field]??base[field]??0;
+  const l=keys.filter(k=>k<=t).at(-1)??0,r=keys.find(k=>k>=t)??100;
+  out[field]=l===r?read(l):mix(read(l),read(r),(t-l)/(r-l))
+ }
+ return out
+}
 function pose(c,art,p,id,t){
  const {armor:a,form,locks,costume,parts:[sleeve,bracer,boot,tail,thigh],head}=art.body;
  art.handsets??=weapons(art.grips);
- const tune=adjustments[[a,id,poseName(p)].join('/') ]||{};
+ const tune=alignment(adjustments[[a,id,poseName(p)].join('/')],p);
+ const offset=k=>tune[k]||0;
  const grip=art.handsets[id],two=!!grip.dx,gun=id===4;
  const feminine=form===1||form===3,veteran=form===2;
  const motion=p.swing>0,air=!p.ground,run=!air&&!p.dash&&!p.hurt?(p.stride??Math.min(1,Math.abs(p.v)/240))*(motion?1-sat(p.swing/p.wind*2):1):0;
@@ -139,6 +162,7 @@ function pose(c,art,p,id,t){
  if(feminine)hipX+=run*2.1*swing-1.5;
  if(air&&!motion){lean+=sat((p.vy+440)/1200)*.17;hipY+=6}
  lean+=run*.038*Math.cos(phase*Math.PI/2);
+ hipX+=offset("bodyX");hipY+=offset("bodyY");lean+=offset("bodyAngle")*Math.PI/180;
  const neckX=hipX+Math.sin(lean)*57,neckY=hipY-Math.cos(lean)*57;
  // Sleeve sockets measured on the three mantles at atlas width 880.
  const [cx,cy]=[[170,49],[475,49],[791,50]][a];
@@ -167,13 +191,17 @@ function pose(c,art,p,id,t){
    const rise=sat((p.vy+620)/1400);
    [x,y,rot]=far?[20+rise*11,-20-26*rise,.28]:[-33-rise*14,-25+rise*17,.91]
   }
-  const top=hipX+dir*(feminine?3:6);
+  const limb=far?'far':'near';
+  const top=hipX+dir*(feminine?3:6)+offset(limb+'HipX'),root=hipY+offset(limb+'HipY');
+  x+=offset(limb+'AnkleX');y+=offset(limb+'AnkleY');
+  rot+=offset(limb+'FootAngle')*Math.PI/180;
   const ax=x+Math.sin(rot)*10,ay=y-10;
   if(feminine&&run)rot+=.08*run;
-  const [kx,ky]=joint(top,hipY,ax,ay,44,-1);
+  let [kx,ky]=joint(top,root,ax,ay,44,-1);
+  kx+=offset(limb+'KneeX');ky+=offset(limb+'KneeY');
   c.save();
   if(far)c.globalAlpha*=.94;
-  segment(c,thigh,top,hipY,kx,ky,24,7,10);
+  segment(c,thigh,top,root,kx,ky,24,7,10);
   c.save();c.translate(ax,ay);
   const h=Math.hypot(ax-kx,ay-ky)+8;
   c.rotate(Math.atan2(kx-ax,ay-ky));
@@ -214,7 +242,7 @@ function pose(c,art,p,id,t){
  if(p.dive)hold=gun?[23,22,1.29]:[29,31,1.45];
  const [dx,dy]=hold;
  // Keep the edge above the deck throughout the recovery, even on deep lunges.
- const length=[111,150,54,104,99][id];
+ const length=[126,173,69,104,99][id];
  const limit=sat((-sy-dy-3)/length);
  let angle=hold[2]+(tune.rotation||0)*Math.PI/180;
  if(!air&&!(run>0&&run<1)&&Math.sin(angle)>limit)angle=angle>Math.PI/2?Math.PI-Math.asin(limit):Math.asin(limit);
@@ -230,12 +258,14 @@ function pose(c,art,p,id,t){
  const hands=art.body.hands??=gloves(art);
  const wrists=[];
  function arm(far){
-  const x=sx+(far?13:0),y=sy+(far?1:0);
+  const side=far?'far':'near';
+  const x=sx+(far?13:0)+offset(side+'ShoulderX'),y=sy+(far?1:0)+offset(side+'ShoulderY');
   const second=heavy?!far:far;
   const slot=far?'far':'near',along=(second?grip.dx:0)+(tune[slot+'X']||0),across=(second?grip.dy:0)+(tune[slot+'Y']||0);
   let u=hx+along*cos-across*sin,v=hy+along*sin+across*cos;
-  if(far&&!two){u=x+12+run*((feminine?34:41)*swing-8)-drive*43;v=y+48-run*(12+19*swing*swing+10*swing)+drive*2}
-  const [ex,ey]=joint(x,y,u,v,31,1);
+  if(far&&!two){u=x+12+along+run*((feminine?34:41)*swing-8)-drive*43;v=y+48+across-run*(12+19*swing*swing+10*swing)+drive*2}
+  let [ex,ey]=joint(x,y,u,v,31,1);
+  ex+=offset(side+'ElbowX');ey+=offset(side+'ElbowY');
   const fore=Math.atan2(ex-u,v-ey);
   const twist=(tune[slot+'Angle']||0)*Math.PI/180;
   const tilt=.26*Math.sin(2*(angle-fore));
@@ -260,9 +290,12 @@ function pose(c,art,p,id,t){
   if(far&&!two)hand(glove,0);
  }
  function hand({u,v,rotation,tilt,far},index){
-  const size=a===1?21:19;
+  const side=far?'far':'near';
+  const selection=offset(side+'Hand');
+  if(selection)index=selection-1;
+  const size=(a===1?21:19)*(1+offset(side+'Scale')/100);
   c.save();c.translate(u,v);c.rotate(rotation);
-  c.transform(far?-1:1,0,Math.tan(tilt),1,0,0);
+  c.transform((far?-1:1)*(offset(side+'Mirror')?-1:1),0,Math.tan(tilt),1,0,0);
   c.drawImage(hands[index],-size*(index===2?.41:.49),-size*.36,size,size*1.11);
   c.restore();
  }
@@ -293,7 +326,7 @@ function pose(c,art,p,id,t){
  c.restore();
  c.save();mantleTransform();
  c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);c.restore();
- c.save();c.translate(neckX,neckY);c.rotate(lean*.34-.04+run*.021*swing);
+ c.save();c.translate(neckX+offset("headX"),neckY+offset("headY"));c.rotate(offset("headAngle")*Math.PI/180+lean*.34-.04+run*.021*swing);
  const size=[43,43,42,45][form],left=[-24,-23,-23,-25][form],top=[-33,-32,-32,-34][form];
  const hair=art.body.hair??=skin(locks,left,top,size,size,4,2,'left');
  deform(c,hair,run*.019+.014*Math.sin(t*6),(.022+.024*run)*Math.sin(t*6-1.26),0,2);

@@ -251,6 +251,7 @@ function pose(c,art,p,id,t){
  // socket forward so the near wrist can reach the pommel without crossing.
  const heavy=id===1;
  const hx=sx+dx+(heavy?cos*11:0)+(tune.x||0),hy=sy+dy+(heavy?sin*11:0)+(tune.y||0);
+ if(!c&&id<3)return [hx,-hy,hx+cos*length,-hy-sin*length];
  if(!c){
   const reach=gun?92:88,height=gun?-16:0;
   return [hx+cos*reach-sin*height,hy+sin*reach+cos*height]
@@ -346,4 +347,5 @@ function pose(c,art,p,id,t){
 }
 
 export const drawSoldier=pose;
+export const bladeLine=(art,p,id,at,age)=>pose(null,art,{...p,swing:at},id,age);
 export const muzzleAtContact=(art,p,id)=>pose(null,art,{...p,swing:p.wind},id,0);

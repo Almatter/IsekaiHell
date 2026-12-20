@@ -60,7 +60,7 @@ export function verdict(h,fate){
   known:['The Lamp Keeper','Keeper of the High Fire','Light of the Kingdom'],
   martyr:['A Grave by the Shore','Martyr of the Watch','Saint of the Winter March']
  };
- return {rank,account,fate,title:names[fate==='home'||cost||account==='blame'?account:'martyr'][rank]}
+ return {rank,account,fate,title:names[account][rank]}
 }
 export const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export const elapsed=t=>Math.floor(t/60)+'m '+String(Math.floor(t%60)).padStart(2,'0')+'s';

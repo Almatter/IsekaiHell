@@ -26,8 +26,18 @@ export function seal(ctx,i,x,y,size){
  ctx.save();ctx.translate(x,y);ctx.scale(size/48,size/48);ctx.strokeStyle='#ffd788';ctx.lineWidth=2;ctx.fillStyle='#0a1d38';ctx.fill(outline);ctx.stroke(outline);ctx.stroke(paths[i]);ctx.restore()
 }
 export const fateText=r=>r.fate==='defeat'?'Crownwatch fell':r.companion?'Witness to the High Fire':r.fate==='home'?'Returned from Crownwatch':r.fate==='lever'?'Fell holding the outer lights':'Fell beneath the tower lens';
+export function legacy(r){
+ if(r.fate==='defeat')return ['The dark shore','The warning died at Crownwatch.'];
+ if(r.fate==='lever')return ['The last convoy','The wounded reached the shore under the light you held.'];
+ if(r.fate==='ashes')return ['The broken lens','The tower fell with its commander. The beacon burned for one last night.'];
+ if(r.feats.includes(0))return ['The unmarked road','The watch learns your route. Future messengers can slip past the patrols.'];
+ if(r.feats.includes(5))return ['The open gallery','Those who escaped the gallery return each winter to guide the next company.'];
+ if(r.feats.includes(1))return ['The lamp school','The youngest recruits train to carry a warning with only their issued kit.'];
+ if(r.feats.includes(11))return ['The new cipher','The watch replaces its stolen signals. False orders can no longer open the gates.'];
+ return ['The second watch','The Kingdom posts sentries on both sides of every gate. The ambush will never work the same way again.']
+}
 export function summary(r,full){
- return ['Winter Crossing   /   '+r.name+' · '+r.party,rating(r),fateText(r),r.title+' · '+fame[r.rank],elapsed(r.duration)+' · '+r.falls+' falls · '+r.upgrades+' upgrades · '+r.carried+' renown carried',r.feats.map(i=>awards[i][0]).join(' • '),full?[r.enemy,...r.choices,'Seed '+r.seed].join(' / '):''].filter(Boolean).join('\n')
+ return ['Winter Crossing   /   '+r.name+' · '+r.party,'Execution · '+rating(r),fateText(r),'Reputation · '+r.title+' · '+fame[r.rank],'Legacy · '+legacy(r).join(' — '),elapsed(r.duration)+' · '+r.falls+' falls · '+r.upgrades+' upgrades · '+r.carried+' renown carried',r.feats.map(i=>awards[i][0]).join(' • '),full?[r.enemy,...r.choices,'Seed '+r.seed].join(' / '):''].filter(Boolean).join('\n')
 }
 export function paint(canvas,r,full,portrait,bg){
  const g=canvas.getContext('2d'),w=1080;
@@ -47,7 +57,7 @@ export function paint(canvas,r,full,portrait,bg){
  label('W I N T E R    C R O S S I N G    /    '+rating(r),95,32,'#ffe3af');
  label(r.name,573,77,'white');label((awards[r.badge]?.[0]||'Kingdom soldier')+'   /   '+r.party,628,31);
  if(awards[r.badge])seal(g,r.badge,78,483,115);
- label(r.title,742,65,'#ffda92');label(fateText(r)+'   ·   '+fame[r.rank],800);
+ label(r.title,712,59,'#ffda92');label(fateText(r)+'   ·   '+fame[r.rank],758);label('Legacy   ·   '+legacy(r)[0],810,32,'#a8e6ff');
  [elapsed(r.duration),r.falls,r.upgrades,r.carried].forEach((s,i)=>{
   label(s,898,44,'white',196+230*i,220);label(['TIME','FALLS','UPGRADES','CARRIED'][i],938,22,'#e1bf89',196+230*i,210,'Arial')
  });
@@ -64,5 +74,5 @@ export function paint(canvas,r,full,portrait,bg){
  }
 }
 export function accountText(r){
- return '<p>'+esc(lines[r.account])+' '+esc(lines[band[r.rank]])+'</p>'
+ return '<h2>Reputation · '+fame[r.rank]+'</h2><p>'+esc(lines[r.account]||'')+' '+esc(lines[band[r.rank]])+'</p><h2>Legacy · '+legacy(r)[0]+'</h2><p>'+legacy(r)[1]+'</p>'
 }

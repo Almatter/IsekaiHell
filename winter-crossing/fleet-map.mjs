@@ -41,7 +41,7 @@ export function captainMap(run,zone,locked,party=[]){
   const split=label.length>1&&label.join(' ').length>13?Math.ceil(label.length/2):label.length;
   const lines=[label.slice(0,split).join(' '),label.slice(split).join(' ')].filter(Boolean);
   const color=here?'#fff':anchor&&!litFire(i)?'#ffcf7d':seen(i)?'#a6ecff':lit?'#afbed7':'#738699';
-  const icon=here?'YOU':anchor?(litFire(i)?'✓':'✦'):done(i)?'✓':rooms[i].fire&&lit?'◆':'';
+  const icon=here?'YOU':run.march?.lost.includes(i)?'×':anchor?(litFire(i)?'✓':'✦'):done(i)?'✓':rooms[i].fire&&lit?(run.march?.uses[i]>=3?'◇':'◆'):'';
   labels.push('<g transform="translate('+x+' '+y+')"><path d="M-66 -20H56L66 -10V20H-56L-66 10Z" fill="'+(here?'#185990':'#091b32')+'" stroke="'+color+'" stroke-width="'+(here?3:1)+'"/>'+
    lines.map((l,k)=>'<text text-anchor="middle" y="'+(lines.length===1?6:k*16-2)+'" font-size="15" fill="'+color+'">'+l+'</text>').join('')+
    (icon?'<text x="52" y="-16" text-anchor="middle" font-weight="bold" fill="#ffdd9b" stroke="#08182c" stroke-width="4" paint-order="stroke" font-size="15">'+icon+'</text>':'')+'</g>')
@@ -59,7 +59,7 @@ export function captainMap(run,zone,locked,party=[]){
  const item=(complete,text)=>'<div class="order'+(complete?' complete':'')+'">'+(complete?'✓ ':'◇ ')+text+'</div>';
  return watchOrders(run,zone,rooms,beacons)+
  '<div class="sea"><svg viewBox="0 0 1020 525" role="img" aria-label="Captain’s map. You are at '+room.name+'">'+bands.join('')+paths.join('')+labels.join('')+markers.join('')+'</svg><div class="partyKey">'+legend+'</div></div>'+
- '<div class="keyline">✦ Beacon　 ◆ Shelter　 ✓ Cleared　 ? Beyond sight　 ┄ Shortcut</div>'+
+ '<div class="keyline">✦ Beacon　 ◆ Supplied　 ◇ Training　 × Overrun　 ✓ Cleared　 ? Beyond sight　 ┄ Shortcut</div>'+
  '<div class="split"><article><h2>'+room.name+' · '+task+'</h2>'+room.doors.map(d=>'<div>'+(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+(locked(d)?' · '+locked(d):'')+'</div>').join('')+
  '<h2>Optional crossings</h2>'+[29,30].map(i=>item(done(i),rooms[i].name+' · from '+rooms[rooms[i].doors[0].to].name+' · recover the far case for 3 iron and 13 renown. Pair with '+(i===29?'the Ossuary':'the Bell Loft')+' for score credit.')).join('')+
  item(run.smith,'Rescue Oren at Keelbreak · Shelter forge')+

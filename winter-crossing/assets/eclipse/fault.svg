@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40">
+<defs><linearGradient id="wire" x2="0" y2="1"><stop stop-color="#ffdc96"/><stop offset=".4" stop-color="#ed754e"/><stop offset="1" stop-color="#692332"/></linearGradient>
+<g id="clasp" stroke="#2a1520" fill="url(#wire)"><path d="M-9 2H6L9 22 2 31-6 24Z"/><path d="M-4 9L2 6 5 15-2 19Z" fill="#611127"/><circle r="2" cy="11" fill="#ffd593"/></g></defs>
+<path d="M18 7Q90 13 181 7" fill="none" stroke="#330f1f" stroke-width="5"/>
+<path d="M18 6Q90 12 181 6" fill="none" stroke="#ef9772" stroke-width="2"/>
+<use href="#clasp" x="17"/><use href="#clasp" x="181"/>
+<path d="M97 5L85 14 92 18 75 32 102 17 94 14 109 5M134 5L143 13 136 24 149 12 143 5" fill="#180e24" stroke="#c6ecff" stroke-width="1.2"/>
+</svg>

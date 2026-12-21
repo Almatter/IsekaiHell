@@ -93,6 +93,50 @@ export function buildTrails(seed,r,routes,vents,beacon){
  r.hatch=mouths[0];r.stash=r.shafts[0].stash;
  if(mouths.length>1){
   const gap=mouths[1]-mouths[0]-1330,count=Math.ceil(gap/314);
-  for(let i=1;i<count;i++)r.bridge.push([Math.round(r.hatch+665+i*gap/count),r.depthFloor+47+pick(68),119+pick(42)])
+  for(let i=1;i<count;i++)r.bridge.push([Math.round(r.hatch+665+i*gap/count),r.depthFloor+47+pick(68),173+pick(26)])
  }
+ // Join the nearest high landings with ordinary running jumps in either direction.
+ const upper=r.tower||r.ledges.filter(([x,y])=>y>520&&(x<620||w-x<620));
+ r.skyBridge=[];
+ if(upper.length){
+  // Reject a whole span if a rim overlaps a tower. Try the next pair of landings.
+  const spans=upper.flatMap(b=>r.climbPath.filter(a=>a[1]>=480).map(a=>[a,b]))
+   .sort(([a,b],[u,v])=>Math.abs(b[1]-a[1])-Math.abs(v[1]-u[1]));
+  for(const [origin,end] of spans){
+   const distance=end[0]-origin[0],n=Math.ceil(Math.abs(distance)/312);
+   if(n<3||Math.abs(end[1]-origin[1])>=n*88)continue;
+   const tiles=[];
+   for(let i=1;i<n;i++){
+    const x=Math.round(origin[0]+distance*i/n),y=Math.round(origin[1]+(end[1]-origin[1])*i/n);
+    if(r.ledges.some(([u,v,width])=>Math.abs(u-x)<width/2+97&&Math.abs(y-v)<105))break;
+    tiles.push([x,y,187])
+   }
+   if(tiles.length===n-1){r.skyBridge=tiles;break}
+  }
+ }
+ // Decoys are separate from the verified route. Leave its jump and drop lanes open.
+ r.traps=[];
+ function lure(path,below,kind){
+  const taken=below?r.steps.concat(r.bridge):r.ledges.concat(r.skyBridge);
+  const start=pick(path.length);
+  for(let j=0;j<path.length;j++){
+   const [x,y]=path[(j+start)%path.length];
+   if(below?y<r.depthFloor+176:y<420)continue;
+   const side=pick(2)?1:-1;
+   for(const sign of [side,-side]){
+    const u=x+sign*(277+pick(36)),v=y+pick(45)-24;
+    if(u<120||u>w-120||below&&r.shafts.some(a=>Math.abs(u-a.cx)<128))continue;
+    if(taken.concat(r.traps).some(([a,b,c])=>Math.abs(a-u)<c/2+119&&Math.abs(b-v)<140))continue;
+    if(kind==='fall'&&taken.some(([a,b,c])=>b<v&&Math.abs(a-u)<c/2+84))continue;
+    r.traps.push([u,v,201,kind]);return true
+   }
+  }
+ }
+ lure(r.climbPath,false,'barbs');
+ if(r.tower)lure(r.tower,false,'barbs');
+ for(const a of r.shafts){
+  if(!lure(a.steps,true,'fall'))lure(a.steps,true,'barbs');
+  if(pick(2))lure(a.steps,true,'barbs')
+ }
+ r.fragile=[...r.bridge,...r.skyBridge,...r.traps]
 }

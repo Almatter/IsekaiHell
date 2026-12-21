@@ -143,6 +143,24 @@ export function createSoundscape() {
   const play = (id,step=0,heavy=false) => {
     if (audio?.state !== 'running') return;
     const t = audio.currentTime;
+    if(id==='hover'){
+      cue(740,.082,'sine',.048,effects,t,990,.003);
+      cue(1479.98,.13,'sine',.018,effects,t+.016,1481,.003);
+      return
+    }
+    if(id==='marchBeat'){
+      const root=[73.42,69.30,55,49][Math.min(3,step)];
+      grit(.74,'lowpass',1750,75,.56,effects,t);
+      cue(137,.85,'sine',.4,effects,t,34,.012);
+      cue(79,.42,'triangle',.14,effects,t+.12,42,.028);
+      for(const detune of [1,.992,1.5,2.01,3.01,4.02]){
+        const f=root*detune;
+        cue(f*.95,heavy?2.4:1.4,'sawtooth',.043/detune,music,t,f,.14);
+        cue(f,heavy?2.7:1.75,'sine',.102/detune,music,t,f*.981,.09)
+      }
+      if(heavy)for(const f of [196,294,397,562,755])cue(f,2.8,'sine',.055,effects,t+.05,f*.98,.015);
+      return
+    }
     if(id==='message'){
       for(const [i,hz] of [880,1318.51].entries()){
         cue(hz,.32,'sine',.14,effects,t+i*.105,hz,.006);

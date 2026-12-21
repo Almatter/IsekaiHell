@@ -1,3 +1,5 @@
+import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=33';
+import {vitals,watchBell} from './watch-hud.mjs?v=33';
 import {buildTrails} from './vertical.mjs?v=32';
 import {march,stock,danger,forecast,advance,report as marchReport} from './last-march.mjs?v=31';
 import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=31';
@@ -10,15 +12,15 @@ import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedit
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=31';
-import {createVoices} from './watch-voice.mjs?v=28';
+import {createVoices} from './watch-voice.mjs?v=33';
 import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
 import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=29';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
-import {captainMap} from './fleet-map.mjs?v=31';
+import {captainMap} from './fleet-map.mjs?v=33';
 import {names} from './fleet.mjs?v=18';
-import {createSoundscape} from './audio.mjs?v=29';
+import {createSoundscape} from './audio.mjs?v=33';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
 const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape();
 let c=canvas.getContext('2d',{alpha:false}),forge;
@@ -42,7 +44,7 @@ let low=!!save.low,show=!!save.show,mute=!!save.mute;
 function persist(){if(slice)return;try{localStorage.setItem(key,JSON.stringify({...save,low,show,mute}))}catch{}}
 const mix=save.mix??={Music:55,Effects:67,Voice:90};
 let hostFrozen=false;
-const choices=['council','lens','lever'];
+const choices=['council','lens','lever','anchor'];
 function stopped(){
  return speaking||choices.includes(mode)||(guest()?hostFrozen:role==='host'&&[...visits.values()].some(v=>v.listening>performance.now()))
 }
@@ -92,6 +94,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('fullscreenchange',resize);
 window.visualViewport?.addEventListener('resize',resize);
 
+let exitBell=null,restCount=null;
 let activeSlot="run",restWave=-10,inspectingArmor=false;
 let dropId=0,stageTitle=0,rupture=null,room,run,rest,pan=0,prompt='',anchor=null,trail=[];
 const won=i=>run.cleared.includes(i);
@@ -165,6 +168,8 @@ function scenery(){
  }
 }
 function group(){
+ const plan=towerPlan(run);
+ if(zone===11&&run.march.assault>0&&!won(11))return;
  room.lineup.forEach(([code,x],i)=>{
   const type=({g:"cutpurse",k:"springheel"})[code]||names[code.toLowerCase()]||'whale';
   const atFire=standingFire()&&abs(x-room.fire)<530;
@@ -174,6 +179,7 @@ function group(){
   e.elite=code==='W'||code==='S'||room.captain===i;
   e.title=code==='W'?'THE HAG’S CANTOR':code==='S'?'THE IRON SACRISTAN':e.elite?'VANGUARD':'';
   e.max=e.hp=Math.round(e.hp*(e.elite?([13,15].includes(zone)?3.5:1.65):1)*(1+room.depth*.022+room.tier*.17));
+  e.max=e.hp=Math.max(1,Math.round(e.hp*(1-(type==='whale'?plan.weakness:plan.relief)/100)));
   e.cd+=i*.26;
   if(type==='witch'&&room.tier===0)e.perch=198;
   if(type==="whale")e.coven=run.coven;
@@ -194,7 +200,7 @@ function escapeCourier(){
  tellParty('The courier got through · the Executioner advances');publish();checkpoint()
 }
 function enter(i,from=-1){
- if(i!==zone)voices.reset();
+ if(i!==zone){voices.reset();exitBell=null;restCount=null}
  if(!guest()&&i!==zone&&zone===run.history.events[1].zone&&run.history.pursuit==='courier')escapeCourier();
  if(i===11&&!guest()&&!run.seen.includes(11))publish();
  if(role==='host'&&zone!==i){
@@ -203,7 +209,8 @@ function enter(i,from=-1){
  if(zone!==i||from>=0)stageTitle=3.2;
  p.floe=null;p.pursuit=0;p.boundUntil=0;p.snare=null;p.riding=null;p.stride=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
  run.look.wear=max(run.look.wear||1,room.tier+1);applyLook(run.look);
- const door=room.doors.find(d=>d.to===from);
+ const door=room.doors.find(d=>d.to===from)??(from<0&&run.march.rally?.zone===i?run.march.rally:null);
+ p.arrived=from;
  Object.assign(p,{footing:new Map(),x:door?.x??(run.camp===i&&standingFire()?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
  cam=clamp(p.x-W*.44,0,max(0,right-W));pan=max(0,p.y-218);
  shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
@@ -218,7 +225,32 @@ function enter(i,from=-1){
  else if(!run.safe.includes(i))group();
  music();noticeTime=0;
 }
+function availableDoor(d){
+ return !!d&&(won(zone)||run.seen.includes(d.to)||d.secret&&!room.chase)
+}
+function discover(d){
+ if(!d.secret||!concealed(run.march,d))return;
+ (run.march.found??=[]).push(d.secret);tellParty('Hidden crossing · '+rooms[d.to].name);checkpoint()
+}
+function prepareTower(d){
+ if(d.to===11&&!won(11)&&run.march.assault==null)run.march.assault=towerPlan(run).delay
+}
+function travelDoor(d){
+ discover(d);prepareTower(d);spendWatch(1);enter(d.to,zone);checkpoint()
+}
+function canSever(d){
+ return !guest()&&p.arrived===d.to&&!sealed(run.march,zone,d)&&[...visits.values()].every(v=>v.zone===zone)
+  &&canReachTower(rooms,beacons,run,zone,d.to)
+}
+function sever(d){
+ (run.march.broken??=[]).push(routeKey(zone,d.to));
+ run.march.rally={zone,x:d.x,y:d.y};run.home=run.camp=zone;
+ for(const v of visits.values())v.camp=zone;
+ spark(d.x,Y-d.y-95,255,'ffc17b',.65);sfx('shatter');
+ tellParty('Gate severed · patrol health −'+towerPlan(run).relief+'%');checkpoint()
+}
 function locked(d){
+ if(sealed(run.march,zone,d))return 'Anchor destroyed';
  if(slice)return 'Practice';
  if(room.trial)return d.returnGate&&!run.caches.includes(zone)?'Recover the case':'';
  if(d.returnOnly&&!won(28))return 'Open from inside';
@@ -263,7 +295,7 @@ function resolve(){
   if(zone===28){
    run.history.sideDone=true;
    if(run.history.events[0].id===0&&!run.history.events[0].choice)distinction(4);
-   publish();checkpoint();tellParty(run.history.events[0].choice?'Testimony secured':'Survivors reached the shore')
+   publish();checkpoint();tellParty(run.history.events[0].choice?'Evidence secured · commander health −12%':'Survivors reached the shore · defence shortened by 6 s')
   }
   if(zone===11){run.camp=run.home=11;checkpoint()}
   if(distant)return;
@@ -274,11 +306,11 @@ function resolve(){
  }
 }
 function doorway(){
- return room.doors.find(d=>abs(d.x-p.x)<105&&abs(d.y-p.y)<44);
+ return room.doors.find(d=>!sealed(run.march,zone,d)&&abs(d.x-p.x)<105&&abs(d.y-p.y)<44);
 }
 const standingFire=()=>!!room.fire&&!run.march.lost.includes(zone);
 const smithHere=()=>standingFire()&&run.smith&&stock(run.march,zone)>0;
-const byFire=()=>standingFire()&&abs(p.x-room.fire)<155&&p.y<45;
+const byFire=()=>standingFire()&&abs(p.x-room.fire)<190&&p.y>=0&&p.y<175;
 function discoveries(){
  if(guest()&&![16,17].includes(zone))return [];
  const out=[];
@@ -319,7 +351,12 @@ function drawBeacon(){
 function interact(){
  if(room.hatch){prompt='';anchor=null;if(chamber()){rest=false;return false}}
  if(offer())return mode!=='play';
- const d=!slice&&doorway(),open=won(zone)||run.seen.includes(d?.to);
+ const d=!slice&&doorway(),open=availableDoor(d);
+ if(d?.secret&&concealed(run.march,d)){
+  if(!guest())discover(d);
+  else if(!(p.revealAt>clock)){p.revealAt=clock+.45;session.send({kind:'reveal',round,to:d.to})}
+ }
+ if(d&&press.has('e')&&canSever(d)&&press.delete('e')){deciding=d.to;ballots.clear();panel('anchor');return true}
  const signal=signalX();
  if(!guest()&&signal>0&&won(zone)&&!run.litFire.includes(zone)&&abs(p.x-signal)<145&&p.y<60){
   rest=false;prompt='Light';anchor=[signal,zone===11?405:305];
@@ -334,7 +371,7 @@ function interact(){
   }
   return false
  }
- const bell=routes[zone].find(b=>(room.tier===2||b.bell)&&abs(b.x-p.x)<126&&p.y<250&&clock>=b.until);
+ const bell=!byFire()&&routes[zone].find(b=>(room.tier===2||b.bell)&&abs(b.x-p.x)<126&&p.y<250&&clock>=b.until);
  const blocked=!!room.fire&&(wait>0||mobs.some(e=>e.hp&&abs(e.y)<130&&abs(e.x-room.fire)<390)||shots.some(a=>a.e&&abs(a.x-room.fire)<410));
  rest=byFire()&&won(zone)&&!blocked&&p.ground&&!p.swing&&!p.hurt;
  const near=point=>point&&abs(p.x-point[0])<91&&abs(p.y-point[1])<50;
@@ -343,7 +380,7 @@ function interact(){
  const seal=!guest()&&zone!==11&&near(room.ledges[0])&&!run.marks.includes(zone);
  const nearby=d=>abs(d.x-p.x)<122&&abs(p.y-(d.y||0))<75;
  const take=drops.reduce((best,item)=>nearby(item)&&(!best||abs(item.x-p.x)<abs(best.x-p.x))?item:best,null);
- prompt=find?.smith?'Free':find?'Take':cache?'Open':seal||take?'Take':bell?'Ring':rest&&!guest()?(stock(run.march,zone)?'Rest · '+stock(run.march,zone)+'/3':'Train'):d&&open&&!locked(d)?'Enter':'';
+ prompt=find?.smith?'Free':find?'Take':cache?'Open':seal||take?'Take':bell?'Ring':rest&&!guest()?(stock(run.march,zone)?'Rest · '+stock(run.march,zone)+'/3':'Train'):d&&canSever(d)?'Anchor':d&&open&&!locked(d)?'Enter':'';
  anchor=find?[find.x,0]:cache?room.cache:seal?room.ledges[0]:take?[take.x,take.y||0]:bell?[bell.x,218]:rest?[room.fire,0]:d?[d.x,d.y]:null;
  // The captain lies across the route. Recover the story map on approach.
  if(!prompt||(!press.has('e')&&!find?.chart))return false;
@@ -368,15 +405,16 @@ function interact(){
  if(bell){chime(bell);press.delete("e");return false}
  if(rest&&!guest()){
   run.camp=run.home=zone;
+  if(run.march.rally?.zone===zone)run.march.rally={zone,x:room.fire,y:0};
   if(!stock(run.march,zone)){checkpoint();panel('stats');return true}
   run.march.uses[zone]=(run.march.uses[zone]||0)+1;
-  spendWatch(3,zone);run.loose={};run.safe=won(11)?[11]:[];
+  restCount=run.march.left;spendWatch(3,zone);run.loose={};run.safe=won(11)?[11]:[];
   sectors.clear();reconcileCharms(true);
   for(const [id,v] of visits){transfer(id,zone,-1,true);v.camp=zone;v.shelter=true}
   enter(zone);restWave=age;rest=true;p.hp=hp();p.heal=cap();p.focus=focusMax();p.st=100;
   checkpoint();sfx('save');panel('stats');return true;
  }
- if(d&&!locked(d)&&open){if(guest())session.send({kind:"travel",round,to:d.to});else{spendWatch(1);enter(d.to,zone);checkpoint()}return true}
+ if(d&&!locked(d)&&open){if(guest())session.send({kind:"travel",round,to:d.to});else{travelDoor(d)}return true}
  return false;
 }
 const school=()=>run.discipline[run.look.weapon];
@@ -413,7 +451,7 @@ function artsPage(){
  const w=run.look.weapon,s=school(),stat=arms[w][2],limit=ceiling('weapon'),i=s.selected;
  const next=disciplines[w][s.skill+1],price=skillPrice(s);
  const lesson=next?'<h2>Learn '+next[0]+' · '+grades[s.skill+1]+'</h2><p>'+next[2]+'</p>'+(atCamp()&&limit>s.skill?train('learn','Train style',price):'<p>Requires '+statNames[stat]+' '+grades[s.skill+2]+' and a shelter.</p>'):'<p>Mastered</p>';
- const left='<h2>Fighting style · '+gradeText(s.skill)+'</h2><p>'+technique(run.look)+'</p>'+s.levels.map((_,j)=>btn('art'+j,disciplines[w][j][0]+' · '+grades[s.use[j]],i===j)).join('')+lesson;
+ const left='<p>'+statNames[stat]+' '+gradeText(support('weapon'))+' → style and forge cap '+gradeText(limit)+'<br>Style '+gradeText(s.skill)+' → art cap '+gradeText(min(s.skill,limit))+'<br>Weapon '+gradeText(temper('weapon'))+' → full power through '+gradeText(temper('weapon'))+'</p><h2>Fighting style · '+gradeText(s.skill)+'</h2><p>'+technique(run.look)+'</p>'+s.levels.map((_,j)=>btn('art'+j,disciplines[w][j][0]+' · '+grades[s.use[j]],i===j)).join('')+lesson;
  if(!s.levels.length||limit<0)return split(left,'<h2>No art equipped</h2><p>Basic attacks work without training. Raise '+statNames[stat]+' to E to train your first F art.</p>');
  const a=current(),label=(j)=>{
   const old=s.slots[j],loss=Math.round((1-current(i,j).factor)*100);
@@ -585,7 +623,7 @@ function inSector(i,fn){
  }
 }
 function transfer(id,i,from,revive=false){
- const visit=visits.get(id),door=rooms[i].doors.find(d=>d.to===from);
+ const visit=visits.get(id),door=rooms[i].doors.find(d=>d.to===from)??(from<0&&run.march.rally?.zone===i?run.march.rally:null);
  Object.assign(visit,{zone:i,shelter:false,x:door?.x??(!run.march.lost.includes(i)&&rooms[i].fire||260),y:door?.y??0,revive,round:visit.round+1});
  players.delete(id)
 }
@@ -669,6 +707,7 @@ function receiveParty(m,id){
    if(m.hostLook)hostLook=m.hostLook;
    if(m.h)updateRecord(m.h,m.serial,m.coven,first);
 
+   if(move&&m.shelter)restCount=run.march.left;
    run.litFire=m.litFire;if(m.march)run.march=m.march;
    Object.assign(run,{paid:m.paid,cleared:m.cleared,seen:m.seen,chart:m.chart,smith:m.smith,caches:m.caches,marks:m.marks,camp:m.camp});
    syncCharms(m,first);
@@ -719,16 +758,21 @@ function receiveParty(m,id){
  inSector(visit.zone,()=>{
   if(m.kind==='secret'&&Number.isInteger(m.i)&&room.shafts?.[m.i]&&abs(actor.x-room.shafts[m.i].stash)<165&&abs(actor.y-room.depthFloor)<65)retrieve(m.i);
   if(m.kind==='findCharm'&&[16,17].includes(zone)&&abs(actor.x-(right-655))<170&&actor.y<80)foundCharm(zone===16?1:2);
-  if(m.kind==='wearCharm'&&standingFire()&&(visit.camp??run.camp)===zone&&won(zone)&&abs(actor.x-room.fire)<155&&actor.y<45&&Number.isInteger(m.index)){
+  if(m.kind==='wearCharm'&&standingFire()&&(visit.camp??run.camp)===zone&&won(zone)&&abs(actor.x-room.fire)<190&&actor.y>=0&&actor.y<175&&Number.isInteger(m.index)){
    setCharm(m.index,visit);visit.charmsSent=-1
   }
   if(m.kind==='ring'&&(room.tier===2||zone===11)){
    const site=routes[zone][m.index];
    if(site&&(site.bell||room.tier===2)&&abs(site.x-actor.x)<180&&actor.y<310)chime(site)
   }
+  if(m.kind==='reveal'){
+   const d=room.doors.find(d=>d.secret&&d.to===m.to&&abs(actor.x-d.x)<165&&abs(actor.y-d.y)<90);
+   if(d)discover(d)
+  }
   if(m.kind==='travel'){
    const d=room.doors.find(d=>d.to===m.to&&abs(actor.x-d.x)<165&&abs(actor.y-d.y)<90);
-   if(d&&(won(zone)||run.seen.includes(d.to))&&!locked(d)){
+   if(d&&availableDoor(d)&&!locked(d)){
+    discover(d);prepareTower(d);
     if(d.to===11&&run.history.pursuit==='courier'){run.history.pursuit=null;run.history.missedCourier=true;run.coven=false;publish()}
     spendWatch(1);transfer(id,d.to,zone);checkpoint();
     if(!run.seen.includes(d.to)){run.seen.push(d.to);if(rooms[d.to].trial)speech(d.to===29?"strait":"skyway",d.to);if(d.to===11)speech(run.coven?'vesra':'boss',d.to);if(d.to===7)speech('choir',d.to);if(d.to===5&&!beacons.includes(5))speech('deep',d.to)}
@@ -821,7 +865,7 @@ function sheet(){
  const rank=(label,k,title)=>'<div class="record"><strong>'+gradeText(k)+'</strong><div>'+label+'<b>'+title+'</b></div></div>';
  const detail=rank('Fighting style',school().skill,schools[run.look.kit][0])+rank('Weapon',temper('weapon'),arms[w][0])+rank('Armor',temper('armor'),suits[run.look.armor]+' armor');
  const rows=statNames.map((s,i)=>'<div class="record"><strong>'+grades[p.stats[i]]+'</strong><div><b>'+s+'</b>'+['Melee power','Staff, crossbow & crits','Mana & art power','Guard & plate health','Dash & light health'][i]+'</div>'+(cost(i)===Infinity?'Max':atCamp()?train('stat'+i,'Raise',cost(i)):cost(i)+' ◆')+'</div>').join('');
- return split('<h2>Combat profile</h2>'+info+detail+'<p>'+technique(run.look)+'</p><p>March fatigue · +'+weariness()+'% stamina costs. Each region adds 5%, Crownwatch adds 5%, clearing a side passage adds 3% and risking the lens adds 4%.</p>','<h2>Training &nbsp; / &nbsp; '+p.xp+' renown</h2>'+rows+'<p>'+(atCamp()?'Spend renown to raise a grade.':'Train at a shelter. ◆ shows the cost in renown.')+'</p>')
+ return split('<h2>Combat profile</h2>'+info+detail+'<p>'+statNames[arms[w][2]]+' '+gradeText(support('weapon'))+' allows '+gradeText(ceiling('weapon'))+' weapon and style. '+['Speed','Vitality','Average grade'][run.look.armor]+' '+gradeText(support('armor'))+' allows '+gradeText(ceiling('armor'))+' armor.</p><p>'+technique(run.look)+'</p><p>March fatigue · +'+weariness()+'% stamina costs. Each region adds 5%, Crownwatch adds 5%, clearing a side passage adds 3% and risking the lens adds 4%.</p>','<h2>Training &nbsp; / &nbsp; '+p.xp+' renown</h2>'+rows+'<p>'+(atCamp()?'Spend renown to raise a grade.':'Train at a shelter. ◆ shows the cost in renown.')+'</p>')
 }
 function loadout(){
  const w=run.look.weapon,stat=arms[w][2];
@@ -854,6 +898,10 @@ function panel(id){
  }
  if(id==='play'&&run.history.end)id='won';
  if(id==='settings'&&mode!=='settings')returnTo=mode==='create'?'create':mode==='pause'?'pause':'title';
+ if(['title','dead','wake','won'].includes(id)){exitBell=null;restCount=null}
+ if(id==='play'&&restCount!==null){
+  exitBell={from:restCount,to:run.march.left,start:age,last:-1};restCount=null;stageTitle=0
+ }
  if(id==='title'||id==='dead')voices.reset();
  voices.active(!!session||speaking||['play','won','council'].includes(id));if(id!=='play')openChat(false);
  canvas.hidden=front(id);scene.className=front(id)?(['title','wake'].includes(id)?'cover':'front'):'';
@@ -901,7 +949,7 @@ function panel(id){
  if(id==='chart'&&!run.chart)return panel('pause');
  if(id==='chart'){
   tag='The Winter Watch   ◆   '+run.cleared.length+' / '+active.length+' cleared';head='Map';
-  body=captainMap(run,zone,locked,mapParty())+vaultNotes()+marchReport(run.march,rooms)+report()+fieldNotes()+'<div class="actions">'+back+(run.litFire.includes(11)?btn('won','Daybreak'):'')+'</div>';
+  body=captainMap(run,zone,locked,mapParty())+vaultNotes()+marchReport(run.march,rooms)+intelligence(run)+report()+fieldNotes()+'<div class="actions">'+back+(run.litFire.includes(11)?btn('won','Daybreak'):'')+'</div>';
  }
  if(id==='smith'&&atCamp()&&smithHere()){
   head='Forge';tag=run.iron+' salvage iron   ◆   '+p.xp+' renown';body=smithMenu()
@@ -912,7 +960,7 @@ function panel(id){
   body=tabs+(id==='stats'?(atCamp()?'<p>'+stock(run.march,zone)+' / 3 rests left · '+(smithHere()?'Forge open':!stock(run.march,zone)?'Training only. The smith has moved on.':'')+'</p>':'')+sheet()+(!slice?marchReport(run.march,rooms):'')+'<p>Vanguards · '+['Reach','Glass','Choir','Anchorfall'].map((name,i)=>((run.history.fronts||[]).includes(i)?'✓ ':'○ ')+name).join(' · ')+'<br>Scored orders · '+(questCredits())+'/5 · Pace target '+(road.length*2+10)+' min<br>'+((guest()?hostLook:run.look)?.lastStand?'Last Stand · If the host or solo hero falls fighting the commander, the run ends.':'Standard · Shelter retries enabled.')+'</p>'+rules+'<p>Standing · '+fame[reach(p.xp)]+' · '+p.xp+' held<br>Carry 20 for the rolls or 60 for a proclamation. The balance locks when the commander engages.</p>'+btn('book','Distinctions'):loadout())+'<div class="actions">'+back+(atCamp()&&smithHere()?btn('smith','Forge · '+run.iron+' iron'):'')+(run.chart?btn('chart','Map'):'')+'</div>'
  }
  if(id==='restart'){head='New crossing';body='<p>Starting again will replace your shelter save on this device.</p>'+btn('new','Start over')+btn('title','Keep save',true)}
- if(id==='dead'){head='Fallen';tag='The last watch';body='<p>Your unspent renown was lost on the ice. Training endures.</p>'+btn('retry','Rise at shrine',true)+btn('title','Title')}
+ if(id==='dead'){head='Fallen';tag='The last watch';body='<p>Your unspent renown was lost on the ice. Training endures.</p>'+btn('retry',run.march.rally?.zone===run.home?'Regroup':'Rise at shelter',true)+btn('title','Title')}
  if(id==='won'){head='Daybreak';tag='The warning reached the shore';body='<p>The Horde kept marching across the ice. On the second continent, the Kingdom’s soldiers were already taking their places on the wall.</p><h2>'+Math.floor(clock/60)+'m '+Math.floor(clock%60)+'s · '+hitCount+' hits · '+p.xp+' renown</h2><p>Your training and renown are saved at the far shelter.</p>'+btn('play','Explore',true)+btn('title','Title')}
  if(slice){
   const trial=rooms[slice];
@@ -926,6 +974,13 @@ function panel(id){
    tag=trial.name+' · '+elapsed(clock);head=id==='dead'?'Fallen':'Case recovered';
    body='<p>'+run.history.kills+' foes defeated · '+weariness()+'% extra stamina cost</p>'+btn('test'+run.look.kit,'Run again',true)+btn('practice','Change class')+links
   }
+ }
+ if(id==='anchor'){
+  const d=guest()?{to:deciding}:doorway();
+  if(!d)return panel('play');
+  const plan=towerPlan(run);
+  head='Break the anchor?';tag=rooms[d.to].name+'  /  Return gate';
+  body='<p>Shattering this gate cuts off the return route for everyone. Your company will regroup here after death until the next rest. Unfinished orders behind you may be lost.</p><p>New patrols lose '+min(24,plan.relief+4)+'% health in total. The tower defence shortens by up to two seconds per anchor.</p>'+(guest()?btn('adviseCut','Vote to break')+btn('adviseKeep','Vote to keep'):btn('sever','Break forever')+'<small id="votes0"></small>'+(!locked(d)&&availableDoor(d)?btn('backtrack','Travel back'):'')+back+'<small id="votes1"></small>')
  }
  const extra=extraPanel(id);
  if(extra)[head,tag,body]=extra;
@@ -962,6 +1017,15 @@ scene.addEventListener('input',e=>{
   mix[k]=+e.target.value;e.target.nextElementSibling.textContent=mix[k]+'%';levels();persist()
  }
 });
+let lastHover=0;
+function menuTone(e){
+ const b=e.target.closest('button:enabled,[role=button]');
+ if(!b||e.pointerType==='touch'||b.contains(e.relatedTarget)||performance.now()-lastHover<45)return;
+ if(e.type==='focusin'&&!b.matches(':focus-visible'))return;
+ lastHover=performance.now();sound.play('hover')
+}
+scene.addEventListener('pointerover',menuTone);
+scene.addEventListener('focusin',menuTone);
 scene.onclick=handleMenu;
 function handleMenu(e){
  if(mode==='wake'){sound.start();if(invite)panel('visitor');else panel('title');return}
@@ -972,6 +1036,15 @@ function handleMenu(e){
   if(/^test[0-5]$/.test(a)){practice(+a[4]);return}
  }
  if(a==='wide'){fillPhone();return}
+ if(mode==='anchor'&&guest()&&a.startsWith('advise')){session.send({kind:'vote',id:'anchor',n:a==='adviseCut'?0:1,round});return}
+ if(mode==='anchor'&&['sever','backtrack'].includes(a)){
+  const d=doorway();
+  if(d&&canSever(d)){
+   if(a==='backtrack'){if(!locked(d)&&availableDoor(d))travelDoor(d)}
+   else sever(d)
+  }
+  panel('play');return
+ }
  if(extraAction(a))return;
  if(a==='resume'){
   if(save.visitor&&save.run){panel('characters');return}
@@ -1174,6 +1247,7 @@ function wound(e,dmg,dir,lift=0,strong=false,airHit=false,counter=false){
  chain++;hitCount++;fade=1.65;
  impact(e.x-dir*(boss?88:20),Y-e.y-(boss?131:87),strong||crit,true);
  if(!e.hp){
+  if(e.reinforcement){if(!remoteTarget&&run.charm===1)restore(14);if(!distant)sfx('shatter');return true}
   casualty(e);if(!remoteTarget&&run.charm===1)restore(e.elite||boss?24:14);
   const value=killRenown(boss?'C':e.elite?'D':['witch','shell'].includes(e.type)?'E':'F');
   renown(value);
@@ -1183,8 +1257,8 @@ function wound(e,dmg,dir,lift=0,strong=false,airHit=false,counter=false){
    const at=room.trial&&e.x>westIce&&e.x<eastIce?eastIce+160:e.x;
    drops.push({uid:++dropId,x:at,y:e.base||0,item:gearDrop?(piece<5?16:17):0,type:gearDrop?(piece<5?'weapons':'armors'):null,index:piece%5})
   }
-  if(room.hunt&&e.vanguard&&!won(zone))resolve();
-  if(!distant)sfx('shatter');if(!e.optional&&!mobs.some(a=>a.hp>0&&!a.optional)){shots=[];if(!distant)music();wait=.95}
+  if(!room.chase&&room.hunt&&e.vanguard&&!won(zone))resolve();
+  if(!distant)sfx('shatter');if(!room.chase&&!e.optional&&!mobs.some(a=>a.hp>0&&!a.optional)){shots=[];if(!distant)music();wait=.95}
  }
  return true;
 }
@@ -1329,7 +1403,7 @@ function enemy(e,dt){
   const range=boss?300:mage?660:bat?330:dog?245:shell?155:164;
   if(dist>range||mage&&dist<290){
    e.moving=true;
-   const speed=boss?127:mage?105:bat?244:dog?295:shell?115:183;
+   const speed=e.reinforcement&&room.chase?625:boss?127:mage?105:bat?244:dog?295:shell?115:183;
    e.x=clamp(e.x+e.dir*dt*speed*(mage&&dist<290?-1:1),left+45,right-45);
    e.phase+=dt*speed/55;
   }
@@ -1673,7 +1747,43 @@ function tick(dt){
  if(!p.swing&&!p.dash&&!p.guard)p.st=min(100,p.st+dt*(won(12)?36:31));
  travel(dt,dir);if(p.hp)regionHazard(dt,false);if(p.hp)encounters(dt);
 }
+function advanceFront(dt){
+ const defence=zone===11&&run.march.assault>0;
+ if(won(zone)||(!defence&&!room.chase))return;
+ const marchers=distant?[]:[p];
+ for(const a of players.values())if(a.zone===zone&&a.p.hp)marchers.push(a.p);
+ const dir=room.tier%2?-1:1;
+ const runner=marchers.filter(u=>u.hp&&u.y>=0).sort((a,b)=>dir*(b.x-a.x))[0];
+ if(!runner)return;
+ if(defence){
+  run.march.assault=max(0,run.march.assault-dt);
+  if(!run.march.assault){
+   mobs=[];shots=[];group();wait=0;
+   tellParty('Crownwatch · '+towerPlan(run).command+' has arrived');checkpoint();return
+  }
+ }else if((dir===1?right-runner.x:runner.x)<235){
+  for(const e of mobs)if(e.reinforcement){e.hp=0;e.dead=2}
+  shots=shots.filter(a=>!a.e?.reinforcement);
+  resolve();tellParty('Pursuit escaped · '+room.name);return
+ }
+ // Reuse dead slots so waiting cannot grow the network snapshot forever.
+ const waves=mobs.filter(e=>e.reinforcement);
+ if(!defence)for(const e of waves)if(e.hp&&marchers.every(u=>(u.x-e.x)*dir>1220)){e.hp=0;e.dead=2}
+ const n=waves.filter(e=>e.hp).length,cap=(defence?5:4)+min(3,marchers.length-1);
+ if(n>=cap||waves.some(e=>e.nextWave>clock))return;
+ const index=waves.reduce((a,b)=>max(a,b.ordinal),0)+1;
+ const type=(defence?['hound','bat','cutpurse','fiend','springheel']:['hound','springheel','bat','hound'])[index%(defence?5:4)];
+ const lead=defence?(runner.x<720?1:runner.x>right-720?-1:index%2?1:-1):-dir;
+ const x=clamp(runner.x+lead*(defence?545:432),54,right-54);
+ const slot=mobs.findIndex(e=>e.reinforcement&&!e.hp&&e.dead>1);
+ spawn(type,x);const e=mobs.at(-1);
+ Object.assign(e,{reinforcement:true,optional:true,ambush:true,engaged:true,ordinal:index,dir:-lead,cd:.61,
+  nextWave:clock+(defence?1.95:1.16),y:type==='bat'?244:0});
+ e.hp=e.max=Math.round(e.hp*(defence?1.2:1)*(1-min(24,(run.march.broken?.length||0)*4)/100));
+ if(slot>=0)mobs[slot]=mobs.pop()
+}
 function encounters(dt){
+ if(!guest())advanceFront(dt);
  const h=run.history;
  if(!guest()&&zone===h.events[1].zone&&h.pursuit==='courier'&&(h.seconds-=dt)<=0)escapeCourier();
  fissure(dt);
@@ -1839,6 +1949,11 @@ function platforms(){
  const [top,height,dy]=[[20,56,21],[95,52,7],[160,62,8],[231,66,14]][row];
  const ratio=art.deck.width/310;
  for(const [x,h,w] of room.ledges){
+  if(room.fire&&abs(x-room.fire)<w/2+390&&h<560){
+   c.save();c.globalAlpha=abs(p.x-room.fire)<520&&p.y<h-32?.24:.76;
+   const k=art.deck.width/310;
+   c.drawImage(art.deck,13*k,top*k,284*k,height*k,x-cam-w/2,Y-h-dy*w/284,w,height*w/284);c.restore();continue
+  }
   if(x<cam-w||x>cam+W+w||Y-h+pan>850)continue;
   const kind=[2,0,1,2][room.tier];
   if(h>410||room.tower?.some(step=>step[0]===x&&step[1]===h)||room.climbPath?.some(step=>step[0]===x&&step[1]===h)){shelf(x,h,w);continue}
@@ -1858,12 +1973,15 @@ function platforms(){
   const [x,h]=room.ledges[0];loot(21,x-cam,Y-h)
  }
  for(const d of room.doors){
-  if(slice)continue;
+  if(slice||sealed(run.march,zone,d))continue;
   const x=d.x-cam,y=Y-d.y;
   if(x< -80||x>W+80)continue;
 
-  const bright=!locked(d)&&(won(zone)||run.seen.includes(d.to));
-  const label=rooms[d.to].trial?'◆ '+rooms[d.to].name:rooms[d.to].name;
+  if(concealed(run.march,d)){
+   stamp(c,7,'8ffbdc',x,y-55,67+9*Math.sin(age*3),97,1,age*.45);continue
+  }
+  const bright=!locked(d)&&availableDoor(d);
+  const label=d.secret?'✧ '+rooms[d.to].name:rooms[d.to].trial?'◆ '+rooms[d.to].name:rooms[d.to].name;
   c.save();c.font='bold 19px Georgia';c.textAlign='center';
   const w=min(244,Math.ceil(c.measureText(label).width)+32);
   const cx=clamp(x,w/2+6,W-w/2-6),cy=y-229;
@@ -2038,20 +2156,19 @@ function hud(W){
  if(mode==='title'||mode==='help')return;
  if(session&&connected.size)partyBars(W);
  if(run.history.pursuit==='courier'&&zone===run.history.events[1].zone)text('COURIER   /   '+Math.ceil(run.history.seconds)+'s',W/2,112,21,'#ffdc9d','center')
- text(run.look.name+(session&&connected.size?'  ◆  '+(connected.size+(guest()?players.size:1))+' in party':''),44,27,18);
- for(const [j,[label,value,total,color]] of [['HP',p.hp,hp(),'#c72c4b'],['ST',p.st,100,'#cb7924'],['MP',p.focus,focusMax(),'#097ab8']].entries()){
-  const x=46-j*10,y=36+j*24,w=254-j*22;
-  bar(x,y,w,value/total,color,19);text(label,x+7,y+15,14,'white');text(Math.floor(value)+' / '+total,x+w-15,y+15,15,'white','right')
+ vitals(c,run.look.name+(session&&connected.size?'   ◆   '+(connected.size+(guest()?players.size:1))+' in party':''),[['HP',p.hp,hp()],['ST',p.st,100],['MP',p.focus,focusMax()]],strain(max(10,25-3*p.stats[4])));
+ if(exitBell&&mode==='play'){
+  exitBell.time=age-exitBell.start;
+  if(!watchBell(c,W,exitBell,exitBell.from,exitBell.to,sfx))exitBell=null
  }
- const reserve=strain(max(10,25-3*p.stats[4]));
- c.fillStyle=p.st>=reserve?'#f5ffdf':'#ff956d';c.fillRect(36+232*reserve/100,60,2,19);
- if(!slice)text(run.march.left?'HORDE   '+run.march.left+' / '+run.march.limit:'HORDE  ·  ARRIVED',28,207,16,run.march.left<10?'#ff967e':'#ffdf9a');
  text((run.charm===0?'✧  '+Math.floor(p.heal+.001)+'   /   ':run.charm>0?charms[run.charm][0]+'   /   ':'')+p.xp+' RENOWN',28,126,16);
  text(slotted().length?current().name+' '+grades[current().rank]+'  ·  '+current().cost:'Untrained',28,156,17);if(show)text(fps+' FPS',28,181);
  if(run.charm===0&&p.heal<.999)bar(25,132,55,p.heal,'#ffe299',5);
 
  const boss=mobs.find(e=>e.type==='whale'&&e.hp);
- if(boss){bar(W/2-175,67,350,boss.hp/boss.max,'#b52439');text(boss.coven?(boss.rage?'VESRA  /  THE HOLLOW MAW':'VESRA  /  COVEN SISTER'):'THE DROWNED EXECUTIONER',W/2,53,18,'#fff2da','center')}
+ if(zone===11&&run.march.assault>0)text('HOLD CROWNWATCH   ◆   '+Math.ceil(run.march.assault)+' s',W/2,62,23,'#ffd49f','center');
+ else if(room.chase&&!won(zone))text((room.tier%2?'◀   ':'')+'OUTRUN THE HORDE'+(room.tier%2?'':'   ▶'),W/2,61,21,'#ffcd98','center');
+ else if(boss){bar(W/2-175,67,350,boss.hp/boss.max,'#b52439');text(boss.coven?(boss.rage?'VESRA  /  THE HOLLOW MAW':'VESRA  /  COVEN SISTER'):'THE DROWNED EXECUTIONER',W/2,53,18,'#fff2da','center')}
  else if(stageTitle>0){c.save();c.globalAlpha=min(1,stageTitle/.65);text(room.biome.toUpperCase()+'   /   '+room.name.toUpperCase(),W/2,58,19,'#fff2da','center');c.restore()}
  if(p.finish>0)text('✦  FINISH  ✦',W-44,193,22,'#ffebaa','right');
  else if(p.step&&(p.swing||p.delay))text((p.chainHeavy?'HEAVY  ':'')+'◆'.repeat(p.step)+'◇'.repeat((p.chainHeavy?chargedCombo:combo)[run.look.weapon].length-p.step),W-44,193,19,'#ffdf8f','right');
@@ -2079,9 +2196,10 @@ function resetRoad(seed){
  originalFires.forEach((fire,i)=>{routes[i].forEach((b,j)=>b.x=routeOrigin[i][j]);rooms[i].fire=fire;vents[i]=originalVents[i].slice()});
  rooms.length=28;routes.length=28;vents.length=28;
  crown.ledges=baseLedges.slice();routes[11]=baseRoutes.slice();vents[11]=[];
- const result=roll(seed);crown.fire=465;crown.signal=1000;relief(seed);strait(seed);return result
+ const result=roll(seed);crown.fire=465;crown.signal=1000;relief(seed);strait(seed);planFront(road,rooms,beacons,seed);return result
 }
 function layout(){
+ linkStory(rooms,run.history);
  const h=run.history,[path,,arena]=h.events;
  if(path.choice!==null&&!rooms[28]){
   const origin=rooms[path.zone],side=path.choice,index=road.indexOf(path.zone);
@@ -2150,7 +2268,7 @@ function commitChoice(n){
   for(const a of mobs)if(a.story==='warden'&&n){a.hp=0;a.dead=.01;if(!mobs.some(m=>m.hp&&!m.optional))wait=.9}
  }
  layout();publish();checkpoint();panel('play');sfx('bell');
- tellParty(t[3+2*n]+(e===h.events[0]?' · '+t[7+n]+' opened':''))
+ tellParty(e===h.events[0]?t[7+n]+' opened':e===h.events[1]?(h.pursuit==='courier'?'Intercept the courier · 20 seconds':towerPlan(run).command+' marches on Crownwatch'):towerPlan(run).fate)
 }
 function specialGroup(){
  const h=run.history,[,war,last]=h.events;
@@ -2293,7 +2411,7 @@ function extraPanel(id){
  }
  if(id==='council'){
   const t=tales[deciding];
-  return [t[1],guest()?'Advise the keeper · Host decides':'The choice will hold for this crossing','<p>'+t[2]+'</p><div class="honors">'+[0,1].map(i=>'<article>'+btn('choose-'+i,t[3+i*2])+'<p>'+(deciding===8&&h.warden&&i?'The prisoners are free. Drop the weight to open the furnace vents.':t[4+i*2])+'</p><small id="votes'+i+'"></small></article>').join('')+'</div>'+(deciding>=8?'<p>The second choice also lets you sacrifice yourself at the tower. You can still choose to escape.</p>':'')+(guest()?'':btn('play','Later'))]
+  return [t[1],guest()?'Advise the keeper · Host decides':'The choice will hold for this crossing','<p>'+t[2]+'</p><p class="intel">'+briefing(run,deciding)+'</p><div class="honors">'+[0,1].map(i=>'<article>'+btn('choose-'+i,t[3+i*2])+'<p>'+(deciding===8&&h.warden&&i?'The prisoners are free. Drop the weight to open the furnace vents.':t[4+i*2])+'</p><small id="votes'+i+'"></small></article>').join('')+'</div>'+(deciding>=8?'<p>The second choice also lets you sacrifice yourself at the tower. You can still choose to escape.</p>':'')+(guest()?'':btn('play','Later'))]
  }
  if(id==='lens'||id==='lever'){
   const lens=id==='lens';if(!guest())ballots.clear();
@@ -2381,7 +2499,7 @@ let mapTime=0,mapKey='';
 function mapParty(){
  const members=[];
  for(const o of players.values())if(rooms[o.zone])members.push({name:esc(o.look.name),zone:o.zone,number:members.length+1,color:pinColors[members.length%pinColors.length]});
- mapKey=JSON.stringify(members);return members
+ mapKey=JSON.stringify([members,run.march.found,run.march.broken]);return members
 }
 function partyBars(w){
  let j=0;
@@ -2692,7 +2810,7 @@ function ambusher(e,dt,dist){
  if(!e.t){
   e.dir=p.x<e.x?-1:1;
   if(dist>reach||e.cd>0&&dist<123){
-   const speed=dist>reach?256:-158;
+   const speed=dist>reach?(e.reinforcement&&room.chase?573:256):-158;
    e.x=clamp(e.x+e.dir*speed*dt,52,right-52);
    e.phase+=abs(speed)*dt/55;e.moving=true
   }else if(e.cd<=0){
@@ -2772,7 +2890,7 @@ function spendWatch(n,protect){
  const m=run.march;
  const gone=advance(m,n,protect);
  if(!gone.length)return;
- const fallback=[...run.seen].reverse().find(i=>rooms[i]?.fire&&!m.lost.includes(i)&&won(i))??0;
+ const fallback=run.march.rally?.zone??[...run.seen].reverse().find(i=>rooms[i]?.fire&&!m.lost.includes(i)&&won(i))??0;
  if(gone.includes(run.home)||gone.includes(run.camp))run.home=run.camp=fallback;
  for(const v of visits.values())if(gone.includes(v.camp))v.camp=fallback;
  tellParty('Overrun · '+gone.map(i=>rooms[i].name).join(' / '));publish()

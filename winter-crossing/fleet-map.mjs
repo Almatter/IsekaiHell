@@ -1,10 +1,12 @@
+import {sealed,concealed} from './front.mjs?v=33';
 import {watchOrders,sideOrders,quests} from './watch-story.mjs?v=24';
 import {rooms,road,active,contracts,beacons} from './expedition.mjs?v=31';
 import {regions} from './fleet.mjs?v=18';
 
 export function captainMap(run,zone,locked,party=[]){
  const room=rooms[zone],seen=i=>run.seen.includes(i),done=i=>run.cleared.includes(i),litFire=i=>run.litFire.includes(i);
- const known=i=>rooms[i].trial||seen(i)||i===4||quests.some(q=>q.id===i)||beacons.includes(i)||rooms[i].doors.some(d=>seen(d.to))||contracts.some(t=>t.id===i);
+ const visible=(i,d)=>!concealed(run.march,d)&&!sealed(run.march,i,d);
+ const known=i=>rooms[i].trial||seen(i)||i===4||quests.some(q=>q.id===i)||beacons.includes(i)||rooms[i].doors.some(d=>visible(i,d)&&seen(d.to))||contracts.some(t=>t.id===i);
  const nodes=new Map();
  const bands=regions.map((name,t)=>{
   const row=road.filter(i=>rooms[i].tier===t);
@@ -30,7 +32,7 @@ export function captainMap(run,zone,locked,party=[]){
  for(const i of active){
   const [x,y]=nodes.get(i);
   for(const d of rooms[i].doors){
-   if(i>d.to)continue;
+   if(i>d.to||!visible(i,d))continue;
    const [u,v]=nodes.get(d.to);
    const shortcut=Math.abs(road.indexOf(i)-road.indexOf(d.to))>1&&road.includes(i)&&road.includes(d.to);
    const path=shortcut?' C '+x+' '+(y+90)+' '+u+' '+(v-90)+' ':' L ';
@@ -55,12 +57,12 @@ export function captainMap(run,zone,locked,party=[]){
   markers.push('<g class="partyPin" transform="translate('+(x-52+(i%5)*21)+' '+(y-20-20*Math.floor(i/5))+')"><title>'+member.name+' · '+rooms[member.zone].name+'</title><circle r="11" stroke="#07172e" stroke-width="2" fill="'+member.color+'"/><text y="5" fill="#031327" font-family="system-ui" font-size="15" font-weight="bold" text-anchor="middle">'+member.number+'</text></g>')
  }
  const legend=party.map(m=>'<span style="color:'+m.color+'">'+m.number+' · '+m.name+' — '+rooms[m.zone].name+'</span>').join(' &nbsp; ');
- const task=room.trial?(done(zone)?'Case recovered':'Recover the far case'):done(zone)?beacons.includes(zone)&&!litFire(zone)?'Light the beacon':'Patrol defeated':zone===11?'Defeat the beacon guard':room.hunt?'Slay the vanguard':'Clear the patrol';
+ const task=room.trial?(done(zone)?'Case recovered':'Recover the far case'):room.chase&&!done(zone)?'Escape the pursuing Horde':done(zone)?beacons.includes(zone)&&!litFire(zone)?'Light the beacon':'Patrol defeated':zone===11&&run.march.assault>0?'Hold the High Fire':zone===11?'Defeat the beacon guard':room.hunt?'Slay the vanguard':'Clear the patrol';
  const item=(complete,text)=>'<div class="order'+(complete?' complete':'')+'">'+(complete?'✓ ':'◇ ')+text+'</div>';
  return watchOrders(run,zone,rooms,beacons)+
  '<div class="sea"><svg viewBox="0 0 1020 525" role="img" aria-label="Captain’s map. You are at '+room.name+'">'+bands.join('')+paths.join('')+labels.join('')+markers.join('')+'</svg><div class="partyKey">'+legend+'</div></div>'+
  '<div class="keyline">✦ Beacon　 ◆ Supplied　 ◇ Training　 × Overrun　 ✓ Cleared　 ? Beyond sight　 ┄ Shortcut</div>'+
- '<div class="split"><article><h2>'+room.name+' · '+task+'</h2>'+room.doors.map(d=>'<div>'+(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+(locked(d)?' · '+locked(d):'')+'</div>').join('')+
+ '<div class="split"><article><h2>'+room.name+' · '+task+'</h2>'+room.doors.filter(d=>visible(zone,d)).map(d=>'<div>'+(d.y?'↑ ':d.x<300?'← ':'→ ')+rooms[d.to].name+(locked(d)?' · '+locked(d):'')+'</div>').join('')+
  '<h2>Optional crossings</h2>'+[29,30].map(i=>item(done(i),rooms[i].name+' · from '+rooms[rooms[i].doors[0].to].name+' · recover the far case for 3 iron and 13 renown. Pair with '+(i===29?'the Ossuary':'the Bell Loft')+' for score credit.')).join('')+
  item(run.smith,'Rescue Oren at Keelbreak · Shelter forge')+
  (done(zone)&&(!beacons.includes(zone)||litFire(zone))?'<p>'+room.line+'</p>':'')+'</article><article><h2>Watch orders · 8 renown each</h2>'+

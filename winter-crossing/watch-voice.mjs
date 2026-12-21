@@ -1,5 +1,5 @@
 import {moments,speakers} from './watch-story.mjs?v=24';
-import {lines,durations} from './watch-lines.mjs?v=33';
+import {lines,durations} from './watch-lines.mjs?v=34';
 export function createVoices(box,duck,portrait){
  const variants={dash:6,hurt:4,finish:4,strike:3},last={};
  const audio=new Audio(),queue=[];
@@ -21,7 +21,7 @@ export function createVoices(box,duck,portrait){
    const words=document.createElement('span');words.textContent=lines[key];box.append(label,words);box.hidden=false;duck(true)
   }
   const finish=()=>{if(current===take){stop();next()}};
-  audio.src='./assets/watch/'+id+'.mp3?v=33';
+  audio.src='./assets/watch/'+id+'.mp3?v=34';
   audio.onended=finish;
   timeout=setTimeout(finish,(durations[id]+1.5)*1000);
   if(audio.volume)void audio.play().catch(()=>{})

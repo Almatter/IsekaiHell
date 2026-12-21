@@ -141,8 +141,15 @@ export function createSoundscape() {
     }
   };
   const play = (id,step=0,heavy=false) => {
-    if (audio?.state !== 'running') return;
+    if (!audio || (audio.state !== 'running' && id!=='confirm')) return;
     const t = audio.currentTime;
+    if(id==='confirm'){
+      cue(480,.062,'triangle',.075,effects,t,235,.002);
+      cue(987.77,.14,'sine',.089,effects,t,987.77,.002);
+      cue(1479.98,.245,'sine',.068,effects,t+.047,1479.98,.003);
+      cue(2960,.125,'sine',.016,effects,t+.048,2955,.003);
+      return
+    }
     if(id==='hover'){
       cue(740,.082,'sine',.048,effects,t,990,.003);
       cue(1479.98,.13,'sine',.018,effects,t+.016,1481,.003);

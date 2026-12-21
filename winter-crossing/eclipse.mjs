@@ -1,6 +1,6 @@
 import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=33';
 import {vitals,watchBell} from './watch-hud.mjs?v=33';
-import {buildTrails} from './vertical.mjs?v=32';
+import {buildTrails} from './vertical.mjs?v=34';
 import {march,stock,danger,forecast,advance,report as marchReport} from './last-march.mjs?v=31';
 import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=31';
 import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
@@ -12,15 +12,15 @@ import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedit
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=31';
-import {createVoices} from './watch-voice.mjs?v=33';
+import {createVoices} from './watch-voice.mjs?v=34';
 import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
 import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=29';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
-import {captainMap} from './fleet-map.mjs?v=33';
+import {captainMap} from './fleet-map.mjs?v=34';
 import {names} from './fleet.mjs?v=18';
-import {createSoundscape} from './audio.mjs?v=33';
+import {createSoundscape} from './audio.mjs?v=34';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
 const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape();
 let c=canvas.getContext('2d',{alpha:false}),forge;
@@ -226,7 +226,11 @@ function enter(i,from=-1){
  music();noticeTime=0;
 }
 function availableDoor(d){
- return !!d&&(won(zone)||run.seen.includes(d.to)||d.secret&&!room.chase)
+ if(!d)return false;
+ if(won(zone)||run.seen.includes(d.to))return true;
+ if(room.chase)return false;
+ // Passing a patrol never grants its bounty, shelter clearance or quest credit.
+ return d.secret||road.includes(zone)&&road.indexOf(d.to)>road.indexOf(zone)
 }
 function discover(d){
  if(!d.secret||!concealed(run.march,d))return;
@@ -345,7 +349,7 @@ function drawBeacon(){
   c.drawImage(art.beacon,766,0,375,411,-195,-1170+Math.sin(age*9)*26,375,411);
   const glow=c.createRadialGradient(0,-850,0,0,-850,525);
   glow.addColorStop(0,'#ffc560');glow.addColorStop(1,'#ff730000');c.fillStyle=glow;c.fillRect(-525,-1375,1050,1050)
- }else if(won(zone))stamp(c,19,'ffc86c',0,-750,140,140,1,age);
+ }else if(zone!==11||won(zone))stamp(c,19,'ffc86c',0,-750,140,140,1,age);
  c.restore()
 }
 function interact(){
@@ -358,7 +362,7 @@ function interact(){
  }
  if(d&&press.has('e')&&canSever(d)&&press.delete('e')){deciding=d.to;ballots.clear();panel('anchor');return true}
  const signal=signalX();
- if(!guest()&&signal>0&&won(zone)&&!run.litFire.includes(zone)&&abs(p.x-signal)<145&&p.y<60){
+ if(!guest()&&signal>0&&(zone!==11||won(zone))&&!run.litFire.includes(zone)&&abs(p.x-signal)<145&&p.y<60){
   rest=false;prompt='Light';anchor=[signal,zone===11?405:305];
   if(press.delete('e')){
    if(zone===11){
@@ -1026,6 +1030,13 @@ function menuTone(e){
 }
 scene.addEventListener('pointerover',menuTone);
 scene.addEventListener('focusin',menuTone);
+// Capture before the activated panel is replaced. Gameplay controls have their own cues.
+document.addEventListener('click',e=>{
+ if(e.target.closest('[data-k],button:disabled,[aria-disabled="true"]'))return;
+ if(!(mode==='wake'&&scene.contains(e.target))&&!e.target.closest('button,[role=button],summary,[data-id],[data-do],input[type=checkbox],input[type=radio]'))return;
+ if(mode==='wake'||slice)sound.start();
+ sound.play('confirm')
+},true);
 scene.onclick=handleMenu;
 function handleMenu(e){
  if(mode==='wake'){sound.start();if(invite)panel('visitor');else panel('title');return}
@@ -1257,7 +1268,7 @@ function wound(e,dmg,dir,lift=0,strong=false,airHit=false,counter=false){
    const at=room.trial&&e.x>westIce&&e.x<eastIce?eastIce+160:e.x;
    drops.push({uid:++dropId,x:at,y:e.base||0,item:gearDrop?(piece<5?16:17):0,type:gearDrop?(piece<5?'weapons':'armors'):null,index:piece%5})
   }
-  if(!room.chase&&room.hunt&&e.vanguard&&!won(zone))resolve();
+  if(!room.chase&&(room.hunt&&e.vanguard||zone===11&&boss)&&!won(zone))resolve();
   if(!distant)sfx('shatter');if(!room.chase&&!e.optional&&!mobs.some(a=>a.hp>0&&!a.optional)){shots=[];if(!distant)music();wait=.95}
  }
  return true;
@@ -1555,7 +1566,7 @@ function travel(dt,dir){
   if(!p.hp)return;
   if(p.vy<=0)for(const tile of room.fragile){
    const [x,h,w]=tile;
-   if((h<0)!==!!under||h<=floor||old<h||p.y>h||abs(p.x-x)>w/2||p.drop===h||tile[3]!=='barbs'&&p.footing.get(tile)?.spent)continue;
+   if((h<0)!==!!under||h<floor||(h===floor&&tile[4]!=='strip')||old<h||p.y>h||abs(p.x-x)>w/2||p.drop===h||tile[3]!=='barbs'&&p.footing.get(tile)?.spent)continue;
    floor=h;temporary=tile
   }
  }
@@ -2945,7 +2956,7 @@ function relief(seed){
  }
 }
 // A leading player cannot strand a follower. Each hero trips their own tiles.
-const tileDelay=tile=>tile[3]==='barbs'?.56:tile[3]==='fall'?.67:1.65;
+const tileDelay=tile=>tile[4]==='strip'?.26:tile[3]==='barbs'?.56:tile[3]==='fall'?.67:1.65;
 function updateFooting(){
  for(const [tile,state] of p.footing){
   const [x,h,w,kind]=tile,elapsed=clock-state.start-tileDelay(tile);
@@ -2985,7 +2996,7 @@ function fragileArt(below){
     c.globalCompositeOperation='lighter';c.drawImage(art.wingstep,0,110,2172,485,x,y-w*.043,w,w*.31)
    }
   }else{
-   shelf(cx,h,w);
+   if(tile[4]!=='strip')shelf(cx,h,w);
    c.globalAlpha=state&&!state.spent?.95:.69;
    c.drawImage(art.fault,x+3,y-6,w-6,39);
    if(kind==='barbs'&&state){

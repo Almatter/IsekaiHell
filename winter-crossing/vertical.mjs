@@ -114,29 +114,22 @@ export function buildTrails(seed,r,routes,vents,beacon){
    if(tiles.length===n-1){r.skyBridge=tiles;break}
   }
  }
- // Decoys are separate from the verified route. Leave its jump and drop lanes open.
+ // Arm the route itself. Keep the path descriptions for guards and navigation,
+ // but give each trapped landing exactly one collision surface.
+ const armed=new Set();
  r.traps=[];
- function lure(path,below,kind){
-  const taken=below?r.steps.concat(r.bridge):r.ledges.concat(r.skyBridge);
-  const start=pick(path.length);
-  for(let j=0;j<path.length;j++){
-   const [x,y]=path[(j+start)%path.length];
-   if(below?y<r.depthFloor+176:y<420)continue;
-   const side=pick(2)?1:-1;
-   for(const sign of [side,-side]){
-    const u=x+sign*(277+pick(36)),v=y+pick(45)-24;
-    if(u<120||u>w-120||below&&r.shafts.some(a=>Math.abs(u-a.cx)<128))continue;
-    if(taken.concat(r.traps).some(([a,b,c])=>Math.abs(a-u)<c/2+119&&Math.abs(b-v)<140))continue;
-    if(kind==='fall'&&taken.some(([a,b,c])=>b<v&&Math.abs(a-u)<c/2+84))continue;
-    r.traps.push([u,v,201,kind]);return true
-   }
-  }
+ function arm(tile,kind='barbs'){
+  armed.add(tile);r.traps.push([...tile,kind])
  }
- lure(r.climbPath,false,'barbs');
- if(r.tower)lure(r.tower,false,'barbs');
+ arm(r.climbPath.at(-2));
+ arm(r.climbPath[2+pick(2)]);
+ if(r.tower?.length>=5)arm(r.tower[1+pick(r.tower.length-3)]);
  for(const a of r.shafts){
-  if(!lure(a.steps,true,'fall'))lure(a.steps,true,'barbs');
-  if(pick(2))lure(a.steps,true,'barbs')
+  arm(a.steps[1+pick(a.steps.length-2)]);
+  if(a.pit)arm(a.ground[1],'fall');
+  else r.traps.push([a.cx+Math.sign(a.stash-a.cx)*318,r.depthFloor,220,'barbs','strip'])
  }
+ r.ledges=r.ledges.filter(tile=>!armed.has(tile));
+ r.steps=r.steps.filter(tile=>!armed.has(tile));
  r.fragile=[...r.bridge,...r.skyBridge,...r.traps]
 }

@@ -1,7 +1,7 @@
 import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=33';
 import {vitals,watchBell} from './watch-hud.mjs?v=33';
 import {buildTrails} from './vertical.mjs?v=34';
-import {march,stock,danger,forecast,advance,report as marchReport} from './last-march.mjs?v=31';
+import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=37';
 import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=31';
 import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
 import {setupTouch,mobile} from './touch-controls.mjs?v=24';
@@ -18,7 +18,7 @@ import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=29'
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
-import {captainMap} from './fleet-map.mjs?v=34';
+import {captainMap} from './fleet-map.mjs?v=37';
 import {names} from './fleet.mjs?v=18';
 import {createSoundscape} from './audio.mjs?v=34';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
@@ -265,7 +265,8 @@ function prepareTower(d){
  if(d.to===11&&!won(11)&&run.march.assault==null)run.march.assault=towerPlan(run).delay
 }
 function travelDoor(d){
- discover(d);prepareTower(d);spendWatch(1);enter(d.to,zone);checkpoint()
+ discover(d);prepareTower(d);if(crossingCost(run.march,run,road,zone,d.to))spendWatch(1);
+ enter(d.to,zone);checkpoint()
 }
 function canSever(d){
  return !guest()&&p.arrived===d.to&&!sealed(run.march,zone,d)&&[...visits.values()].every(v=>v.zone===zone)
@@ -377,7 +378,20 @@ function drawBeacon(){
  }else if(zone!==11||won(zone))stamp(c,19,'ffc86c',0,-750,140,140,1,age);
  c.restore()
 }
+function discoverShelter(){
+ if(guest()||!room.fire||run.march.shelters.includes(zone))return;
+ const close=u=>u?.hp&&u.y>=0&&u.y<270&&abs(u.x-room.fire)<385;
+ if(!distant&&close(p)||[...players.values()].some(a=>a.zone===zone&&close(a.p))){
+  run.march.shelters.push(zone);
+  // Persist discovery without changing the checkpoint or its saved health.
+  const saved=save[activeSlot]?.world;
+  if(saved?.seed===run.seed&&saved.march){
+   saved.march.shelters=[...run.march.shelters];persist()
+  }
+ }
+}
 function interact(){
+ discoverShelter();
  if(room.hatch){prompt='';anchor=null;if(chamber()){rest=false;return false}}
  if(offer())return mode!=='play';
  const d=!slice&&doorway(),open=availableDoor(d);
@@ -437,7 +451,7 @@ function interact(){
   if(run.march.rally?.zone===zone)run.march.rally={zone,x:room.fire,y:0};
   if(!stock(run.march,zone)){checkpoint();panel('stats');return true}
   run.march.uses[zone]=(run.march.uses[zone]||0)+1;
-  restCount=run.march.left;spendWatch(3,zone);run.loose={};run.safe=won(11)?[11]:[];
+  restCount=run.march.left;spendWatch(1,zone);run.loose={};run.safe=won(11)?[11]:[];
   sectors.clear();reconcileCharms(true);
   for(const [id,v] of visits){transfer(id,zone,-1,true);v.camp=zone;v.shelter=true}
   enter(zone);restWave=age;rest=true;p.hp=hp();p.heal=cap();p.focus=focusMax();p.st=100;
@@ -570,7 +584,7 @@ function init(resume=false,look=fresh()){
  run.seed??=checkpoint?0:crypto.getRandomValues(new Uint32Array(1))[0]||1;
  const coven=resetRoad(run.seed);
  serial=0;seenSerial=-1;deciding=null;lastSpeech=null;
- run.march??=march(run.seed,road,rooms);
+ run.march??=march(run.seed,road,rooms);updateMarch(run.march,road);
  run.history??=itinerary(run.seed,road,rooms,beacons,!!checkpoint);
  layout();
  run.coven??=coven;run.paid??=[];run.litFire??=run.cleared.includes(11)?beacons.slice():[];run.loose??={};run.caches??=[];run.look??=fresh();run.look.weapon??=0;run.look.size??=0;run.look.armor??=suits.indexOf(schools[run.look.kit][4]);equipState(run);
@@ -582,7 +596,7 @@ function init(resume=false,look=fresh()){
  p.focus=focusMax();p.hp=min(hp(),checkpoint?.hp||hp());p.heal=min(cap(),checkpoint?.heal??cap());clock=checkpoint?.clock||0;hitCount=checkpoint?.hits||0;chain=fade=shake=freeze=noticeTime=wait=0;shots=[];drops=[];fx=[];mobs=[];rest=false;
  enter(run.home);stageTitle=3.2;
 }
-const front=id=>['practice','wake','title','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||id==='settings'&&returnTo!=='pause';
+const front=id=>['practice','wake','title','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||['settings','manual'].includes(id)&&returnTo!=='pause';
 let session=null,invite=roomFromLink(location.href),role='',pending='',lobbyNote='',lobbyBack='title',round=0,netTime=0,remoteTarget='',guestShots=[];
 const players=new Map(),connected=new Set();
 const guest=()=>role==='guest';
@@ -815,7 +829,8 @@ function receiveParty(m,id){
    if(d&&availableDoor(d)&&!locked(d)){
     discover(d);prepareTower(d);
     if(d.to===11&&run.history.pursuit==='courier'){run.history.pursuit=null;run.history.missedCourier=true;run.coven=false;publish()}
-    spendWatch(1);transfer(id,d.to,zone);checkpoint();
+    if(crossingCost(run.march,visit,road,zone,d.to))spendWatch(1);
+    transfer(id,d.to,zone);checkpoint();
     if(!run.seen.includes(d.to)){run.seen.push(d.to);if(rooms[d.to].trial)speech(d.to===29?"strait":"skyway",d.to);if(d.to===11)speech(run.coven?'vesra':'boss',d.to);if(d.to===7)speech('choir',d.to);if(d.to===5&&!beacons.includes(5))speech('deep',d.to)}
    }
   }
@@ -939,7 +954,7 @@ function panel(id){
   scene.onclick=handleMenu
  }
  if(id==='play'&&run.history.end)id='won';
- if(id==='settings'&&mode!=='settings')returnTo=mode==='create'?'create':mode==='pause'?'pause':'title';
+ if(id==='settings'&&!['settings','manual'].includes(mode))returnTo=mode==='create'?'create':mode==='pause'?'pause':'title';
  if(['title','wake'].includes(id)){exitBell=null;restCount=null}
  if(id==='play'&&restCount!==null){
   announceMarch(restCount,run.march.left);restCount=null;stageTitle=0
@@ -950,7 +965,7 @@ function panel(id){
  mode=id;clear();menu.hidden=touch.hidden=id!=='play';$('[data-k="h"]').hidden=run.charm!==0;scene.hidden=id==='play';music();
  if(id==='play')return;
  const opts=(mobile.matches?btn('wide','Full screen'):'')+'<h2>Graphics detail</h2>'+btn('high',low?'High':'✓ High',!low)+btn('low',low?'✓ Low':'Low',low)+'<p>'+(low?'Low · Reduced resolution, snow and effects for slower devices.':'High · Sharper artwork, fuller snowfall and combat effects.')+'</p>'+btn('show','FPS '+(show?'on':'off'))+'<h2>Sound</h2>'+btn('mute',mute?'Unmute':'Mute');
- const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>T opens party chat.<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>Finish a chain with three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Chain held attacks separately for a shorter heavy finisher. Air strikes carry your momentum. Hold down after starting an air strike to hang for focus. Jump as a launcher connects to pursue. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and an equipped reliquary. Ordinary guards take 10% damage. Punish a springheel after it dodges or counter its leap to stun it. Guard just before impact to counter or return a distant witch shot. Air strikes deal 48% extra damage to airborne enemies.</p><p>Hold jump at blue pennants for a long leap or at blue crystal springs to soar. Ring a cathedral bell with E or jump beneath it to stun and expose nearby enemies. Ride chain lifts above the fire and drop through with S. Lure pursuers onto pressure plates or drive them into vents. Traps break guards and interrupt dodges.</p>';
+ const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>T opens party chat.<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>A basic combo ends after three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Charged attacks have a separate, shorter combo.</p><p>Air attacks carry your momentum. Holding down after starting an air attack suspends you at a focus cost. A launcher lets you jump after a target on impact.</p><p>Hold jump at a pennant or crystal spring for an assisted leap.</p>';
  const back=btn('play','Return to ice',true);
  let head='Winter Crossing',tag='Isekai Hell   ◆   Kingdom',body='';
  if(id==='title'||id==='wake'){
@@ -983,7 +998,11 @@ function panel(id){
  }
  if(id==='coop'){head='Co-op';tag='The Winter Watch';body=lobby()}
  if(id==='settings'){
-  head='Settings';body=opts+Object.entries(mix).map(([name,v])=>'<label class="mix">'+name+'<input type="range" min="0" max="100" data-volume="'+name+'" value="'+v+'"><output>'+v+'%</output></label>').join('')+'<details><summary>Controls</summary>'+help+'</details><br>'+btn(returnTo,returnTo==='create'?'Back to character':'Back',true)
+  head='Settings';body=btn('manual','How to play')+opts+Object.entries(mix).map(([name,v])=>'<label class="mix">'+name+'<input type="range" min="0" max="100" data-volume="'+name+'" value="'+v+'"><output>'+v+'%</output></label>').join('')+'<details><summary>Controls</summary>'+help+'</details><br>'+btn(returnTo,returnTo==='create'?'Back to character':'Back',true)
+ }
+ if(id==='manual'){
+  head='How to play';tag='Winter Crossing   ◆   Reference';
+  body=btn('settings','Back to settings',true)+'<details><summary>Controls</summary>'+help+'</details>'+glossary+rules
  }
  if(id==='pause'){
   head=session?'Party menu':'Pause';body='<div class="inventory">'+back+(session?btn('roster','Party status'):'')+(guest()?btn('leave','Leave party'):btn('coop',session?'Party invite':'Co-op'))+btn('stats','Character info')+btn('book','Distinctions')+(run.chart?btn('chart','Map'):'')+btn('settings','Settings')+btn('title','Leave to title')+'</div>'
@@ -999,7 +1018,7 @@ function panel(id){
  if(id==='stats'||id==='kit'){
   head=atCamp()?'Shelter':'Character info';tag=p.xp+' renown   ◆   '+schools[run.look.kit][0];
   const tabs='<nav>'+btn('stats','Attributes',id==='stats')+['Equipment','Weapon arts','Healing'].map((name,i)=>btn('page'+i,name,id==='kit'&&i===kitPage)).join('')+'</nav>';
-  body=tabs+(id==='stats'?(atCamp()?'<p>'+stock(run.march,zone)+' / 3 rests left · '+(smithHere()?'Forge open':!stock(run.march,zone)?'Training only. The smith has moved on.':'')+'</p>':'')+sheet()+(!slice?marchReport(run.march,rooms):'')+'<p>Vanguards · '+['Reach','Glass','Choir','Anchorfall'].map((name,i)=>((run.history.fronts||[]).includes(i)?'✓ ':'○ ')+name).join(' · ')+'<br>Scored orders · '+(questCredits())+'/5 · Pace target '+(road.length*2+10)+' min<br>'+((guest()?hostLook:run.look)?.lastStand?'Last Stand · If the host or solo hero falls fighting the commander, the run ends.':'Standard · Shelter retries enabled.')+'</p>'+rules+'<p>Standing · '+fame[reach(p.xp)]+' · '+p.xp+' held<br>Carry 20 for the rolls or 60 for a proclamation. The balance locks when the commander engages.</p>'+btn('book','Distinctions'):loadout())+'<div class="actions">'+back+(atCamp()&&smithHere()?btn('smith','Forge · '+run.iron+' iron'):'')+(run.chart?btn('chart','Map'):'')+'</div>'
+  body=tabs+(id==='stats'?(atCamp()?'<p>'+stock(run.march,zone)+' / 3 rests left · '+(smithHere()?'Forge open':!stock(run.march,zone)?'Training only. The smith has moved on.':'')+'</p>':'')+sheet()+(!slice?marchReport(run.march,rooms):'')+'<p>Vanguards · '+['Reach','Glass','Choir','Anchorfall'].map((name,i)=>((run.history.fronts||[]).includes(i)?'✓ ':'○ ')+name).join(' · ')+'<br>Scored orders · '+(questCredits())+'/5 · Pace target '+(road.length*2+10)+' min<br>'+((guest()?hostLook:run.look)?.lastStand?'Last Stand · If the host or solo hero falls fighting the commander, the run ends.':'Standard · Shelter retries enabled.')+'</p><p>Standing · '+fame[reach(p.xp)]+' · '+p.xp+' held<br>Carry 20 for the rolls or 60 for a proclamation. The balance locks when the commander engages.</p>'+btn('book','Distinctions'):loadout())+'<div class="actions">'+back+(atCamp()&&smithHere()?btn('smith','Forge · '+run.iron+' iron'):'')+(run.chart?btn('chart','Map'):'')+'</div>'
  }
  if(id==='restart'){head='New crossing';body='<p>Starting again will replace your shelter save on this device.</p>'+btn('new','Start over')+btn('title','Keep save',true)}
  if(id==='dead'){head='Fallen';tag='The last watch';body='<p>Your unspent renown was lost on the ice. Training endures.</p>'+btn('retry',run.march.rally?.zone===run.home?'Regroup':'Rise at shelter',true)+btn('title','Title')}
@@ -1207,6 +1226,7 @@ addEventListener('keydown',e=>{
  if((k==='t'||k==='enter')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&session&&connected.size&&mode==='play'){e.preventDefault();openChat(true);return}
  if(mode==='board'&&k==='escape'){panel('title');return}
  if(k==='escape'&&['council','lens','lever','book','card','roster'].includes(mode)){panel(mode==='book'?bookBack:mode==='card'?cardBack:'play');return}
+ if(k==='escape'&&mode==='manual'){panel('settings');return}
  if(k==='escape'&&mode==='settings'){panel(returnTo);return}
  if(forge){if(k==='escape')$('[data-id=cancel]').click();return}
  if(k==='escape'){if(['play','pause','stats','kit','chart'].includes(mode))panel(mode==='play'?'pause':'play');return}
@@ -1954,6 +1974,7 @@ function advanceFront(dt){
  if(slot>=0)mobs[slot]=mobs.pop()
 }
 function encounters(dt){
+ if(session)discoverShelter();
  if(!guest())advanceFront(dt);
  const h=run.history;
  if(!guest()&&zone===h.events[1].zone&&h.pursuit==='courier'&&(h.seconds-=dt)<=0)escapeCourier();
@@ -2671,7 +2692,7 @@ let mapTime=0,mapKey='';
 function mapParty(){
  const members=[];
  for(const o of players.values())if(rooms[o.zone])members.push({name:esc(o.look.name),zone:o.zone,number:members.length+1,color:pinColors[members.length%pinColors.length]});
- mapKey=JSON.stringify([members,run.march.found,run.march.broken]);return members
+ mapKey=JSON.stringify([members,run.march.found,run.march.broken,run.march.shelters,run.march.secrets,run.march.left]);return members
 }
 function partyBars(w){
  let j=0;
@@ -2830,9 +2851,52 @@ let leaders,position=-1;
 function questCredits(){
  return quests.filter(q=>won(q.id)&&(q.id!==13||won(29))&&(q.id!==15||won(30))).length+Number(!!run.history.sideDone)
 }
-const rules='<details><summary>How to earn 100 points</summary><p>Light the beacon (20). Defeat a vanguard in each region (5 each). Complete the four side orders and the optional passage (4 each). For score credit, pair the Ossuary with the Splinter Strait case and the Bell Loft with the Gallows Rise case. Gear rewards are immediate. Pace starts at 20. Allow two minutes per main stage plus ten minutes, then lose one point per two minutes started. Survival starts at 10, minus two per fall. Restraint starts at 10, minus two per A-grade attribute. Any class can earn S.</p><p>S 100 · A 90+ · B 80+ · C 70+ · D 60+ · E below 60 · F defeat</p></details>';
+const glossary='<h2>Glossary</h2>'+[
+ ['The crossing',[
+  ['Stage and region','A stage is one area between portals. A region groups stages with a shared climate and threats. The route changes with each new crossing.'],
+  ['Map and relay fires','The map records travel and orders once recovered. Relays carry the warning between regions. The last beacon warns the Kingdom.'],
+  ['Watch order','A regional assignment that awards renown. Side orders are optional objectives that also count toward the scorecard.'],
+  ['Portal anchor','A link between two gates. Breaking it permanently cuts the return route for the party and weakens reinforcements.'],
+  ['Vanguard','An enemy leading a patrol. A vanguard kill counts once per region toward the score.'],
+  ['Hidden stores','Optional supplies with lasting effects. The map records the latest recovery and the benefits already earned.']
+ ]],
+ ['Horde, shelters and death',[
+  ['Watch','One unit of time on the Horde clock. A portal crossing, death or supplied rest costs one watch. The clock does not tick while you explore.'],
+  ['Horde','Enemies grow tougher as the count falls. Shelters can be overrun and lost permanently. At zero the invasion reaches full strength.'],
+  ['Shelter','A checkpoint with three supplied rests. Resting replenishes resources and resets enemies. A depleted shelter still offers training and loadout changes without spending a watch. The smith moves on.'],
+  ['Death','Unspent renown is lost. Training remains. Standard runs allow retries. In Last Stand, losing the host or solo hero in the final battle ends the run.']
+ ]],
+ ['Combat and resources',[
+  ['HP','Health. Light armor scales with Speed, plate with Vitality and cloth with all five attributes.'],
+  ['ST','Stamina pays for physical actions. Speed lowers dodge cost and Vitality reduces guard drain. Fatigue raises stamina costs.'],
+  ['MP','Focus fuels weapon arts and some class techniques. Intelligence increases focus and art damage. Basic hits restore focus.'],
+  ['Guard and stagger','An ordinary guard admits some damage. A perfect guard can interrupt an attacker. Stagger briefly prevents an enemy from acting.'],
+  ['Pressure plates and vents','Terrain affects pursuers as well as heroes. A triggered trap can break a guard or interrupt a dodge.'],
+  ['Healing charm','A recovered item with an active or passive healing effect. Each hero has one slot, changed at shelters.']
+ ]],
+ ['Training and equipment',[
+  ['Renown','Earned in combat and from orders. It pays for training and forging. Death costs the balance you still hold.'],
+  ['Grade','F, E, D, C, B and A in ascending order. Strength governs melee weapons. Precision governs staves and crossbows.'],
+  ['Class technique','A class-specific action chosen at creation. Changing equipment preserves your technique.'],
+  ['Fighting style','Training for one weapon type. The style and weapon each cap one grade below their governing attribute. Style training unlocks arts.'],
+  ['Weapon art','A special action trained up to the style grade. Casting at a lower grade saves focus. Each grade above F holds one art. F can hold several.'],
+  ['Forge','The smith uses iron and renown to improve damage or armor resistance. An art loses 15% power per grade above the weapon, up to 60%.']
+ ]],
+ ['Co-op and legacy',[
+  ['Party','The host owns the world and initiates rests. The first forward crossing of each main gate costs one watch for the group. Repeat trips cost extra.'],
+  ['Shared rewards','Party members earn equal renown. A picked-up equipment drop belongs to its collector. Guests retain their character progress while story choices stay in the host world.'],
+  ['Reputation and standing','Decisions shape how the soldier is remembered. Unspent renown at the commander encounter determines how far that account travels.'],
+  ['Scorecard','A record of the run. Its grade measures performance independently of reputation. Distinctions unlock titles and badges.']
+ ]]
+].map(([title,entries])=>'<details><summary>'+title+'</summary>'+entries.map(([term,meaning])=>'<p><b>'+term+'</b> · '+meaning+'</p>').join('')+'</details>').join('');
+const rules='<h2>Scoring</h2><details><summary>How to earn 100 points</summary>'+
+ '<p><b>Beacon · 20</b> for victory.</p><p><b>Vanguards · 20</b> at 5 per region.</p>'+
+ '<p><b>Quests · 20</b> at 4 per credited side order or optional passage. Two orders also require their paired challenge case.</p>'+
+ '<p><b>Pace · 20</b> through ten minutes plus two per main stage. Each additional two minutes or part thereof costs one point.</p>'+
+ '<p><b>Survival · 10</b> less two per death.</p><p><b>Restraint · 10</b> less two per A-grade attribute.</p>'+
+ '<p>S 100 · A 90–99 · B 80–89 · C 70–79 · D 60–69 · E below 60 · F defeat</p></details>';
 function breakdown(r){
- return '<h2>Execution · '+rating(r)+'</h2><p>'+Object.entries(points(r)).map(([k,v])=>k+' '+v+'/'+maximum[k]).join(' · ')+'</p><p>'+(r.lastStand?'Last Stand':'Standard')+' · Full pace bonus through '+par(r)+' min</p>'+rules
+ return '<h2>Execution · '+rating(r)+'</h2><p>'+Object.entries(points(r)).map(([k,v])=>k+' '+v+'/'+maximum[k]).join(' · ')+'</p><p>'+(r.lastStand?'Last Stand':'Standard')+' · Full pace bonus through '+par(r)+' min</p>'
 }
 function entryForm(r){
  if(!r.stages)return '<p>Legacy chronicle</p>';if(r.companion||r.fate==='defeat')return breakdown(r);
@@ -2862,7 +2926,7 @@ async function leaderboard(){
 function standings(){
  const r=leaders?.[position]?.card;
  const list=leaders===false?'Unavailable. '+btn('board','Try again'):!leaders?'Reading the rolls…':!leaders.length?'No finishes posted yet.':leaders.map(({username,score,card},i)=>'<div class="record">'+btn('place-'+i,(i+1)+' · '+esc(username),position===i)+'<div><b>'+rating(card)+'</b>'+card.party+' · '+elapsed(card.duration)+'</div></div>').join('');
- return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'':rules)+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Submit a completed solo or host chronicle from Distinctions. Opening a card reveals story choices.</p>'+list)]
+ return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Submit a completed solo or host chronicle from Distinctions. Opening a card reveals story choices.</p>'+list)]
 }
 
 function stampSnare(){
@@ -3066,7 +3130,9 @@ function spendWatch(n,protect){
  const fallback=run.march.rally?.zone??[...run.seen].reverse().find(i=>rooms[i]?.fire&&!m.lost.includes(i)&&won(i))??0;
  if(gone.includes(run.home)||gone.includes(run.camp))run.home=run.camp=fallback;
  for(const v of visits.values())if(gone.includes(v.camp))v.camp=fallback;
- tellParty('Overrun · '+gone.map(i=>rooms[i].name).join(' / '));publish()
+ const known=gone.filter(i=>m.shelters.includes(i));
+ if(known.length)tellParty('Overrun · '+known.map(i=>rooms[i].name).join(' / '));
+ publish()
 }
 // Sample the same grip and blade used for rendering. The contact window includes
 // the leading edge and recovery, with closer bodies intercepting first.
@@ -3261,7 +3327,9 @@ function chamber(){
 }
 function vaultNotes(){
  const log=run.march.secrets;
- return '<article><h2>Hidden stores · '+log.length+'</h2><p>Search the upper rigging for signal cases. A small lit arch marks a descent. Jump back up the ledges. All classes can jump across winged stones. Move on before the crystal fades. Look for splits and copper wire on trapped ledges. Jump away when you hear the latch.</p>'+vaults.map(([name,tip,lore],t)=>'<p>'+rooms[road.find(i=>rooms[i].tier===t)].biome+' · '+tip+'<br>'+(log.some(i=>rooms[i%100]?.tier===t)?name+' — '+lore:'Record missing')+'</p>').join('')+'</article>'
+ const latest=rooms[log.at(-1)%100];
+ const notes=vaults.map(([name,,lore],t)=>log.some(i=>rooms[i%100]?.tier===t)?'<p><b>'+name+'</b> · '+lore+'</p>':'').join('');
+ return '<article><h2>Hidden stores · '+log.length+' recovered</h2>'+(latest?'<p>Last found in '+latest.name+'</p>':'')+notes+'</article>'
 }
 function regionHazard(dt,draw,mob=null){
  const uActor=mob||p;

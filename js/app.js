@@ -129,12 +129,37 @@ function equipmentTypeIds(row){const ids=Array.isArray(row.types)&&row.types.len
 function equipmentDefs(row){return equipmentTypeIds(row).map(id=>M.equipmentTypes.find(t=>t.id===id)).filter(Boolean)}
 function equipmentBaseCost(row){const steps=gradeIndex(row.grade)+1;const perGrade=equipmentDefs(row).reduce((sum,t)=>sum+(t.natural?14:7),0);const mult=row.specialMaterial?2:1;return Math.max(0,steps)*perGrade*mult}
 function artisanDiscount(row){
+  if(marketplacePrice(row)!==null)return 0;
   const id=row.artisanDiscountSkillId;if(!id)return 0;const art=state.skills.find(s=>s.id===id&&isArtisanSkill(s));if(!art)return 0;
   if(gradeIndex(art.grade)<gradeIndex(row.grade))return 0;
   const normalTypes=equipmentDefs(row).filter(t=>!t.natural).length;if(!normalTypes)return 0;
   return (gradeIndex(row.grade)+1)*7*normalTypes;
 }
-function equipmentCost(row){return Math.max(0,equipmentBaseCost(row)-artisanDiscount(row))}
+function discordMessageUrl(value,channel){
+  if(typeof value!=='string')return '';
+  try{
+    const url=new URL(value.trim().replace(/^<|>$/g,''));
+    if(!['https://discord.com','https://discordapp.com','https://canary.discord.com','https://ptb.discord.com'].includes(url.origin)||url.username||url.password)return '';
+    const match=/^\/channels\/520761417889218561\/(\d{17,20})\/\d{17,20}\/?$/.exec(url.pathname);
+    return match&&(!channel||channel===match[1])?'https://discord.com'+url.pathname.replace(/\/$/,''):'';
+  }catch{return ''}
+}
+const assetGradeLink=value=>discordMessageUrl(value,'911276028020813875');
+function assetError(row){
+  if(!GRADE_ORDER.includes(row.grade))return 'Choose a valid Asset grade.';
+  if(row.grade==='F')return '';
+  if(pointsEarned()<=0)return 'Assets above F require earned points.';
+  if(!assetGradeLink(row.gradeUrl))return 'Link the Discord #grades message that awarded this Asset grade.';
+  return '';
+}
+function marketplaceError(row){
+  if(row.marketplacePrice==null&&!row.marketplaceUrl)return '';
+  if(!Number.isSafeInteger(row.marketplacePrice)||row.marketplacePrice<0)return 'Enter a whole-point marketplace price (0 if free).';
+  if(!discordMessageUrl(row.marketplaceUrl))return 'Link the Discord message documenting the marketplace transaction.';
+  return '';
+}
+function marketplacePrice(row){return marketplaceError(row)?null:row.marketplacePrice??null}
+function equipmentCost(row){return marketplacePrice(row)??Math.max(0,equipmentBaseCost(row)-artisanDiscount(row))}
 function assetCost(row){return Number(row.cost)||0}
 function customRowsCost(){return state.customRows.reduce((s,r)=>s+(Number(r.cost)||0),0)}
 function totalSpent(){
@@ -525,27 +550,47 @@ function equipmentAllowedStats(t){const stats=[t.stat];if(versatileAppliesToType
 function eligibleArtisans(row){return state.skills.filter(s=>isArtisanSkill(s)&&gradeIndex(s.grade)>=gradeIndex(row.grade))}
 function editEquipment(id){
   const r=id?state.equipment.find(x=>x.id===id):null;
-  const row=r||{id:uid('eq'),name:'',types:['melee'],grade:'F',material:'',specialMaterial:false,artisanDiscountSkillId:'',notes:''};
+  const row={...(r||{id:uid('eq'),name:'',types:['melee'],grade:'F',material:'',specialMaterial:false,artisanDiscountSkillId:'',notes:''})};
   row.types=equipmentTypeIds(row).length?equipmentTypeIds(row):['melee'];
   const typeChecks=M.equipmentTypes.map(t=>`<label><input type="checkbox" name="mEqType" value="${esc(t.id)}" ${row.types.includes(t.id)?'checked':''}> ${esc(t.name)} <span class="muted">(+${t.natural?14:7}/grade)</span></label>`).join('');
   const artisanOptions=state.skills.filter(isArtisanSkill).map(a=>`<option value="${esc(a.id)}" ${row.artisanDiscountSkillId===a.id?'selected':''}>${esc(artisanLabel(a))} ${esc(a.grade)}</option>`).join('');
-  openModal(r?'Edit Equipment':'Add Equipment',`<div class="modal-form two"><label class="wide">Name<input id="mEqName" value="${esc(row.name)}" placeholder="Iron longsword, armored rifle, spellblade grimoire..."></label><label>Grade<select id="mEqGrade">${gradeOptions(row.grade)}</select></label><label>Material / Construction<input id="mEqMaterial" value="${esc(row.material||'')}" placeholder="Iron / metal, leather, wood, runes..."></label><label class="checkbox-row"><input id="mEqSpecial" type="checkbox" ${row.specialMaterial?'checked':''}> Mythril / Orichalcum pricing (double)</label><label>Artisan Discount<select id="mEqArtisan"><option value="">None</option>${artisanOptions}</select><small>A qualifying Artisan may discount normal equipment at or below the Artisan's grade. Choose only when its material/construction fits that Artisan specialty. Natural equipment never receives this discount.</small></label><div class="wide"><label>Equipment Types</label><div class="equipment-type-grid">${typeChecks}</div><small>Hybrid equipment may select multiple types. Each selected type adds its normal per-grade cost and all of its stat requirements apply.</small></div><div id="mEqCostPreview" class="modal-cost-preview wide"></div><label class="wide">Notes<textarea id="mEqNotes" rows="3">${esc(row.notes||'')}</textarea></label></div>`,()=>{
+  openModal(r?'Edit Equipment':'Add Equipment',`<div class="modal-form two"><label class="wide">Name<input id="mEqName" value="${esc(row.name)}" placeholder="Iron longsword, armored rifle, spellblade grimoire..."></label><label>Grade<select id="mEqGrade">${gradeOptions(row.grade)}</select></label><label>Material / Construction<input id="mEqMaterial" value="${esc(row.material||'')}" placeholder="Iron / metal, leather, wood, runes..."></label><label class="checkbox-row"><input id="mEqSpecial" type="checkbox" ${row.specialMaterial?'checked':''}> Mythril / Orichalcum pricing (double)</label><label>Artisan Discount<select id="mEqArtisan"><option value="">None</option>${artisanOptions}</select><small>A qualifying Artisan may discount normal equipment at or below the Artisan's grade. Choose only when its material/construction fits that Artisan specialty. Natural equipment never receives this discount.</small></label><div class="wide"><label>Equipment Types</label><div class="equipment-type-grid">${typeChecks}</div><small>Hybrid equipment may select multiple types. Each selected type adds its normal per-grade cost and all of its stat requirements apply.</small></div><label class="checkbox-row wide"><input id="mEqMarketplace" type="checkbox" ${row.marketplacePrice!=null||row.marketplaceUrl?'checked':''}> Marketplace purchase</label><div id="mEqMarketplaceFields" class="modal-form wide hidden"><label>Price paid in points<input id="mEqMarketPrice" type="number" min="0" step="1" value="${esc(row.marketplacePrice??'')}"><small>Enter the final price paid. It replaces the standard price and discounts.</small></label><label>Discord transaction message link<input id="mEqMarketUrl" type="url" value="${esc(row.marketplaceUrl||'')}"></label></div><div id="mEqCostPreview" class="modal-cost-preview wide"></div><label class="wide">Notes<textarea id="mEqNotes" rows="3">${esc(row.notes||'')}</textarea></label></div>`,()=>{
     const types=$('input[name=mEqType]:checked').map((_,e)=>e.value).get();if(!types.length){alert('Choose at least one equipment type.');return}
     row.name=$('#mEqName').val().trim()||'Unnamed Equipment';row.types=types;row.type=types[0];row.grade=$('#mEqGrade').val();row.material=$('#mEqMaterial').val().trim();row.specialMaterial=$('#mEqSpecial').is(':checked');row.artisanDiscountSkillId=$('#mEqArtisan').val()||'';row.notes=$('#mEqNotes').val().trim();
+    Object.assign(row,readMarketplace());
+    const pricingError=marketplaceError(row);if(pricingError){alert(pricingError);return}
+    if(row.marketplacePrice!==undefined)row.artisanDiscountSkillId='';
     if(row.artisanDiscountSkillId){const a=state.skills.find(x=>x.id===row.artisanDiscountSkillId);if(!a||gradeIndex(a.grade)<gradeIndex(row.grade)){alert('The selected Artisan must be the same grade as or higher than the equipment.');return}if(equipmentDefs(row).every(t=>t.natural)){alert('Artisan discounts do not apply to natural equipment.');return}}
-    if(!r)state.equipment.push(row);closeModal();renderAll();
+    if(r)Object.assign(r,row);else state.equipment.push(row);
+    if(row.marketplacePrice===undefined){delete (r||row).marketplacePrice;delete (r||row).marketplaceUrl}
+    closeModal();renderAll();
   });
-  const update=()=>{const temp={...row,types:$('input[name=mEqType]:checked').map((_,e)=>e.value).get(),grade:$('#mEqGrade').val(),specialMaterial:$('#mEqSpecial').is(':checked'),artisanDiscountSkillId:$('#mEqArtisan').val()||''};const defs=equipmentDefs(temp),base=equipmentBaseCost(temp),disc=artisanDiscount(temp);let text=`Base ${base} points at ${temp.grade}`;if(disc)text+=` − ${disc} Artisan discount = ${Math.max(0,base-disc)} points`;else if(temp.artisanDiscountSkillId)text+=' // selected Artisan is not currently eligible at this grade or no normal equipment type is present';$('#mEqCostPreview').text(text)};
-  $('#modalBody').off('.equipment').on('change.equipment','input[name=mEqType],#mEqGrade,#mEqSpecial,#mEqArtisan',update);update();
+  function readMarketplace(){
+    if(!$('#mEqMarketplace').is(':checked'))return {marketplacePrice:undefined,marketplaceUrl:undefined};
+    const price=$('#mEqMarketPrice').val();
+    return {marketplacePrice:price.trim()===''?NaN:Number(price),marketplaceUrl:discordMessageUrl($('#mEqMarketUrl').val())};
+  }
+  const update=()=>{
+    const marketplace=$('#mEqMarketplace').is(':checked');
+    $('#mEqMarketplaceFields').toggleClass('hidden',!marketplace);
+    $('#mEqArtisan').prop('disabled',marketplace);
+    if(marketplace){
+      const purchase=readMarketplace();
+      $('#mEqCostPreview').text(marketplaceError(purchase)||('Marketplace price: '+purchase.marketplacePrice+' points'));
+      return;
+    }
+    const temp={...row,...readMarketplace(),types:$('input[name=mEqType]:checked').map((_,e)=>e.value).get(),grade:$('#mEqGrade').val(),specialMaterial:$('#mEqSpecial').is(':checked'),artisanDiscountSkillId:$('#mEqArtisan').val()||''};const defs=equipmentDefs(temp),base=equipmentBaseCost(temp),disc=artisanDiscount(temp);let text=`Base ${base} points at ${temp.grade}`;if(disc)text+=` − ${disc} Artisan discount = ${Math.max(0,base-disc)} points`;else if(temp.artisanDiscountSkillId)text+=' // selected Artisan is not currently eligible at this grade or no normal equipment type is present';$('#mEqCostPreview').text(text)};
+  $('#modalBody').off('.equipment').on('change.equipment','input[name=mEqType],#mEqGrade,#mEqSpecial,#mEqArtisan,#mEqMarketplace',update).on('input.equipment','#mEqMarketPrice,#mEqMarketUrl',update);update();
 }
 function equipmentValidation(r){
   const defs=equipmentDefs(r);if(!defs.length)return {ok:false,msg:'Choose at least one equipment type'};const need=GRADE_ORDER[gradeIndex(r.grade)+1]||'S';let ok=true;const parts=[];
   defs.forEach(t=>{const stats=equipmentAllowedStats(t);const pass=stats.some(st=>atLeast(state.stats[st],need));if(!pass)ok=false;parts.push(`${t.name}: ${stats.join(' or ')} ${need}+`)});
-  if(r.artisanDiscountSkillId){const art=state.skills.find(s=>s.id===r.artisanDiscountSkillId&&isArtisanSkill(s));if(!art){ok=false;parts.push('Artisan discount source is missing')}else if(gradeIndex(art.grade)<gradeIndex(r.grade)){ok=false;parts.push(`Artisan ${art.grade} is below equipment ${r.grade}`)}else if(defs.every(t=>t.natural)){ok=false;parts.push('Artisan discount cannot apply to natural equipment')}}
+  const pricingError=marketplaceError(r);if(pricingError){ok=false;parts.push(pricingError)}
+  if(marketplacePrice(r)===null&&r.artisanDiscountSkillId){const art=state.skills.find(s=>s.id===r.artisanDiscountSkillId&&isArtisanSkill(s));if(!art){ok=false;parts.push('Artisan discount source is missing')}else if(gradeIndex(art.grade)<gradeIndex(r.grade)){ok=false;parts.push(`Artisan ${art.grade} is below equipment ${r.grade}`)}else if(defs.every(t=>t.natural)){ok=false;parts.push('Artisan discount cannot apply to natural equipment')}}
   return {ok,msg:parts.join('; ')};
 }
 function renderEquipment(){
-  let html=state.equipment.map(r=>{const defs=equipmentDefs(r),v=equipmentValidation(r),pills=defs.map(t=>`<span class="pill">${esc(t.name)}</span>`).join('')+(defs.length>1?'<span class="pill">HYBRID</span>':'');const art=state.skills.find(s=>s.id===r.artisanDiscountSkillId),disc=artisanDiscount(r);return `<div class="selected-row ${v.ok?'':'invalid'}"><div><div class="row-title">${esc(r.name)} ${pills}${r.material?`<span class="pill">${esc(r.material)}</span>`:''}</div><div class="row-meta">${esc(r.grade)} // ${equipmentCost(r)} pts${disc?` // Artisan discount −${disc} from ${esc(artisanLabel(art))}`:''} // <span class="${v.ok?'status-good':'status-bad'}">${esc(v.msg)}</span>${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-eq="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-eq="${esc(r.id)}">×</button></div></div>`}).join('');
+  let html=state.equipment.map(r=>{const defs=equipmentDefs(r),v=equipmentValidation(r),pills=defs.map(t=>`<span class="pill">${esc(t.name)}</span>`).join('')+(defs.length>1?'<span class="pill">HYBRID</span>':'');const art=state.skills.find(s=>s.id===r.artisanDiscountSkillId),disc=artisanDiscount(r);return `<div class="selected-row ${v.ok?'':'invalid'}"><div><div class="row-title">${esc(r.name)} ${pills}${r.material?`<span class="pill">${esc(r.material)}</span>`:''}</div><div class="row-meta">${esc(r.grade)} // ${equipmentCost(r)} pts${marketplacePrice(r)!==null?` // <a href="${esc(discordMessageUrl(r.marketplaceUrl))}" target="_blank" rel="noopener noreferrer">Marketplace transaction</a>`:''}${disc?` // Artisan discount −${disc} from ${esc(artisanLabel(art))}`:''} // <span class="${v.ok?'status-good':'status-bad'}">${esc(v.msg)}</span>${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-eq="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-eq="${esc(r.id)}">×</button></div></div>`}).join('');
   html+=state.customRows.filter(r=>r.section==='Equipment').map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">CUSTOM EQUIPMENT</span></div><div class="row-meta">${esc(r.grade||'')} // ${Number(r.cost)||0} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small danger" data-remove-custom="${esc(r.id)}">×</button></div></div>`).join('');$('#equipmentList').html(html||'<div class="muted">No equipment added.</div>');renderSwitchEquipment();
 }
 function syncSwitchLinks(){state.switchLinks=Array.isArray(state.switchLinks)?state.switchLinks:[];const ids=new Set(state.equipment.map(e=>e.id));state.switchLinks=state.switchLinks.filter(l=>l.a!==l.b&&ids.has(l.a)&&ids.has(l.b))}
@@ -712,13 +757,18 @@ function renumberSteps(){
 
 function editAsset(id){
   const r=id?state.assets.find(x=>x.id===id):null;const row=r||{id:uid('asset'),name:'',grade:'F',cost:7,notes:'',createsTitle:true,titleName:'',titleEquipped:false};
-  if(row.createsTitle===undefined)row.createsTitle=true;
-  openModal(r?'Edit Asset':'Add Asset',`<div class="modal-form"><label>Name<input id="mAssetName" value="${esc(row.name)}" placeholder="Family connection, damaged townhouse, old vehicle..."></label><label>Grade<select id="mAssetGrade"><option>F</option></select></label>${ruleSelect('mAssetKind','Asset type / facility purpose',['Other',...new Set(Object.values(RULES.facilities))],row.assetKind||'Other')}<label>Point Cost<input id="mAssetCost" type="number" min="0" step="1" value="${Number(row.cost)||0}"><small>7 is the normal F Asset skill price. Use the document's listed special property/training prices or an approved override where appropriate.</small></label><label class="checkbox-row"><input id="mAssetCreatesTitle" type="checkbox" ${row.createsTitle!==false?'checked':''}> This Asset creates a fitting acquired title</label><div id="mAssetTitleWrap" class="modal-form"><label>Acquired Title<input id="mAssetTitle" value="${esc(row.titleName||'')}" placeholder="Leave blank to use the Asset name"><small>Use the title the possession or connection logically gives the character, such as Noble Scion, Shopkeeper, or Vehicle Owner.</small></label><label class="checkbox-row"><input id="mAssetTitleEquipped" type="checkbox" ${row.titleEquipped?'checked':''}> Equip this title</label></div><label>Condition / limits / notes<textarea id="mAssetNotes" rows="4">${esc(row.notes||'')}</textarea></label></div>`,()=>{
-    row.name=$('#mAssetName').val().trim()||'Unnamed Asset';row.assetKind=$('#mAssetKind').val()||'Other';row.grade='F';row.cost=Math.max(0,Number($('#mAssetCost').val())||0);row.notes=$('#mAssetNotes').val().trim();row.createsTitle=$('#mAssetCreatesTitle').is(':checked');row.titleName=row.createsTitle?($('#mAssetTitle').val().trim()||row.name):'';row.titleEquipped=row.createsTitle&&$('#mAssetTitleEquipped').is(':checked');if(!r)state.assets.push(row);closeModal();renderAll()
+  const maxGrade=pointsEarned()>0?'S':'F';
+  openModal(r?'Edit Asset':'Add Asset',`<div class="modal-form"><label>Name<input id="mAssetName" value="${esc(row.name)}" placeholder="Family connection, damaged townhouse, old vehicle..."></label><label>Grade<select id="mAssetGrade">${gradeOptions(row.grade,maxGrade)}</select>${maxGrade==='F'?'<small>Record earned points to add an Asset above F.</small>':''}</label><label id="mAssetGradeSource" class="hidden">Discord #grades message link<input type="url" id="mAssetGradeUrl" value="${esc(row.gradeUrl||'')}"><small>Link the RP grade that awarded this Asset grade.</small></label>${ruleSelect('mAssetKind','Asset type / facility purpose',['Other',...new Set(Object.values(RULES.facilities))],row.assetKind||'Other')}<label>Point Cost<input id="mAssetCost" type="number" min="0" step="1" value="${Number(row.cost)||0}"><small>Enter the points actually spent. Enter 0 if the Asset was awarded free.</small></label><label class="checkbox-row"><input id="mAssetCreatesTitle" type="checkbox" ${row.createsTitle!==false?'checked':''}> This Asset creates a fitting acquired title</label><div id="mAssetTitleWrap" class="modal-form"><label>Acquired Title<input id="mAssetTitle" value="${esc(row.titleName||'')}" placeholder="Leave blank to use the Asset name"><small>Use the title the possession or connection logically gives the character, such as Noble Scion, Shopkeeper, or Vehicle Owner.</small></label><label class="checkbox-row"><input id="mAssetTitleEquipped" type="checkbox" ${row.titleEquipped?'checked':''}> Equip this title</label></div><label>Condition / limits / notes<textarea id="mAssetNotes" rows="4">${esc(row.notes||'')}</textarea></label></div>`,()=>{
+    const grade=$('#mAssetGrade').val();
+    const gradeUrl=grade==='F'?'':assetGradeLink($('#mAssetGradeUrl').val());
+    const error=assetError({grade,gradeUrl});if(error){alert(error);return}
+    if(gradeUrl)row.gradeUrl=gradeUrl;else delete row.gradeUrl;
+    row.name=$('#mAssetName').val().trim()||'Unnamed Asset';row.assetKind=$('#mAssetKind').val()||'Other';row.grade=grade;row.cost=Math.max(0,Number($('#mAssetCost').val())||0);row.notes=$('#mAssetNotes').val().trim();row.createsTitle=$('#mAssetCreatesTitle').is(':checked');row.titleName=row.createsTitle?($('#mAssetTitle').val().trim()||row.name):'';row.titleEquipped=row.createsTitle&&$('#mAssetTitleEquipped').is(':checked');if(!r)state.assets.push(row);closeModal();renderAll()
   });
+  $('#mAssetGrade').on('change',function(){$('#mAssetGradeSource').toggleClass('hidden',this.value==='F')}).trigger('change');
   $('#mAssetCreatesTitle').on('change',function(){$('#mAssetTitleWrap').toggleClass('hidden',!this.checked)}).trigger('change');
 }
-function renderAssets(){let html=systemAssets().map(r=>`<div class="selected-row system-asset"><div><div class="row-title">${esc(r.name)} <span class="pill">SYSTEM F ASSET</span><span class="pill">FREE</span></div><div class="row-meta">${esc(r.notes)}</div></div></div>`).join('');html+=state.assets.map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">F ASSET</span>${r.createsTitle!==false?`<span class="pill">TITLE: ${esc(r.titleName||r.name)}</span>`:''}</div><div class="row-meta">${assetCost(r)} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-asset="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-asset="${esc(r.id)}">×</button></div></div>`).join('');html+=state.customRows.filter(r=>r.section==='Asset').map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">CUSTOM F</span></div><div class="row-meta">${Number(r.cost)||0} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small danger" data-remove-custom="${esc(r.id)}">×</button></div></div>`).join('');$('#assetList').html(html||'<div class="muted">No starting assets.</div>')}
+function renderAssets(){let html=systemAssets().map(r=>`<div class="selected-row system-asset"><div><div class="row-title">${esc(r.name)} <span class="pill">SYSTEM F ASSET</span><span class="pill">FREE</span></div><div class="row-meta">${esc(r.notes)}</div></div></div>`).join('');html+=state.assets.map(r=>`<div class="selected-row ${assetError(r)?'invalid':''}"><div><div class="row-title">${esc(r.name)} <span class="pill">${esc(r.grade)} ASSET</span>${r.createsTitle!==false?`<span class="pill">TITLE: ${esc(r.titleName||r.name)}</span>`:''}</div><div class="row-meta">${assetCost(r)} pts${assetGradeLink(r.gradeUrl)?` // <a href="${esc(assetGradeLink(r.gradeUrl))}" target="_blank" rel="noopener noreferrer">RP grade</a>`:''}${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-asset="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-asset="${esc(r.id)}">×</button></div></div>`).join('');html+=state.customRows.filter(r=>r.section==='Asset').map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">CUSTOM F</span></div><div class="row-meta">${Number(r.cost)||0} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small danger" data-remove-custom="${esc(r.id)}">×</button></div></div>`).join('');$('#assetList').html(html||'<div class="muted">No assets added.</div>')}
 
 function renderItemList(){
   const readOnly=sharedCharacter;
@@ -745,12 +795,81 @@ function componentPool(){
   state.affinities.forEach(a=>arr.push({id:'aff:'+a.id,label:affinityDisplayName(a),grade:a.grade,action:a.actionTagged}));
   return arr;
 }
-function editAbility(id){
-  const r=id?state.abilities.find(x=>x.id===id):null;const row=r||{id:uid('ab'),name:'',description:'',components:[],gradeOverride:'',actionOverride:'',extraIntents:0,notes:''};const pool=componentPool();
-  openModal(r?'Edit Ability':'Add Ability',`<div class="modal-form"><label>Name<input id="mAbName" value="${esc(row.name)}"></label><label>Description<textarea id="mAbDesc" rows="4">${esc(row.description)}</textarea></label><div><label>Components</label><div class="checkbox-row">${pool.map(c=>`<label><input type="checkbox" name="mComp" value="${esc(c.id)}" ${row.components.includes(c.id)?'checked':''}> ${esc(c.label)} ${esc(c.grade)}${c.action?' (+1 effect)':''}</label>`).join('')||'<span class="muted">Add skills, techniques, or affinities first.</span>'}</div></div><div class="modal-form two"><label>Grade Override<select id="mAbGrade"><option value="">Automatic</option>${gradeOptions(row.gradeOverride||'F')}</select></label><label>Action Override<input id="mAbActions" type="number" min="1" max="9" value="${esc(row.actionOverride)}" placeholder="Automatic"></label><label>Additional distinct intents<input id="mAbExtra" type="number" min="0" max="9" value="${Number(row.extraIntents)||0}"><small>Beyond the base intent, excluding +1 effects already tagged on techniques/affinities.</small></label><label>Notes<input id="mAbNotes" value="${esc(row.notes||'')}" placeholder="Flux, range, duration, limitations..."></label></div></div>`,()=>{row.name=$('#mAbName').val().trim()||'Unnamed Ability';row.description=$('#mAbDesc').val().trim();row.components=$('input[name=mComp]:checked').map((_,e)=>e.value).get();row.gradeOverride=$('#mAbGrade').val();row.actionOverride=$('#mAbActions').val()?Number($('#mAbActions').val()):'';row.extraIntents=Math.max(0,Number($('#mAbExtra').val())||0);row.notes=$('#mAbNotes').val().trim();if(!r)state.abilities.push(row);closeModal();renderAll()});$('#mAbGrade').val(row.gradeOverride||'');
+function abilityComponentGrade(component, selected){
+  if(!component.name || gradeIndex(selected)<0)return component.grade;
+  return gradeIndex(selected)>gradeIndex(component.grade)?component.grade:selected;
 }
-function abilityCalc(r){
-  const pool=componentPool().filter(component=>r.components.includes(component.id));
+
+function editAbility(id){
+  const existing=state.abilities.find(ability=>ability.id===id);
+  const row=existing||{id:uid('ab'),name:'',description:'',components:[],gradeOverride:'',actionOverride:'',extraIntents:0,notes:''};
+  const pool=componentPool();
+  const componentChoices=pool.map(component=>{
+    const checked=row.components.includes(component.id);
+    const canChooseGrade=component.name&&gradeIndex(component.grade)>0;
+    const saved=row.componentGrades?.[component.id];
+    const selected=gradeIndex(saved)>=0?abilityComponentGrade(component,saved):'';
+    return `<div class="ability-component">
+      <label class="checkbox-row"><input type="checkbox" name="mComp" value="${esc(component.id)}" ${checked?'checked':''}> <span>${esc(component.label)} ${esc(component.grade)}${component.action?' (+1 effect)':''}</span></label>
+      ${canChooseGrade?`<label class="ability-component-grade ${checked?'':'hidden'}">Grade used
+        <select class="no-enhance" data-component-grade aria-label="${esc(component.label)} grade used">
+          <option value="">Maximum (${esc(component.grade)})</option>${gradeOptions(selected,component.grade)}
+        </select>
+      </label>`:''}
+    </div>`;
+  }).join('');
+  function readAbilitySettings(){
+    const components=[];
+    const grades=[];
+    $('#mAbilityComponents input[name=mComp]:checked').each(function(){
+      components.push(this.value);
+      const grade=$(this).closest('.ability-component').find('[data-component-grade]').val();
+      if(grade)grades.push([this.value,grade]);
+      else if(grade===undefined&&gradeIndex(row.componentGrades?.[this.value])>=0)grades.push([this.value,row.componentGrades[this.value]]);
+    });
+    return {
+      components,componentGrades:Object.fromEntries(grades),gradeOverride:$('#mAbGrade').val(),
+      actionOverride:$('#mAbActions').val()?Number($('#mAbActions').val()):'',
+      extraIntents:Math.max(0,Number($('#mAbExtra').val())||0)
+    };
+  }
+  openModal(existing?'Edit Ability':'Add Ability',`<div class="modal-form">
+    <label>Name<input id="mAbName" value="${esc(row.name)}"></label>
+    <label>Description<textarea id="mAbDesc" rows="4">${esc(row.description)}</textarea></label>
+    <fieldset class="foundation-choices">
+      <legend>Components</legend>
+      <div id="mAbilityComponents">${componentChoices||'<span class="muted">Add skills, techniques, or affinities first.</span>'}</div>
+    </fieldset>
+    <output id="mAbPreview" class="row-meta" aria-live="polite"></output>
+    <div class="modal-form two">
+      <label>Grade Override<select id="mAbGrade"><option value="">Automatic</option>${gradeOptions(row.gradeOverride)}</select></label>
+      <label>Action Override<input id="mAbActions" type="number" min="1" max="9" value="${esc(row.actionOverride)}" placeholder="Automatic"></label>
+      <label>Additional distinct intents<input id="mAbExtra" type="number" min="0" max="9" value="${Number(row.extraIntents)||0}"><small>Beyond the base intent, excluding +1 effects already tagged on techniques/affinities.</small></label>
+      <label>Notes<input id="mAbNotes" value="${esc(row.notes||'')}" placeholder="Flux, range, duration, limitations..."></label>
+    </div>
+  </div>`,()=>{
+    Object.assign(row,readAbilitySettings(),{
+      name:$('#mAbName').val().trim()||'Unnamed Ability',description:$('#mAbDesc').val().trim(),notes:$('#mAbNotes').val().trim()
+    });
+    if(!Object.keys(row.componentGrades).length)delete row.componentGrades;
+    if(!existing)state.abilities.push(row);
+    closeModal();
+    renderAll();
+  });
+  $('#mAbGrade').val(row.gradeOverride||'');
+  const updatePreview=()=>{
+    const calc=abilityCalc(readAbilitySettings(),pool);
+    $('#mAbPreview').text(`Grade ${calc.grade} · ${calc.cooldown??'?'} post cooldown · ${calc.actions} action${calc.actions===1?'':'s'}`);
+  };
+  $('#mAbilityComponents').on('change','input[name=mComp]',function(){
+    $(this).closest('.ability-component').find('.ability-component-grade').toggleClass('hidden',!this.checked);
+  }).on('change','input,select',updatePreview);
+  $('#mAbGrade,#mAbActions,#mAbExtra').on('input change',updatePreview);
+  updatePreview();
+}
+function abilityCalc(r,available=componentPool()){
+  const pool=available.filter(component=>r.components.includes(component.id))
+    .map(component=>({...component,grade:abilityComponentGrade(component,r.componentGrades?.[component.id])}));
   let grade='F';
   // Energized modifies cooldown. Its grade is a ceiling for that reduction.
   for(const component of pool){
@@ -951,7 +1070,7 @@ function validation(){
   state.techniques.forEach(r=>{const error=RULES.techniqueCheck(r,ruleContext());if(error)errors.push(`${techniqueDisplayName(r)}: ${error}.`)});
   state.affinities.forEach(r=>{const error=RULES.affinityCheck(r,ruleContext());if(error)errors.push(`${affinityDisplayName(r)}: ${error}.`)});
   state.equipment.forEach(r=>{const v=equipmentValidation(r);if(!v.ok)errors.push(`${r.name} ${r.grade}: ${v.msg}.`);if(r.artisanDiscountSkillId&&!String(r.material||'').trim())warnings.push(`${r.name}: record its material/construction so the Artisan discount can be reviewed.`)});
-  state.assets.forEach(r=>{if(r.grade!=='F')errors.push(`${r.name}: starting Assets are capped at F.`)});
+  state.assets.forEach(r=>{const error=assetError(r);if(error)errors.push(`${r.name}: ${error}`)});
   const rv=racialValidation();if(!rv.ok)rv.items.filter(x=>!x.pass).forEach(x=>errors.push(`Racial requirement unmet: ${x.msg}.`));
   const race=activeRaceTemplate();if(race){const rs=raceStatus(race);if(rs.failed.length&&!String(state.origin.raceOverrideReason||'').trim())rs.failed.forEach(x=>errors.push(`${race.name} template unmet: ${x.msg}.`));else if(rs.failed.length)warnings.push(`${race.name} uses a race-template review/equivalency note: ${state.origin.raceOverrideReason}`);if(rs.manual.length)warnings.push(`${race.name} has ${rs.manual.length} template requirement note(s) that need human review.`)}
   if(state.origin.perk==='Chosen Path'&&!state.origin.chosenPathSkill)errors.push('Chosen Path is selected but no replacement skill has been chosen.');if(state.origin.perk==='Chosen Path'&&state.origin.chosenPathSkill&&chosenPathDetailInfo(state.origin.chosenPathSkill)&&!String(state.origin.chosenPathDetail||'').trim())errors.push(`${state.origin.chosenPathSkill} chosen through Chosen Path must specify what it applies to.`);
@@ -994,8 +1113,8 @@ function generateSheet(){
   state.customRows.filter(r=>r.section==='Skill').forEach(r=>skillLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(skillLines.length){lines.push('');lines.push('Skills:');lines.push(...skillLines)}
 
   if(state.abilities.length){lines.push('');lines.push('Abilities:');state.abilities.forEach(r=>{const c=abilityCalc(r);const comps=c.pool.map(x=>`${x.label} ${x.grade}`).join(', ');let x=`${r.name} - ${comps||'Custom components'}`;if(r.description)x+=` - ${r.description}`;x+=` - Grade ${c.grade} - ${c.cooldown==null?'?':c.cooldown} Post Cooldown`;if(c.actions!==1)x+=` - ${c.actions} Actions`;if(r.notes)x+=` - ${r.notes}`;lines.push(x)})}
-  const eqLines=state.equipment.map(r=>{const types=equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment',art=state.skills.find(s=>s.id===r.artisanDiscountSkillId);let x=`${r.name} ${r.grade} [${types}]`;if(r.material)x+=` [Material: ${r.material}]`;if(art&&artisanDiscount(r))x+=` [Artisan-crafted: ${artisanLabel(art)}]`;if(r.notes)x+=` - ${r.notes}`;return x});state.customRows.filter(r=>r.section==='Equipment').forEach(r=>eqLines.push(`${r.name}${r.grade?' '+r.grade:''} [Custom Equipment]${r.notes?' - '+r.notes:''}`));(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)eqLines.push(`Switch Equipment: ${a.name} ⇄ ${b.name} - only one active at a time; 1 action to switch${l.notes?' - '+l.notes:''}`)});if(eqLines.length){lines.push('');lines.push('Equipment:');lines.push(...eqLines)}
-  const assetLines=systemAssets().map(r=>`${r.name} F - ${r.notes}`);state.assets.forEach(r=>assetLines.push(`${r.name} F${r.notes?' - '+r.notes:''}`));state.customRows.filter(r=>r.section==='Asset').forEach(r=>assetLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(assetLines.length){lines.push('');lines.push('Assets:');lines.push(...assetLines)}
+  const eqLines=state.equipment.map(r=>{const types=equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment',art=state.skills.find(s=>s.id===r.artisanDiscountSkillId);let x=`${r.name} ${r.grade} [${types}]`;if(r.material)x+=` [Material: ${r.material}]`;if(art&&artisanDiscount(r))x+=` [Artisan-crafted: ${artisanLabel(art)}]`;if(marketplacePrice(r)!==null)x+=` [Marketplace: ${equipmentCost(r)} pts] - ${discordMessageUrl(r.marketplaceUrl)}`;if(r.notes)x+=` - ${r.notes}`;return x});state.customRows.filter(r=>r.section==='Equipment').forEach(r=>eqLines.push(`${r.name}${r.grade?' '+r.grade:''} [Custom Equipment]${r.notes?' - '+r.notes:''}`));(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)eqLines.push(`Switch Equipment: ${a.name} ⇄ ${b.name} - only one active at a time; 1 action to switch${l.notes?' - '+l.notes:''}`)});if(eqLines.length){lines.push('');lines.push('Equipment:');lines.push(...eqLines)}
+  const assetLines=systemAssets().map(r=>`${r.name} F - ${r.notes}`);state.assets.forEach(r=>{const gradeLink=assetGradeLink(r.gradeUrl);assetLines.push(`${r.name} ${r.grade}${r.notes?' - '+r.notes:''}${gradeLink?' - RP grade: '+gradeLink:''}`)});state.customRows.filter(r=>r.section==='Asset').forEach(r=>assetLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(assetLines.length){lines.push('');lines.push('Assets:');lines.push(...assetLines)}
   if(state.itemsText.trim())lines.push('','Items:',state.itemsText.trim());
   if(state.skills.some(s=>s.name==='Tamer')&&state.followers?.buddy){const b=state.followers.buddy;lines.push('');lines.push('Buddy:');let x=`${b.name||'Unnamed Buddy'} F [${b.type||'Buddy'}] - Stats F, no purchased skills`;if(b.movement)x+=` - Primary Movement: ${b.movement}`;if(b.appearance)x+=` - ${b.appearance}`;if(b.notes)x+=` - ${b.notes}`;lines.push(x)}
   const minionLines=[];followerSkillRows('Minions').forEach(skill=>{const m=state.followers.minions?.[skill.id];if(m)minionLines.push(`${m.name||'Minion Template'} - ${Number(m.count)||5} minion(s) - ${Number(m.pointsUsed)||0}/56 points documented${m.build?' - '+m.build:''}`)});if(minionLines.length){lines.push('');lines.push('Minions:');lines.push(...minionLines)}
@@ -1012,9 +1131,9 @@ function generateSheet(){
   acquiredSkills().forEach(r=>lines.push(`${skillDisplayName(r)} ${r.grade}: ${skillCost(r)} points${(state.origin.bornTargets||[]).includes(r.id)?' after racial discount':''}.`));
   state.techniques.forEach(r=>lines.push(`${techniqueDisplayName(r)} ${techniqueGrade(r)} [Technique: ${r.core}]: ${techniqueCost(r)} points.`));
   state.affinities.forEach(r=>lines.push(`${affinityDisplayName(r)} ${r.grade} [Affinity: ${r.core}]: ${affinityCost(r)} points.`));
-  state.equipment.forEach(r=>{const base=equipmentBaseCost(r),disc=artisanDiscount(r);lines.push(`${r.name} ${r.grade} [${equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment'}]: ${disc?`${base} base - ${disc} Artisan discount = `:''}${equipmentCost(r)} points.`)});(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)lines.push(`Switch Equipment link (${a.name} / ${b.name}): 7 points.`)});
+  state.equipment.forEach(r=>{const base=equipmentBaseCost(r),disc=artisanDiscount(r);lines.push(`${r.name} ${r.grade} [${equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment'}]: ${marketplacePrice(r)!==null?'Marketplace purchase, ':disc?`${base} base - ${disc} Artisan discount = `:''}${equipmentCost(r)} points.`)});(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)lines.push(`Switch Equipment link (${a.name} / ${b.name}): 7 points.`)});
   systemAssets().forEach(r=>lines.push(`${r.name} F Asset: free from skill.`));
-  state.assets.forEach(r=>lines.push(`${r.name} F Asset: ${assetCost(r)} points.`));
+  state.assets.forEach(r=>lines.push(`${r.name} ${r.grade} Asset: ${assetCost(r)} points.`));
   state.customRows.forEach(r=>lines.push(`${r.name}${r.grade?' '+r.grade:''} (${r.section} override): ${Number(r.cost)||0} points.`));
   lines.push(`Total spent: ${totalSpent()} points.`);
     return lines.join('\n');
@@ -1428,6 +1547,12 @@ async function publishCharacter(report=characterDataStatus){
   if(activeShare?.published&&(shareConflict||activeShare.revision==null)){flagShareConflict(report);return}
   if(!state.identity.name.trim()){report('Enter a character name before publishing.');return}
   if(!requireRoleplayer())return;
+  const invalidAsset=state.assets.find(row=>assetError(row));
+  const invalidPurchase=state.equipment.find(row=>marketplaceError(row));
+  if(invalidAsset||invalidPurchase){
+    report(invalidAsset?`${invalidAsset.name}: ${assetError(invalidAsset)}`:`${invalidPurchase.name}: ${marketplaceError(invalidPurchase)}`);
+    return;
+  }
   const profile=characterRegistryProfile();
   if(!activeShare?.published&&!confirm('Publish the current sheet to the public registry? Anyone can open the full sheet, including notes and backstory.')){
     report('Publication canceled.');
@@ -1678,7 +1803,7 @@ function mergeState(o){
   const techniques=(Array.isArray(o.techniques)?o.techniques:[]).map(t=>({...t,targetStat:t.targetStat||''}));
   const affinities=(Array.isArray(o.affinities)?o.affinities:[]).map(a=>({...a,targetStat:a.targetStat||''}));
   const equipment=(Array.isArray(o.equipment)?o.equipment:[]).map(e=>({...e,types:Array.isArray(e.types)&&e.types.length?e.types:(e.type?[e.type]:['melee']),material:e.material||'',artisanDiscountSkillId:e.artisanDiscountSkillId||''}));
-  const assets=(Array.isArray(o.assets)?o.assets:[]).map(a=>({...a,createsTitle:a.createsTitle===undefined?true:!!a.createsTitle,titleName:a.titleName||(a.name||''),titleEquipped:!!a.titleEquipped}));
+  const assets=(Array.isArray(o.assets)?o.assets:[]).map(a=>({...a,grade:a.grade||'F',createsTitle:a.createsTitle===undefined?true:!!a.createsTitle,titleName:a.titleName||(a.name||''),titleEquipped:!!a.titleEquipped}));
   const abilities=(Array.isArray(o.abilities)?o.abilities:[]).map(a=>({...a,components:Array.isArray(a.components)?a.components:[]}));
   const followers={...d.followers,...(o.followers||{}),minions:{...(o.followers?.minions||{})},companions:{...(o.followers?.companions||{})}};
   const classes=(Array.isArray(o.classes)?o.classes:[]).map(c=>({...c,overrideReason:c.overrideReason||''}));

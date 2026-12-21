@@ -350,6 +350,11 @@ dialog::backdrop { background: rgba(0,0,0,.78); backdrop-filter: blur(4px); }
 .foundation-choices legend { padding: 0 6px; font-weight: 700; }
 .foundation-choices .checkbox-row { display: grid; gap: 8px; margin-top: 10px; }
 .foundation-choices .checkbox-row label { overflow-wrap: anywhere; }
+.ability-component { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 3px 0; }
+.ability-component + .ability-component { border-top: 1px solid #3c2b2d; }
+.ability-component > .checkbox-row { flex: 1 1 13rem; flex-direction: row; flex-wrap: nowrap; gap: 8px; overflow-wrap: anywhere; }
+.ability-component-grade { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.ability-component-grade select { width: auto; }
 .modal-form, .modal-form label, .modal-form > div { min-width: 0; }
 .modal-form select { max-width: 100%; }
 @media (max-width: 780px) {

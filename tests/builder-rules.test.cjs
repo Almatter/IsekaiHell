@@ -5,9 +5,9 @@ const path=require('node:path');
 const vm=require('node:vm');
 const root=path.resolve(__dirname,'..');
 function fixture(){
-  const $=()=>({text(){return this},html(){return ''}}),ctx={window:{},jQuery:$,console};vm.createContext(ctx);
+  const $=()=>({text(){return this},html(){return ''}}),ctx={window:{},jQuery:$,console,URL};vm.createContext(ctx);
   for(const file of ['data/meta.js','data/skills.js','data/techniques.js','data/affinities.js','data/races.js','js/builder-rules.js','js/transformation.js','js/character-data.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx,{filename:file});
-  const source=fs.readFileSync(path.join(root,'js/app.js'),'utf8').replace('$(init);','window.testApi={defaultState,setState:s=>state=s,validateSkill,ruleContext,validation,skillCost,techniqueCost,techniqueGrade,affinityCost,mergeState,generateSheet,skillRuleSummary,finalizeEducatedChoices,componentPool,abilityCalc,acquiredSkills,pointsEarned,pointsAtStart,availablePoints,standingGrade,statGradeOptions,classStatus,racialValidation,raceRequirementChecks,setEvolutionPath,activeRaceTemplate,skillDisplayName,automaticTitles,totalSpent,transformationBuild,transformationCheck,transformationSheet,withCharacter};');
+  const source=fs.readFileSync(path.join(root,'js/app.js'),'utf8').replace('$(init);','window.testApi={defaultState,setState:s=>state=s,validateSkill,ruleContext,validation,skillCost,techniqueCost,techniqueGrade,affinityCost,mergeState,generateSheet,skillRuleSummary,finalizeEducatedChoices,componentPool,abilityCalc,acquiredSkills,pointsEarned,pointsAtStart,availablePoints,standingGrade,statGradeOptions,classStatus,racialValidation,raceRequirementChecks,setEvolutionPath,activeRaceTemplate,skillDisplayName,automaticTitles,totalSpent,assetError,marketplaceError,equipmentCost,transformationBuild,transformationCheck,transformationSheet,withCharacter};');
   vm.runInContext(source,ctx,{filename:'app.js'});
   const a=ctx.window.testApi,s=a.defaultState(),rules=ctx.window.IH_RULES;
   Object.keys(s.stats).forEach(k=>s.stats[k]='B');s.identity.name='Test';s.origin.evolutionPath='native';s.origin.perk='Born For This';a.setState(s);
@@ -335,4 +335,79 @@ test('switching a native mundane template to Variant preserves the named race an
   assert.equal(f.a.activeRaceTemplate(),null);
   f.a.setEvolutionPath('native');
   assert.equal(f.a.activeRaceTemplate(),null);
+});
+
+test('ability skill grades set the cooldown and survive saving and sheet generation',()=>{
+  const f=fixture();
+  const fast=f.skill('Fast','C');
+  const energy=f.skill('Energized','C');
+  const fastId='skill:'+fast.id,energyId='skill:'+energy.id;
+  const ability={name:'Quick Step',components:[fastId,energyId]};
+  assert.equal(f.a.abilityCalc(ability).grade,'C');
+  assert.equal(f.a.abilityCalc(ability).cooldown,2);
+
+  ability.componentGrades={[fastId]:'D',[energyId]:'E'};
+  assert.equal(f.a.abilityCalc(ability).grade,'D');
+  assert.equal(f.a.abilityCalc(ability).cooldown,2);
+  ability.componentGrades[energyId]='D';
+  assert.equal(f.a.abilityCalc(ability).cooldown,1);
+  f.s.abilities.push(ability);
+
+  const saved=JSON.parse(JSON.stringify(f.s));
+  f.a.setState(f.a.mergeState(saved));
+  assert.match(f.a.generateSheet(),/Quick Step - Fast \[Defined Fast\] D, Energized \[Defined Energized\] D - Grade D - 1 Post Cooldown/);
+  assert.equal(fast.grade,'C');
+  assert.equal(energy.grade,'C');
+});
+
+test('selected grades respect skill caps and leave techniques and affinities at their acquired grades',()=>{
+  const f=fixture();
+  f.standing('D');
+  const freeId=f.a.componentPool().find(component=>component.name==='Appraisal').id;
+  const fast=f.skill('Fast','E'),fastId='skill:'+fast.id;
+  const tech=f.tech(f.style('C'),'Reach','C'),techId='tech:'+tech.id;
+  const aff=f.aff('Pyromancy','C'),affId='aff:'+aff.id;
+  const ability={components:[freeId,fastId,techId,affId],componentGrades:{[freeId]:'F',[fastId]:'A',[techId]:'F',[affId]:'F'}};
+  const grades=()=>Object.fromEntries(f.a.abilityCalc(ability).pool.map(component=>[component.id,component.grade]));
+  assert.deepEqual(grades(),{[freeId]:'F',[fastId]:'E',[techId]:'C',[affId]:'C'});
+  fast.grade='F';
+  assert.equal(grades()[fastId],'F');
+  ability.componentGrades[freeId]='invalid';
+  assert.equal(grades()[freeId],'D');
+});
+
+test('higher-grade Assets require earned points and a message from Isekai Hell #grades',()=>{
+  const f=fixture();
+  const source='https://discord.com/channels/520761417889218561/911276028020813875/1580412518445359164';
+  const asset={name:'Safehouse',grade:'C',cost:0,gradeUrl:source};
+  f.s.assets.push(asset);
+  assert.match(f.a.assetError(asset),/earned points/);
+  f.s.earnedPoints=7;
+  assert.match(f.a.assetError({...asset,gradeUrl:''}),/#grades/);
+  assert.match(f.a.assetError({...asset,gradeUrl:source.replace('911276028020813875','939247904747561080')}),/#grades/);
+  assert.equal(f.a.assetError({...asset,grade:'F',gradeUrl:''}),'');
+  assert.equal(f.a.assetError(asset),'');
+  f.a.setState(f.a.mergeState(JSON.parse(JSON.stringify(f.s))));
+  assert.match(f.a.generateSheet(),/Safehouse C - RP grade: https:\/\/discord\.com\/channels\//);
+  assert.match(f.a.generateSheet(),/Safehouse C Asset: 0 points/);
+});
+test('marketplace equipment uses the exact linked price without stacking material or Artisan discounts',()=>{
+  const f=fixture();
+  const artisan=f.skill('Artisan [Craft]','D');
+  const source='https://discord.com/channels/520761417889218561/939247904747561080/1580412518445359164';
+  const item={name:'Runed Sword',grade:'D',types:['melee'],specialMaterial:true,artisanDiscountSkillId:artisan.id};
+  const originalPrice=f.a.equipmentCost(item);
+  assert.equal(originalPrice,f.a.equipmentCost({...item,marketplacePrice:2,marketplaceUrl:'https://example.com'}));
+  assert.match(f.a.marketplaceError({...item,marketplacePrice:2}),/transaction/);
+  assert.match(f.a.marketplaceError({...item,marketplacePrice:-1,marketplaceUrl:source}),/whole-point/);
+  assert.match(f.a.marketplaceError({...item,marketplacePrice:1.5,marketplaceUrl:source}),/whole-point/);
+  const purchase={...item,marketplacePrice:3,marketplaceUrl:source};
+  assert.equal(f.a.equipmentCost(purchase),3);
+  assert.equal(f.a.equipmentCost({...purchase,marketplacePrice:0}),0);
+  const spent=f.a.totalSpent();
+  f.s.equipment.push(purchase);
+  assert.equal(f.a.totalSpent(),spent+3);
+  f.a.setState(f.a.mergeState(JSON.parse(JSON.stringify(f.s))));
+  assert.match(f.a.generateSheet(),/\[Marketplace: 3 pts\] - https:\/\/discord\.com\/channels\//);
+  assert.match(f.a.generateSheet(),/Marketplace purchase, 3 points/);
 });

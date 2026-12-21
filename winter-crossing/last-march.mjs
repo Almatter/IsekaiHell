@@ -34,7 +34,7 @@ export function advance(m,n,protect){
 }
 export function report(m,rooms){
  const next=forecast(m);
- return '<article><h2>'+(m.left?'Horde · '+m.left+' watches left':'The Horde has arrived')+'</h2><p>Travel costs 1 watch. Rest costs 3. The Horde grows stronger as it closes in. At zero, the final push faces the full invasion.</p>'+
+ return '<article><h2>'+(m.left?'Horde · '+m.left+' watches left':'The Horde has arrived')+'</h2><p>Each crossing and each death costs the party 1 watch. A shelter rest costs 3. The Horde grows stronger as it closes in. At zero, the final push faces the full invasion.</p>'+
  (next?'<p>Next to fall · '+rooms[next.id].name+' at '+next.at+' watches</p>':'')+
  m.order.map(i=>'<div>'+rooms[i].name+' · '+(m.lost.includes(i)?'Destroyed':stock(m,i)?stock(m,i)+' rests':'Training only')+'</div>').join('')+'</article>'
 }

@@ -1,21 +1,22 @@
-import {march,stock,danger,forecast,advance,report as marchReport} from './last-march.mjs';
-import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=29';
-import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=29';
+import {buildTrails} from './vertical.mjs?v=31';
+import {march,stock,danger,forecast,advance,report as marchReport} from './last-march.mjs?v=31';
+import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=31';
+import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
 import {setupTouch,mobile} from './touch-controls.mjs?v=24';
 import {dialogueArt} from './dialogue-art.mjs?v=25';
 import {quests} from './watch-story.mjs?v=24';
 import {rating,points,maximum,par} from './standing.mjs?v=25';
-import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedition.mjs?v=24';
+import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedition.mjs?v=31';
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
-import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=22';
+import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=31';
 import {createVoices} from './watch-voice.mjs?v=28';
 import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
 import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=29';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
-import {captainMap} from './fleet-map.mjs?v=29';
+import {captainMap} from './fleet-map.mjs?v=31';
 import {names} from './fleet.mjs?v=18';
 import {createSoundscape} from './audio.mjs?v=29';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
@@ -166,7 +167,7 @@ function group(){
  room.lineup.forEach(([code,x],i)=>{
   const type=({g:"cutpurse",k:"springheel"})[code]||names[code.toLowerCase()]||'whale';
   const atFire=standingFire()&&abs(x-room.fire)<530;
-  spawn(type,atFire?room.fire-590-140*i:x);
+  spawn(type,atFire?room.fire+(room.fire<right/2?1:-1)*(590+140*i):x);
   const e=mobs.at(-1);
   e.vanguard=room.captain===i;
   e.elite=code==='W'||code==='S'||room.captain===i;
@@ -175,13 +176,20 @@ function group(){
   e.cd+=i*.26;
   if(type==='witch'&&room.tier===0)e.perch=198;
   if(type==="whale")e.coven=run.coven;
- });specialGroup();
+ });
+ for(const [type,deck,elite] of room.guards||[]){
+  const [x,base]=deck;spawn(type,x);
+  const e=mobs.at(-1);
+  Object.assign(e,{deck,optional:true,base,y:base+(type==='bat'?222:0),elite:!!elite,title:elite?'PIT SENTINEL':''});
+  e.hp=e.max=Math.round(e.max*(elite?1.85:1)*(1+room.depth*.022+room.tier*.17))
+ }
+ specialGroup();
 }
 function escapeCourier(){
  const h=run.history;
  h.pursuit=null;h.missedCourier=true;run.coven=false;
  for(const e of mobs)if(e.story==='courier'){e.hp=0;e.dead=3}
- if(!mobs.some(e=>e.hp))wait=.95;
+ if(!mobs.some(e=>e.hp&&!e.optional))wait=.95;
  tellParty('The courier got through · the Executioner advances');publish();checkpoint()
 }
 function enter(i,from=-1){
@@ -195,7 +203,7 @@ function enter(i,from=-1){
  p.floe=null;p.pursuit=0;p.boundUntil=0;p.snare=null;p.riding=null;p.stride=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
  run.look.wear=max(run.look.wear||1,room.tier+1);applyLook(run.look);
  const door=room.doors.find(d=>d.to===from);
- Object.assign(p,{x:door?.x??(run.camp===i&&standingFire()?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
+ Object.assign(p,{crossUntil:0,x:door?.x??(run.camp===i&&standingFire()?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
  cam=clamp(p.x-W*.44,0,max(0,right-W));pan=max(0,p.y-218);
  shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
  if(!run.seen.includes(i)){
@@ -253,7 +261,7 @@ function resolve(){
   if(zone>=16)renown(10);
   if(zone===28){
    run.history.sideDone=true;
-   if(run.history.events[0].id===0)distinction(4);
+   if(run.history.events[0].id===0&&!run.history.events[0].choice)distinction(4);
    publish();checkpoint();tellParty(run.history.events[0].choice?'Testimony secured':'Survivors reached the shore')
   }
   if(zone===11){run.camp=run.home=11;checkpoint()}
@@ -273,7 +281,7 @@ const byFire=()=>standingFire()&&abs(p.x-room.fire)<155&&p.y<45;
 function discoveries(){
  if(guest()&&![16,17].includes(zone))return [];
  const out=[];
- if(zone===4&&!run.smith)out.push({x:room.fire-507,smith:true});
+ if(zone===4&&!run.smith)out.push({x:room.fire+507,smith:true});
  const charm=({0:0,16:1,17:2})[zone];
  if(charm!==undefined&&!run.charms.includes(charm))out.push({x:charm?room.width-655:485,icon:charmIcons[charm],charm});
  if(!run.chart&&zone===1)out.push({x:room.width-530,icon:23,chart:true});
@@ -281,6 +289,7 @@ function discoveries(){
 }
 function signalX(){
  if(!beacons.includes(zone))return -1;
+ if(room.signal>0)return room.signal;
  // Keep the fire clear of doors, vents, shelters and the shrine.
  const end=(room.fire||right)-(zone===17?1110:720);
  for(let x=end;x>400;x-=150)if(!vents[zone].some(v=>abs(v.x-x)<200)&&!room.doors.some(d=>abs(d.x-x)<185)&&!routes[zone].some(b=>abs(b.x-x)<175))return x;
@@ -325,16 +334,16 @@ function interact(){
   return false
  }
  const bell=routes[zone].find(b=>(room.tier===2||b.bell)&&abs(b.x-p.x)<126&&p.y<250&&clock>=b.until);
- const blocked=!!room.fire&&(wait>0||mobs.some(e=>e.hp&&abs(e.x-room.fire)<390)||shots.some(a=>a.e&&abs(a.x-room.fire)<410));
+ const blocked=!!room.fire&&(wait>0||mobs.some(e=>e.hp&&abs(e.y)<130&&abs(e.x-room.fire)<390)||shots.some(a=>a.e&&abs(a.x-room.fire)<410));
  rest=byFire()&&won(zone)&&!blocked&&p.ground&&!p.swing&&!p.hurt;
  const near=point=>point&&abs(p.x-point[0])<91&&abs(p.y-point[1])<50;
  const find=discoveries().find(({x,chart,smith})=>(!guest()||!chart&&!smith)&&abs(p.x-x)<111&&(chart||p.y<50));
  const cache=near(room.cache)&&!run.caches.includes(zone);
  const seal=!guest()&&zone!==11&&near(room.ledges[0])&&!run.marks.includes(zone);
- const nearby=d=>abs(d.x-p.x)<122&&p.y<75;
+ const nearby=d=>abs(d.x-p.x)<122&&abs(p.y-(d.y||0))<75;
  const take=drops.reduce((best,item)=>nearby(item)&&(!best||abs(item.x-p.x)<abs(best.x-p.x))?item:best,null);
  prompt=find?.smith?'Free':find?'Take':cache?'Open':seal||take?'Take':bell?'Ring':rest&&!guest()?(stock(run.march,zone)?'Rest · '+stock(run.march,zone)+'/3':'Train'):d&&open&&!locked(d)?'Enter':'';
- anchor=find?[find.x,0]:cache?room.cache:seal?room.ledges[0]:take?[take.x,0]:bell?[bell.x,218]:rest?[room.fire,0]:d?[d.x,d.y]:null;
+ anchor=find?[find.x,0]:cache?room.cache:seal?room.ledges[0]:take?[take.x,take.y||0]:bell?[bell.x,218]:rest?[room.fire,0]:d?[d.x,d.y]:null;
  // The captain lies across the route. Recover the story map on approach.
  if(!prompt||(!press.has('e')&&!find?.chart))return false;
  if(find||cache||seal||take){
@@ -701,10 +710,13 @@ function receiveParty(m,id){
   return
  }
  const actor=players.get(id)?.p;
+ if(m.kind==='fell'&&visit.fallenRound!==visit.round){
+  visit.fallenRound=visit.round;spendWatch(1);checkpoint();return
+ }
  if(m.kind==='revive'){transfer(id,visit.camp??run.camp??0,-1,true);return}
  if(!actor?.hp||stopped())return;
  inSector(visit.zone,()=>{
-  if(m.kind==='secret'&&room.hatch&&abs(actor.x-room.stash)<165&&abs(actor.y-room.depthFloor)<65)retrieve();
+  if(m.kind==='secret'&&Number.isInteger(m.i)&&room.shafts?.[m.i]&&abs(actor.x-room.shafts[m.i].stash)<165&&abs(actor.y-room.depthFloor)<65)retrieve(m.i);
   if(m.kind==='findCharm'&&[16,17].includes(zone)&&abs(actor.x-(right-655))<170&&actor.y<80)foundCharm(zone===16?1:2);
   if(m.kind==='wearCharm'&&standingFire()&&(visit.camp??run.camp)===zone&&won(zone)&&abs(actor.x-room.fire)<155&&actor.y<45&&Number.isInteger(m.index)){
    setCharm(m.index,visit);visit.charmsSent=-1
@@ -731,12 +743,12 @@ function receiveParty(m,id){
    if(!e?.hp||abs(actor.x-e.x)>1470||!Number.isFinite(m.damage))return;
    remoteTarget=id;
    try{
-    wound(e,clamp(m.damage,1,600),m.dir===1?1:-1,clamp(Number(m.lift)||0,0,970),!!m.strong,!!m.airHit);
+    wound(e,clamp(m.damage,1,600),m.dir===1?1:-1,clamp(Number(m.lift)||0,0,970),!!m.strong,!!m.airHit,!!m.counter&&abs(actor.x-e.x)<320);
     if(!e.hp)session.send({kind:'kill',elite:e.elite||e.type==='whale'},id)
    }finally{remoteTarget=''}
   }
   if(m.kind==='grab'){
-   const i=drops.findIndex(d=>d.uid===m.uid&&abs(actor.x-d.x)<210&&actor.y<105);
+   const i=drops.findIndex(d=>d.uid===m.uid&&abs(actor.x-d.x)<210&&abs(actor.y-(d.y||0))<105);
    if(i>=0&&session.send({kind:'reward',drop:drops[i]},id))drops.splice(i,1)
   }
  })
@@ -764,15 +776,16 @@ function companions(){
  }
 }
 function targetEnemy(e,dt){
- let best=distant||!p.hp||p.y<0?Infinity:abs(e.x-p.x),actor;
+ const visibleLayer=u=>(u.y<0)===(e.base<0);
+ let best=distant||!p.hp||!visibleLayer(p)?Infinity:Math.hypot(e.x-p.x,e.y-p.y),actor;
  for(const [id,other] of players){
-  if(other.zone===zone&&other.p?.hp&&other.p.y>=0&&abs(other.p.x-e.x)<best){
-   best=abs(other.p.x-e.x);actor=other.p;remoteTarget=id
+  if(other.zone===zone&&other.p?.hp&&visibleLayer(other.p)&&Math.hypot(other.p.x-e.x,other.p.y-e.y)<best){
+   best=Math.hypot(other.p.x-e.x,other.p.y-e.y);actor=other.p;remoteTarget=id
   }
  }
- if(!actor)return !distant&&p.y>=0&&enemy(e,dt);
+ if(!actor)return (!e.hp||best<Infinity)&&enemy(e,dt);
  const self=p,view=cam,height=pan;
- try{localHero=self;p=actor;cam=p.x-W*.45;pan=max(0,p.y-218);enemy(e,dt)}
+ try{localHero=self;p=actor;cam=p.x-W*.45;pan=p.y<0?p.y:max(0,p.y-218);enemy(e,dt)}
  finally{localHero=null;p=self;cam=view;pan=height;remoteTarget=''}
 }
 
@@ -846,7 +859,7 @@ function panel(id){
  mode=id;clear();menu.hidden=touch.hidden=id!=='play';$('[data-k="h"]').hidden=run.charm!==0;scene.hidden=id==='play';music();
  if(id==='play')return;
  const opts=(mobile.matches?btn('wide','Full screen'):'')+'<h2>Graphics detail</h2>'+btn('high',low?'High':'✓ High',!low)+btn('low',low?'✓ Low':'Low',low)+'<p>'+(low?'Low · Reduced resolution, snow and effects for slower devices.':'High · Sharper artwork, fuller snowfall and combat effects.')+'</p>'+btn('show','FPS '+(show?'on':'off'))+'<h2>Sound</h2>'+btn('mute',mute?'Unmute':'Mute');
- const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>T opens party chat.<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>Finish a chain with three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Chain held attacks separately for a shorter heavy finisher. Air strikes carry your momentum. Hold down after starting an air strike to hang for focus. Jump as a launcher connects to pursue. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and an equipped reliquary. Guard just before impact to counter or return a distant witch shot. Air strikes deal 48% extra damage to airborne enemies.</p><p>Hold jump at blue pennants for a long leap or at blue crystal springs to soar. Ring a cathedral bell with E or jump beneath it to stun and expose nearby enemies. Ride chain lifts above the fire and drop through with S. Knock enemies into an erupting vent to burn them.</p>';
+ const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>T opens party chat.<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>Finish a chain with three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Chain held attacks separately for a shorter heavy finisher. Air strikes carry your momentum. Hold down after starting an air strike to hang for focus. Jump as a launcher connects to pursue. Hold to break shields or dash behind them. Jump and strike to follow. Land hits to refill focus and an equipped reliquary. Ordinary guards take 10% damage. Punish a springheel after it dodges or counter its leap to stun it. Guard just before impact to counter or return a distant witch shot. Air strikes deal 48% extra damage to airborne enemies.</p><p>Hold jump at blue pennants for a long leap or at blue crystal springs to soar. Ring a cathedral bell with E or jump beneath it to stun and expose nearby enemies. Ride chain lifts above the fire and drop through with S. Knock enemies into an erupting vent to burn them.</p>';
  const back=btn('play','Return to ice',true);
  let head='Winter Crossing',tag='Isekai Hell   ◆   Kingdom',body='';
  if(id==='title'||id==='wake'){
@@ -1118,12 +1131,21 @@ function impact(x,y,power,weapon=false){if(distant)return;if(!weapon)burst(2,x,y
 const shielding=e=>e.type==='shell'&&e.hp>0&&!(e.broken>0)&&e.stun<=0&&(!e.t||e.t<e.wind*.72);
 // Indices 0–4 are weapons, 5–7 are armor. Salvage iron is universal salvage.
 const spoils={cutpurse:[2,5],springheel:[2,4],fiend:[0,5],witch:[3,7],hound:[2,5],bat:[4],shell:[1,6],whale:[1,6],coven:[3,7]};
-function wound(e,dmg,dir,lift=0,strong=false,airHit=false){
+function wound(e,dmg,dir,lift=0,strong=false,airHit=false,counter=false){
  if(guest()){
-  session.send({kind:'hit',round,i:mobs.indexOf(e),damage:dmg,dir,lift,strong,airHit});
+  session.send({kind:'hit',round,i:mobs.indexOf(e),damage:dmg,dir,lift,strong,airHit,counter});
   spark(e.x,Y-e.y-90,117);return strong||!shielding(e)||dir===e.dir
  }
  if(e.hp<=0||e.morph>0)return;
+ if(e.type==='springheel'){
+  if(counter){e.dodge=0;e.recover=1.55}
+  else if(e.dodge>0)return false;
+  else if(!(e.recover>0)&&!(e.stun>0)&&!e.t&&!e.burn){
+   e.dodge=.235;e.recover=1.55;e.cd=.14;e.moving=true;
+   e.v=dir*(e.deck&&dir*(e.x-e.left)>20?-980:980);
+   spark(e.x,Y-e.y-66,82,'cab9ff');return false
+  }
+ }
  if(e.type==='whale')bossAttempt();
  e.engaged=true;
  const boss=e.type==='whale',crit=Math.random()<(remoteTarget?(players.get(remoteTarget)?.precision||0):p.stats[1])*.07;
@@ -1146,6 +1168,7 @@ function wound(e,dmg,dir,lift=0,strong=false,airHit=false){
   shots=shots.filter(a=>a.e!==e);if(!distant){shake=14;sfx('shatter')}
  }
  if(!boss&&(!e.elite||strong||lift||e.turn===0)){e.v=dir*(lift?195:strong?510:190);e.stun=lift?.54:strong?.46:.23;e.vy=max(lift,e.vy);e.t=0}
+ if(counter&&e.type==='springheel'){e.stun=1.12;e.t=0;e.v=-e.dir*395}
  if(!remoteTarget&&crit&&run.look.kit===4)p.focus=min(focusMax(),p.focus+8);
  chain++;hitCount++;fade=1.65;
  impact(e.x-dir*(boss?88:20),Y-e.y-(boss?131:87),strong||crit,true);
@@ -1157,10 +1180,10 @@ function wound(e,dmg,dir,lift=0,strong=false,airHit=false){
   if(gearDrop||value>=3||Math.random()<.13){
    const pool=spoils[e.coven?'coven':e.type],piece=pool[Math.floor(Math.random()*pool.length)];
    const at=room.trial&&e.x>westIce&&e.x<eastIce?eastIce+160:e.x;
-   drops.push({uid:++dropId,x:at,item:gearDrop?(piece<5?16:17):0,type:gearDrop?(piece<5?'weapons':'armors'):null,index:piece%5})
+   drops.push({uid:++dropId,x:at,y:e.base||0,item:gearDrop?(piece<5?16:17):0,type:gearDrop?(piece<5?'weapons':'armors'):null,index:piece%5})
   }
-  if(room.hunt&&e.elite&&!won(zone))resolve();
-  if(!distant)sfx('shatter');if(!mobs.some(a=>a.hp>0)){shots=[];if(!distant)music();wait=.95}
+  if(room.hunt&&e.vanguard&&!won(zone))resolve();
+  if(!distant)sfx('shatter');if(!e.optional&&!mobs.some(a=>a.hp>0&&!a.optional)){shots=[];if(!distant)music();wait=.95}
  }
  return true;
 }
@@ -1176,11 +1199,14 @@ function hurt(e,x,damage){
  const drain=strain(max(8,damage*1.25-3*p.stats[3])*(run.look.kit===1?.75:1)*(won(13)?.8:1));
  if(guard&&(p.parry>0||p.st>=drain)){
   sfx('block');burst(2,p.x+p.dir*42,Y-p.y-96,130);
-  if(p.parry>0){if(primary(5))p.reversal=true;call('guard');if(run.charm===2)restore(15);if(e.hp>0&&abs(e.x-p.x)<300)wound(e,28,p.dir,0,true);
+  if(p.parry>0){if(primary(5))p.reversal=true;call('guard');if(run.charm===2)restore(15);if(e.hp>0&&abs(e.x-p.x)<300)wound(e,28,p.dir,0,true,false,true);
    else if(e.hp>0&&e.type==='witch'){
     const dx=e.x-p.x,dy=e.y-p.y;
     shots.push({magic:true,art:20,hue:hue(run.look),angle:-Math.atan2(dy,abs(dx)),x:p.x,y:p.y+85,d:Math.sign(dx),v:940,dy:940*dy/abs(dx),range:abs(dx)+135,targets:1,hit:new Set(),power:48})
-   }p.focus=min(focusMax(),p.focus+(won(15)?32:20));say('Counter')}else p.st-=drain;
+   }p.focus=min(focusMax(),p.focus+(won(15)?32:20));say('Counter')}else{
+    p.st-=drain;p.hp=max(0,p.hp-max(1,Math.ceil(damage*.1)));
+    if(!p.hp){fall();return}
+   }
   p.inv=.2;return;
  }
  p.hp=max(0,p.hp-damage);p.guard=false;p.hurt=.28;p.inv=.7;p.step=p.swing=p.dash=0;p.dive=false;p.v=Math.sign(p.x-x)*330;
@@ -1188,7 +1214,9 @@ function hurt(e,x,damage){
  if(!p.hp)fall()
 }
 function fall(){
+ if(mode==='dead')return;
  p.hp=0;
+ if(guest())session.send({kind:'fell',round});else spendWatch(1);
  const record=guest()?personal:run.history;
  record.falls++;record.lost+=p.xp;
  if(!guest()&&zone===11&&run.look.lastStand&&!won(11)){
@@ -1257,29 +1285,34 @@ function enemy(e,dt){
  }
  e.mark=(e.mark||0)-dt;
  e.flash-=dt;e.stun-=dt;e.cd-=dt;
- e.x=clamp(e.x+e.v*dt,left+52,right-50);e.v*=Math.exp(-6*dt);e.vy-=1550*dt;e.y=max(0,e.y+e.vy*dt);if(!e.y)e.vy=0;
+ e.x=clamp(e.x+e.v*dt,left+52,right-50);e.v*=Math.exp(-6*dt);e.vy-=1550*dt;e.y=max(e.base||0,e.y+e.vy*dt);if(e.y===(e.base||0))e.vy=0;
  if(!e.hp){e.dead+=dt;return}
+ if(e.type==='springheel'){
+  e.recover=(e.recover||0)-dt;
+  if(e.dodge>0){e.dodge-=dt;e.phase+=dt*16;return}
+ }
  if(boss&&(e.engaged||dist<800))bossAttempt();
  if(e.coven)return sister(e,dt,dist);
  if(e.stun>0)return;
  const fae=e.type==='cutpurse'||e.type==='springheel';
  const bat=e.type==='bat',dog=e.type==='hound',shell=e.type==='shell';
  if(bat||mage){
-  const hover=bat?222+Math.sin(clock*3+e.left)*19:e.perch||min(240,p.y+25);
-  const target=e.t?(bat&&e.done?min(290,e.aim+51):e.alt):hover;
+  const hover=bat?(e.base||0)+222+Math.sin(clock*3+e.left)*19:e.perch||min(240,p.y+25);
+  const target=e.t?(bat&&e.done?min((e.base||0)+290,e.aim+51):e.alt):hover;
   e.y+=((target)-e.y)*(1-Math.exp(-dt*(bat&&e.done&&e.t?19:7)));e.vy=0}
  function pace(){
-   const range=boss?110:dog?176:138;
+   const range=e.deck?e.deck[2]/2-47:boss?110:dog?176:138;
    e.patrol??=e.left%2<1?1:-1;
    if(e.x>=e.left+range)e.patrol=-1;
    if(e.x<=e.left-range)e.patrol=1;
    const speed=dog?87:bat?92:boss?36:53;
    const next=clamp(e.x+e.patrol*speed*dt,52,right-52);
-   if(standingFire()&&abs(next-room.fire)<430)e.patrol=Math.sign(e.x-room.fire)||-1;
+   if(!e.deck&&standingFire()&&abs(next-room.fire)<430)e.patrol=Math.sign(e.x-room.fire)||-1;
    else e.x=next;
    e.dir=e.patrol;e.phase+=speed*dt/55;e.moving=true
   }
- if(!e.engaged&&standingFire()&&abs(p.x-room.fire)<220&&p.y<60&&!boss)return pace();
+ if(e.deck&&abs(e.y-p.y)>(bat?392:144)){e.engaged=false;e.t=0;return pace()}
+ if(!e.deck&&!e.engaged&&standingFire()&&abs(p.x-room.fire)<220&&p.y<60&&!boss)return pace();
  const aware=boss||mage||e.elite;
  const visible=e.x>=cam&&e.x<=cam+W&&Y-e.y+pan>0&&Y-e.y+pan<900;
  if(!e.engaged&&(dist>(aware?625:420)||abs(p.y-e.y)>370||(!aware&&!visible))){
@@ -1312,7 +1345,7 @@ function enemy(e,dt){
     const range=boss?(e.wave?395:308):dog||bat?112:shell?187:215;
     e.v=e.dir*(boss?390:bat?2000:dog?1480:310);
     e.touch=false;
-    if(shell){shake=7;shots.push({x:e.x+e.dir*65,y:20,d:e.dir,v:310,e,wave:true})}
+    if(shell){shake=7;shots.push({x:e.x+e.dir*65,y:e.y+20,d:e.dir,v:310,e,wave:true})}
     sfx(boss?'blast':'strike');
     if(boss&&!e.wave){
      shake=13;burst(2,e.x+e.dir*200,Y-20,290);
@@ -1323,7 +1356,7 @@ function enemy(e,dt){
      spawn('bat',clamp(e.x+e.dir*290,96,right-96));say('The rigging stirs');
     }
     if(boss&&e.wave)burst(2,e.x+e.dir*230,Y-159,170);
-    if(!bat&&!dog&&dist<range&&(p.x-e.x)*e.dir>-35&&p.y<(boss?(e.wave?118:155):117))hurt(e,e.x,boss?31:shell?23:16);
+    if(!bat&&!dog&&dist<range&&(p.x-e.x)*e.dir>-35&&abs(p.y-e.y)<(boss?(e.wave?118:155):117))hurt(e,e.x,boss?31:shell?23:16);
    }
   }
   if((bat||dog)&&e.done&&!e.touch&&e.t<e.wind+.3&&dist<100&&abs(p.y-e.y)<111){
@@ -1406,7 +1439,7 @@ function travel(dt,dir){
  if(ice&&p.y<0&&prev>westIce&&prev<eastIce)p.x=clamp(p.x,westIce+1,eastIce-1);
  if(!p.dash){
   for(const e of mobs){
-   if(room.hatch&&p.y<0||!e.hp||abs(e.y-p.y)>116)continue;
+   if(!e.hp||(p.y<0)!==(e.base<0)||abs(e.y-p.y)>116)continue;
    const gap=e.type==='whale'?109:59;
    if(prev<=e.x&&p.x>e.x-gap)p.x=min(prev>e.x-gap?prev:e.x-gap,p.x);
    if(prev>e.x&&p.x<e.x+gap)p.x=max(prev<e.x+gap?prev:e.x+gap,p.x)
@@ -1430,9 +1463,10 @@ function travel(dt,dir){
  p.y+=p.vy*dt;
  const water=ice&&p.x>westIce&&p.x<eastIce;
  const under=room.hatch&&old<0&&p.y<0;
- let floor=water?-Infinity:under?room.depthFloor:0;
+ let floor=water||under?-Infinity:0;
  if(under){
-  p.x=clamp(p.x,room.hatch-832,room.hatch+832);
+  if(p.y<room.depthFloor-155&&p.hp){sfx('shatter');fall();return}
+  if(p.vy<=0&&bridgeActive())for(const [x,h,w] of room.bridge)if(old>=h&&abs(p.x-x)<w/2&&p.drop!==h)floor=max(floor,h);
   if(p.vy<=0)for(const [x,h,w] of room.steps)if(old>=h&&abs(p.x-x)<w/2&&p.drop!==h)floor=max(floor,h)
  }
  if(ice&&p.vy<=0&&p.drop===-1)for(let i=0;i<10;i++){
@@ -1495,7 +1529,7 @@ function fissure(dt){
   if(guest())continue;
   // A stagger or a pull can turn the vent against the patrol.
   if(h>60)for(const e of mobs){
-   if(e.hp&&(e.type!=='whale'||zone===11)&&abs(e.x-x)<83&&e.y<h&&
+   if(e.hp&&e.y>=0&&(e.type!=='whale'||zone===11)&&abs(e.x-x)<83&&e.y<h&&
       (zone===11||e.stun>0||abs(e.v)>140)&&clock>(e.scalded||0)){
     e.scalded=clock+3;wound(e,50,Math.sign(e.x-x)||1,430,true)
    }
@@ -1590,11 +1624,11 @@ function tick(dt){
   const dc=strain(max(10,25-3*p.stats[4]));
   if(p.evade&&p.st>=dc&&!p.cd&&(p.ground||primary(2)&&!p.air)){p.withdraw=primary(4)&&held.has('s');
    if(p.guard&&primary(1))for(const e of mobs)if(e.hp&&abs(e.y-p.y)<120&&(e.x-p.x)*p.dir>=0&&abs(e.x-p.x)<255){wound(e,18,p.dir,0,true);if(guest())session.send({kind:'effect',round,i:mobs.indexOf(e),type:'stun',duration:.54});else applyEffect(e,'stun',.54,p.x,p.dir)}
-   p.air=!p.ground;p.dive=false;p.evade=0;call('dash');p.evaded=false;p.dash=.2;p.inv=.25;p.cd=run.look.kit===2?.294:.42;p.st-=dc;p.guard=false;sfx('dodge')}
+   p.air=!p.ground;if(p.air)p.crossUntil=clock+2.2;p.dive=false;p.evade=0;call('dash');p.evaded=false;p.dash=.2;p.inv=.25;p.cd=run.look.kit===2?.294:.42;p.st-=dc;p.guard=false;sfx('dodge')}
   else if(!p.guard){
    if(p.buffer&&(p.grace||p.ground||primary(3)&&p.focus>=24)){
     const second=!p.ground&&!p.grace;
-    if(second){p.focus-=24;burst(1,p.x,Y-p.y,118,p.dir)}
+    if(second){p.crossUntil=clock+2.2;p.focus-=24;burst(1,p.x,Y-p.y,118,p.dir)}
     const site=p.y>=0&&!second&&routes[zone].find(b=>abs(p.x-b.x)<(room.tier===0?173:122)&&p.y<180);
     const boost=site&&[1050,1290,1170,795][room.tier];
     p.gust=!!site&&room.tier===0;
@@ -1632,15 +1666,19 @@ function encounters(dt){
  if(!guest())for(const e of mobs){
   const before=e.x;
   if(e.hp&&e.engaged&&!e.t&&e.type!=='whale')for(const a of mobs){
-   if(a===e||!a.hp)continue;
+   if(a===e||!a.hp||abs(a.y-e.y)>105)continue;
    const gap=e.x-a.x;
    if(abs(gap)<114)e.x=clamp(e.x+Math.sign(gap||1)*(114-abs(gap))*dt*9,left+30,right-30);
   }
   targetEnemy(e,dt);
-  if(!distant&&p.y>=0&&e.hp&&!p.dash&&abs(e.y-p.y)<116){
+  if(!distant&&(p.y<0)===(e.base<0)&&e.hp&&!p.dash&&abs(e.y-p.y)<116){
    const gap=e.type==='whale'?109:59;
    if(before>p.x)e.x=min(right-40,max(e.x,p.x+gap));
    else e.x=max(40,min(e.x,p.x-gap))
+  }
+  if(e.deck){
+   const edge=e.type==='bat'?380:e.deck[2]/2-37;
+   e.x=clamp(e.x,e.left-edge,e.left+edge)
   }
   if(room.trial&&e.type!=='bat')e.x=e.left<westIce?min(westIce-62,e.x):max(eastIce+62,e.x);
  }
@@ -1697,13 +1735,17 @@ function mob(e){
 
  if(e.dead>1.1||x< -500||x>W+500)return;
  const y=Y-e.y-(m?24+Math.sin(age*3)*9:0),d=-e.dir;
- c.save();c.globalAlpha=clamp((1.1-e.dead)*2,0,1);shadow(x,b?130:52,e.y);
+ c.save();c.globalAlpha=clamp((1.1-e.dead)*2,0,1);if(!e.base)shadow(x,b?130:52,e.y);
+ else{c.save();c.translate(0,-e.base);shadow(x,50,e.y-e.base);c.restore()}
  if(e.stun>0&&!b){
   const tilt=Math.sin(min(1,e.flash/.1)*Math.PI/2)*Math.sign(e.v||-e.dir)*.16;
   if(e.flash>0){c.translate(x,y);c.rotate(tilt);c.translate(-x,-y)}
  }
  if(e.flash>0&&!low)c.filter='brightness(1.9)';
- if(e.type==='cutpurse'||e.type==='springheel')drawFae(e,x,y,d);
+ if(e.type==='cutpurse'||e.type==='springheel'){
+  if(e.dodge>0){c.save();c.globalAlpha=.24;drawFae(e,x+e.dir*58,y,d);c.restore();c.globalAlpha=.64}
+  drawFae(e,x,y,d)
+ }
  else if(e.coven)drawSister(e,x,y,d);
  else if(['hound','bat','shell'].includes(e.type)){
   const row=['hound','bat','shell'].indexOf(e.type);
@@ -1783,7 +1825,7 @@ function platforms(){
  for(const [x,h,w] of room.ledges){
   if(x<cam-w||x>cam+W+w||Y-h+pan>850)continue;
   const kind=[2,0,1,2][room.tier];
-  if(h>410){c.drawImage(art.lift,x-cam-w/2,Y-h-6,w,54);for(const d of [-1,1])c.drawImage(art.crossings,695,606,42,382,x-cam+d*(w/2-9)-6,Y-h-980,12,986);continue}
+  if(h>410||room.tower?.some(step=>step[0]===x&&step[1]===h)||room.climbPath?.some(step=>step[0]===x&&step[1]===h)){shelf(x,h,w);continue}
   const tower=room.climb&&h>260&&x>=room.width-815;
   const bottom=tower?Math.max(0,h-286):0;
   const xx=x-cam-w*.5,yy=Y-h;
@@ -1910,7 +1952,7 @@ function render(){
  }
  platforms();
  scenery();drawBeacon();cellar();regionHazard(0,true);
- if(pendingStory()){loot(23,420-cam,Y);stamp(c,19,'ffc55e',420-cam,Y-95,77,77,1,age)}
+ if(pendingStory()){loot(23,eventX()-cam,Y);stamp(c,19,'ffc55e',eventX()-cam,Y-95,77,77,1,age)}
  if(zone===11&&fractured()&&mobs.some(e=>e.type==='whale'&&e.hp&&e.hp<=e.max*.18))loot(21,1210-cam,Y);
  ventArt();
  for(const e of mobs){
@@ -1933,17 +1975,17 @@ function render(){
   else {loot(d.icon,x,Y);continue}
   if(abs(d.x-p.x)>=111)itemArt(d.icon??0,x,Y-165,32+Math.sin(age*3)*3)
  }
- for(const d of drops)loot(d.item??20,d.x-cam,Y);
+ for(const d of drops)loot(d.item??20,d.x-cam,Y-(d.y||0));
  const x=p.x-cam,y=Y-p.y;
  // Shadow size depends on clearance above the landing surface, not world elevation.
  if(!room.trial||p.ground||p.x<=westIce||p.x>=eastIce){
   let surface=0;
   if(p.ground)surface=p.y;
   else if(room.hatch&&p.y<0){
-   surface=room.depthFloor;
+   surface=-Infinity;
    for(const [cx,h,w] of room.steps)if(h<=p.y&&abs(p.x-cx)<w/2)surface=max(surface,h)
   }
-  c.save();c.translate(0,-surface);shadow(x,59,p.y-surface);c.restore()
+  if(Number.isFinite(surface)){c.save();c.translate(0,-surface);shadow(x,59,p.y-surface);c.restore()}
  }
  if(p.snare)stampSnare();
  if(p.dash&&!low){for(let i=0;i<trail.length;i+=5){const a=trail[i];c.globalAlpha=.32*(1-(clock-a.time)/.12);hero(a.x-cam,Y-a.y)}c.globalAlpha=1}
@@ -2014,10 +2056,13 @@ function hud(W){
 
 // Generated encounters use a separate seed stream. Rebuild only the extra links and arena.
 const crown=rooms[11],baseLedges=crown.ledges.slice(),baseRoutes=routes[11].slice();
+const routeOrigin=routes.map(row=>row.map(site=>site.x));
+const originalFires=rooms.map(r=>r.fire),originalVents=vents.map(v=>v.slice());
 function resetRoad(seed){
+ originalFires.forEach((fire,i)=>{routes[i].forEach((b,j)=>b.x=routeOrigin[i][j]);rooms[i].fire=fire;vents[i]=originalVents[i].slice()});
  rooms.length=28;routes.length=28;vents.length=28;
  crown.ledges=baseLedges.slice();routes[11]=baseRoutes.slice();vents[11]=[];
- const result=roll(seed);relief(seed);strait(seed);return result
+ const result=roll(seed);crown.fire=465;crown.signal=1000;relief(seed);strait(seed);return result
 }
 function layout(){
  const h=run.history,[path,,arena]=h.events;
@@ -2028,7 +2073,7 @@ function layout(){
   const tier=side?2:1,width=side?3450:3000;
   const ledges=Array.from({length:7},(_,i)=>[445+i*(side?410:336),[120,233,351,240,125,236,118][(i+path.id)%7],314]);
   const landing=r=>{
-   for(let x=760;x<r.width-180;x+=185)if(abs(r.hatch-x)>200&&r.doors.every(d=>abs(d.x-x)>225)&&abs((r.fire||0)-x)>590&&abs(x-signalFor(r.id))>195&&routes[r.id].every(b=>abs(b.x-x)>150)&&vents[r.id].every(v=>abs(v.x-x)>160))return x;
+   for(let x=760;x<r.width-180;x+=185)if(!r.shafts?.some(a=>abs(a.cx-x)<200)&&r.doors.every(d=>abs(d.x-x)>225)&&abs((r.fire||0)-x)>590&&abs(x-signalFor(r.id))>195&&routes[r.id].every(b=>abs(b.x-x)>150)&&vents[r.id].every(v=>abs(v.x-x)>160))return x;
    return 765
   };
   const dest=rooms[exit];
@@ -2047,7 +2092,7 @@ function layout(){
  if([17,20,23].includes(variant))vents[11]=[795,1220,1660,2190,2680,3010].map((x,i)=>({x,offset:i*2,acid:variant===20}));
  if(variant===18)routes[11].push({x:2090,index:routes[11].length,until:0,bell:true})
 }
-function signalFor(i){return beacons.includes(i)?(rooms[i].fire||rooms[i].width)-720:-1}
+function signalFor(i){return rooms[i].signal??(beacons.includes(i)?(rooms[i].fire||rooms[i].width)-720:-1)}
 function pendingStory(){
  return !run.history.end&&!run.seen.includes(11)&&run.history.events.find(e=>e.zone===zone&&e.choice===null)
 }
@@ -2085,7 +2130,7 @@ function commitChoice(n){
  if(e.id===8){
   if(!n||h.warden)h.freed=true;
   if(n&&h.warden)distinction(5);
-  for(const a of mobs)if(a.story==='warden'&&n){a.hp=0;a.dead=.01;if(!mobs.some(m=>m.hp))wait=.9}
+  for(const a of mobs)if(a.story==='warden'&&n){a.hp=0;a.dead=.01;if(!mobs.some(m=>m.hp&&!m.optional))wait=.9}
  }
  layout();publish();checkpoint();panel('play');sfx('bell');
  tellParty(t[3+2*n]+(e===h.events[0]?' · '+t[7+n]+' opened':''))
@@ -2111,7 +2156,7 @@ function casualty(e){
   h.fronts??=[];
   if(!h.fronts.includes(room.tier)){h.fronts.push(room.tier);publish();receipt(21,'Vanguard defeated',h.fronts.length+' / 4 regions')}
  }
- if(e.type!=='whale'&&(!road.includes(zone)||room.hunt&&!e.elite||won(zone)||e.story||run.seen.includes(road[road.indexOf(zone)+1])))h.optional++;
+ if(e.type!=='whale'&&(e.optional||!road.includes(zone)||room.hunt&&!e.elite||won(zone)||e.story||run.seen.includes(road[road.indexOf(zone)+1])))h.optional++;
  if(e.story==='warden'){h.warden=true;tellParty('Gallery keys recovered · prisoners free')}
  if(e.story==='adept'){h.pursuit=null;h.adept=true;if(h.events[1].id===4)distinction(3)}
  if(e.story==='courier'&&!h.missedCourier){h.pursuit=null;h.seconds=0;distinction(2);tellParty('Orders intercepted · scouts safe')}
@@ -2126,10 +2171,11 @@ function bossAttempt(){
   publish()
  }
 }
+function eventX(){return room.tier%2?right-420:420}
 function offer(){
  const e=pendingStory(),h=run.history;
- if(!guest()&&e&&abs(p.x-420)<106&&p.y<60){
-  prompt='Listen';anchor=[420,0];rest=false;
+ if(!guest()&&e&&abs(p.x-eventX())<106&&p.y<60){
+  prompt='Listen';anchor=[eventX(),0];rest=false;
   if(press.delete('e')){
    deciding=e.id;
    if(!guest()){ballots.clear();session?.send({kind:'council',id:e.id,zone});speech(tales[e.id][0])}
@@ -2569,7 +2615,7 @@ function strait(seed){
   const pool=road.map(i=>rooms[i]).filter(r=>r.tier===tier&&!r.fire&&r.id!==11);
   const parent=pool[(seed>>>(sky?10:3))%pool.length];
   let x=1420;
-  while(x<parent.width-550&&(abs(parent.hatch-x)<215||parent.doors.some(d=>abs(d.x-x)<310)||routes[parent.id].some(b=>abs(b.x-x)<230)||vents[parent.id].some(v=>abs(v.x-x)<260)))x+=195;
+  while(x<parent.width-550&&(parent.shafts?.some(a=>abs(a.cx-x)<215)||abs(parent.signal-x)<220||parent.doors.some(d=>abs(d.x-x)<310)||routes[parent.id].some(b=>abs(b.x-x)<230)||vents[parent.id].some(v=>abs(v.x-x)<260)))x+=195;
   parent.doors.push({to:id,x,y:0});
   const lineup=sky?[['k',970],['b',1160],['b',2195],['b',3350],['b',4505],['b',5830],['g',6270]]:
    [['g',665],['k',907],['g',1175],['k',5910],['h',6110],['g',6315],['k',6500]];
@@ -2753,83 +2799,133 @@ const vaults=[
  ['Governor gear','Move aside when the furnace sparks fall.','The lift crew’s governor stops the furnace from scattering burning slag.','ffad59',17]
 ];
 function relief(seed){
- for(const id of road){
-  if(id===11)continue;
-  const r=rooms[id],t=r.tier,platforms=r.ledges;
-  const sign=(seed>>>id%16)&1?1:-1;
-  const peak=Math.floor(r.width*(sign>0?.34:.63));
-  // Continuous stepped spine above the original decks. Keep the low road reversible.
-  for(let i=0;i<7;i++){
-   const layout=[[0,252,490,260,0,236,494],[0,-256,-508,-228,90,378,120],[0,333,681,365,0,-336,-65],[0,204,-24,184,-38,190,-57]];
-   const x=peak+sign*layout[t][i];
-   platforms.push([x,122+i*125,i===6?334:248])
-  }
-  r.cache=platforms.at(-1);
-  let hole=Math.floor(r.width*(sign>0?.67:.31));
-  for(let n=0;n<14;n++){
-   if(r.doors.every(d=>abs(d.x-hole)>240)&&abs((r.fire||0)-hole)>620&&routes[id].every(b=>abs(b.x-hole)>200)&&vents[id].every(v=>abs(v.x-hole)>135))break;
-   hole=950+(hole+331)%(r.width-2100)
-  }
-  r.hatch=hole;r.depthFloor=-600;
-  r.steps=Array.from({length:4},(_,i)=>[hole+(i%2?1:-1)*[135,165,184,115][t],-120*(i+1),263]);
-  r.stash=hole+(sign>0?-630:630);
-  r.threat=t===2&&routes[id].length?routes[id][0].x:peak+sign*370
+ for(const id of road)if(id!==11)buildTrails(seed,rooms[id],routes[id],vents[id],beacons.includes(id));
+ const annex=rooms[13];
+ annex.fire=520;
+ annex.lineup=annex.lineup.map(([code,x])=>[code,annex.width-x]);
+ for(const id of [3,7,15]){
+  const r=rooms[id];
+  if(id===15)r.guards=[];
+  r.guards.push(['bat',r.tower.at(-2)],['cutpurse',r.tower[3]])
  }
 }
+const bridgeActive=()=>p.crossUntil>clock;
+function shelf(cx,h,w){
+ const x=cx-cam-w/2,y=Y-h,t=room.tier;
+ if(x>W+40||x+w< -40||y+pan>850||y+pan< -190)return;
+ if(t===3){
+  for(const d of [13,w-23])c.drawImage(art.crossings,695,606,42,382,x+d,y-292,10,296);
+  c.drawImage(art.lift,x,y-6,w,60);return
+ }
+ const [top,height,dy]=[[231,66,14],[95,52,7],[160,62,8]][t],k=art.deck.width/310;
+ c.drawImage(art.supports,[2,0,1][t]*724+8,144,703,509,x+w*.12,y+6,w*.76,w*.33);
+ c.drawImage(art.deck,13*k,top*k,284*k,height*k,x,y-dy*w/284,w,height*w/284)
+}
+let caveSky;
 function cellar(){
  if(!room.hatch)return;
- const x=room.hatch-cam,t=room.tier,def=vaults[t];
+ const t=room.tier,def=vaults[t];
  if(p.y>=0){
-  if(x>-180&&x<W+180){
+  for(const {cx} of room.shafts){
+   const x=cx-cam;if(x< -180||x>W+180)continue;
    c.save();c.globalAlpha=.87;c.drawImage(art.watch,25,0,384,560,x-49,Y-96,98,112);
    stamp(c,7,def[3],x,Y-38,72,72,1,age*.4);c.restore()
   }
-  return
+ }
+ // Let the shafts show through the underside of the ice as the camera follows the fall.
+ const reveal=clamp((35-pan)/158,0,1);
+ if(!reveal)return;
+ const y=Y-room.depthFloor;
+ if(caveSky?.tier!==t){
+  caveSky=document.createElement('canvas');caveSky.width=1254;caveSky.height=604;caveSky.tier=t;
+  const g=caveSky.getContext('2d'),fade=g.createLinearGradient(0,0,0,604);
+  g.drawImage(art.vaults,0,Math.floor(t*313.5)+5,1254,302,0,0,1254,604);
+  fade.addColorStop(0,'transparent');fade.addColorStop(.23,'black');fade.addColorStop(.73,'black');fade.addColorStop(1,'transparent');
+  g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,1254,604)
  }
  c.save();
- const y=Y-room.depthFloor;
- c.beginPath();c.rect(-10,Y,W+20,930);c.clip();
- c.drawImage(art.vaults,0,Math.floor(t*313.5)+5,1254,302,-W*.12+(x-W*.5)*.095,Y,W*1.24,720);
- c.fillStyle='#060e2248';c.fillRect(-10,Y,W+20,915);
- c.drawImage(art.shores,0,t*181+1,2172,179,x-2150,y-18,4300,188);
- for(const [cx,h,w] of room.steps){
-  c.drawImage(art.lift,cx-cam-w/2,Y-h-6,w,60);
-  for(const d of [-1,1])c.drawImage(art.crossings,695,606,42,382,cx-cam+d*121-5,Y,10,-h)
+ c.globalAlpha=reveal;
+ const shade=c.createLinearGradient(0,Y+45,0,y+65);
+ shade.addColorStop(0,'#06142800');shade.addColorStop(.16,'#061428');shade.addColorStop(1,'#01020b');
+ c.fillStyle=shade;c.fillRect(-30,Y+45,W+60,y-Y+740);
+ c.globalAlpha=.89*reveal;c.drawImage(caveSky,-W*.03-cam/room.width*W*.23,Y-42,W*1.3,y-Y+111);
+ c.restore();
+ if(p.y>=0)return;
+ for(const [x,h,w] of room.steps){
+  if(w>900)c.drawImage(art.shores,0,t*181+1,2172,179,x-cam-w/2,y-16,w,195);
+  else shelf(x,h,w)
  }
- if(!run.march.secrets.includes(zone)){
-  const u=room.stash-cam;
-  stamp(c,def[4],def[3],u,y-84,149,149,1,age*.25);loot(22,u,y)
+ for(const [x,h,w] of room.bridge){
+  c.save();c.globalAlpha=bridgeActive()?.92:.29;
+  if(bridgeActive())shelf(x,h,w);
+  stamp(c,7,'c69cff',x-cam,Y-h,w,39,1,age);c.restore()
  }
- c.restore()
+ room.shafts.forEach(({stash},i)=>{
+  if(!run.march.secrets.includes(zone+i*100)){
+   stamp(c,def[4],def[3],stash-cam,y-84,149,149,1,age*.25);loot(22,stash-cam,y)
+  }
+ })
 }
-function retrieve(){
- if(run.march.secrets.includes(zone))return;
- run.march.secrets.push(zone);
+function retrieve(i){
+ const key=zone+i*100;
+ if(run.march.secrets.includes(key))return;
+ run.march.secrets.push(key);
  const t=room.tier,def=vaults[t];
  renown(5+t*2);tellParty(def[0]+' · +'+(5+t*2)+' renown');
  checkpoint()
 }
 function chamber(){
- if(!room.hatch)return false;
- const down=p.ground&&p.y===0&&abs(p.x-room.hatch)<85;
- const take=p.ground&&p.y===room.depthFloor&&abs(p.x-room.stash)<100&&!run.march.secrets.includes(zone);
- if(!down&&!take)return p.y<0;
- prompt=down?'Descend':'Recover';anchor=[down?room.hatch:room.stash,p.y];
+ const down=p.ground&&p.y===0&&room.shafts.find(a=>abs(p.x-a.cx)<85);
+ const i=room.shafts.findIndex((a,j)=>p.ground&&p.y===room.depthFloor&&abs(p.x-a.stash)<100&&!run.march.secrets.includes(zone+j*100));
+ if(!down&&i<0){
+  if(p.y>=0)return false;
+  const k=drops.findIndex(d=>abs(d.x-p.x)<122&&abs((d.y||0)-p.y)<75);
+  if(k>=0){
+   prompt='Take';anchor=[drops[k].x,drops[k].y||0];
+   if(press.delete('e')){if(guest())session.send({kind:'grab',round,uid:drops[k].uid});else claim(drops.splice(k,1)[0])}
+  }
+  return true
+ }
+ prompt=down?'Descend':'Recover';anchor=[down?down.cx:room.shafts[i].stash,p.y];
  if(press.delete('e')){
-  if(down){p.y=-22;p.vy=-165;p.ground=false;p.grace=0;p.v=0;sfx('snow')}
-  else if(guest())session.send({kind:'secret',round});else retrieve()
+  if(down){p.x=down.cx;p.y=-22;p.vy=-165;p.ground=false;p.grace=0;p.v=0;sfx('snow')}
+  else if(guest())session.send({kind:'secret',round,i});else retrieve(i)
  }
  return true
 }
 function vaultNotes(){
  const log=run.march.secrets;
- return '<article><h2>Hidden stores · '+log.length+'</h2><p>Search the upper rigging for signal cases. A small lit arch marks a descent. Jump back up the hanging stairs.</p>'+vaults.map(([name,tip,lore],t)=>'<p>'+rooms[road.find(i=>rooms[i].tier===t)].biome+' · '+tip+'<br>'+(log.some(i=>rooms[i]?.tier===t)?name+' — '+lore:'Record missing')+'</p>').join('')+'</article>'
+ return '<article><h2>Hidden stores · '+log.length+'</h2><p>Search the upper rigging for signal cases. A small lit arch marks a descent. Jump back up the ledges. Air dashes and second jumps briefly solidify the violet steps between shafts.</p>'+vaults.map(([name,tip,lore],t)=>'<p>'+rooms[road.find(i=>rooms[i].tier===t)].biome+' · '+tip+'<br>'+(log.some(i=>rooms[i%100]?.tier===t)?name+' — '+lore:'Record missing')+'</p>').join('')+'</article>'
 }
 function regionHazard(dt,draw){
  if(!room.hatch||p.y<0)return;
+ const [gx,gy,,side,phase]=room.squall;
+ const beat=(tide()+phase)%5.8;
+ if(room.tier===0&&beat<2.9){
+  if(draw){
+   c.save();c.translate(gx-cam,Y-gy);c.scale(-side,1);c.globalAlpha=.75*Math.sin(Math.PI*beat/2.9);
+   for(let i=0;i<11;i++)c.drawImage(art.crossings,236,153,388,325,260-((beat*1.26+i*.39)%1)*690,111-i*37,192,19);
+   c.restore()
+  }else if(beat>.68&&beat<2.55&&!p.dash&&!p.guard&&abs(p.x-gx)<350&&abs(p.y-gy)<190)p.x+=side*dt*(p.ground?80:169)
+ }
+ if(room.tier&&beat>2&&abs(gx-cam-W/2)<W/2+420){
+  const kind=room.tier,active=beat>3.6&&beat<4.49;
+  if(draw){
+   c.save();c.globalAlpha=active?.96:.53*clamp(min(beat-2,5.4-beat),0,1);
+   if(kind===2)stamp(c,7,'d39aff',gx-cam,Y-gy-65,active?493:124,active?256:130,1,beat);
+   else{
+    const height=active?246:49+14*Math.sin(beat*14);
+    c.drawImage(art.vents,kind===1?0:630,627,619,616,gx-cam-109,Y-gy-height+10,218,height)
+   }
+   c.restore()
+  }else if(active&&!p.dash&&p.y>=gy-12&&p.y<gy+(kind===2?145:210)&&abs(p.x-gx)<(kind===2?210:73)){
+   if(kind===2){if(!p.guard)p.focus=max(0,p.focus-dt*26)}
+   else hurt({hp:0},gx,kind===1?11:17)
+  }
+ }
  const t=room.tier,x=room.threat,u=x-cam,q=(tide()+zone*.67)%6;
  const bell=routes[zone][0];
- const protectedHere=run.march.secrets.some(id=>rooms[id]?.tier===t);
+ const protectedHere=run.march.secrets.some(id=>rooms[id%100]?.tier===t);
  const live=q>3.9&&q<5.35&&!(t===2&&bell?.until>clock);
  const width=[310,190,420,175][t],h=[570,118,370,670][t];
  if(draw){

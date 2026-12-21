@@ -29,12 +29,21 @@ const main=id=>spine.includes(id);
 const exits=spine.slice(0,-1).map((id,j)=>rooms[id].doors.find(d=>d.to===spine[j+1]));
 const branches=pool.map(r=>r.doors.filter(d=>!main(r.id)||!main(d.to)||Math.abs(spine.indexOf(d.to)-spine.indexOf(r.id))!==1));
 const decks=pool.map(r=>r.ledges.slice());
+let routeSeed=0;
 export function descent(r,right=false){
- const near=right?r.width-180:180,far=right?r.width-412:412;
- for(let n=1;n<=5;n++)r.ledges.push([n%2?near:far,n*124,294]);
- return {x:near,y:620}
+ let key=(routeSeed^Math.imul(r.id+1,0x9e3779b1))>>>0;
+ const roll=n=>{key=(Math.imul(key,1664525)+1013904223)>>>0;return Math.floor(n*key/4294967296)};
+ const count=5+roll(3),start=161+roll(65),step=262+roll(51);
+ let x,y=0;
+ for(let i=0;i<count;i++){
+  const inset=start+(i%2?step:0)+roll(24);
+  x=right?r.width-inset:inset;y+=108+roll(23);
+  r.ledges.push([x,y,i===count-1?302:202+roll(49)])
+ }
+ return {x,y}
 }
 export function roll(seed){
+ routeSeed=seed;
  let state=seed>>>0;
  const random=n=>{
   state=(Math.imul(state,1664525)+1013904223)>>>0;
@@ -74,6 +83,21 @@ export function roll(seed){
   const high=b.tier%2===1;
   const entry=drop?descent(b,high):{x:high?b.width-110:110,y:0};
   b.doors.push({to:a.id,...entry,needs:''})
+ }
+ // Vary the old gate towers without moving their doorway off the top deck.
+ for(const id of [3,7,15]){
+  const r=rooms[id],top=r.climb.at(-1);
+  const exit=r.doors.find(d=>d.x===top[0]&&d.y===top[1]);
+  const base=r.climb[1][0],span=258+((seed^id*171)>>>0)%47;
+  let y=125;
+  r.tower=r.climb.map((old,i)=>{
+   y+=115+((seed>>>i)+i*29+id)%18;
+   const deck=[base-(i%2?0:span)+((seed>>>(i+2))+id*13+i*41)%37-18,y,i===3?333:223+((seed>>>(i+4))+i*11)%41];
+   r.ledges[r.ledges.indexOf(old)]=deck;
+   return deck
+  });
+  if(exit)[exit.x,exit.y]=r.tower.at(-1);
+  if(id===15)r.cache=r.tower.at(-1)
  }
  // Depth always grows along the rolled route, even when a shelter moves.
  for(const r of rooms){

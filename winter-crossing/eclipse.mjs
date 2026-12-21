@@ -12,7 +12,7 @@ import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedit
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=31';
-import {createVoices} from './watch-voice.mjs?v=34';
+import {createVoices} from './watch-voice.mjs?v=35';
 import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
 import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=29';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';

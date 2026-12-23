@@ -1,6 +1,22 @@
 {
-  "updatedAt": "2026-12-20T14:01:24.605Z",
+  "updatedAt": "2026-12-21T14:01:56.960Z",
   "items": [
+    {
+      "title": "Lost Dispute (IC)",
+      "url": "https://discord.com/channels/520761417889218561/1585094981838966805",
+      "platform": "Discord",
+      "addedAt": "2026-12-23T01:07:04.753000+00:00",
+      "firstListedAt": "2026-12-23T01:07:04.753000+00:00",
+      "startedAt": "2026-12-23T00:41:33.311Z",
+      "postedBy": "rektifier",
+      "tags": [
+        "Combat",
+        "Once A Week",
+        "Every Other Day",
+        "Every 3 day",
+        "Advanced Rules"
+      ]
+    },
     {
       "title": "Guilding (IC)",
       "url": "https://discord.com/channels/520761417889218561/1582946504015093920",
@@ -275,8 +291,8 @@
       "tags": [
         "Combat",
         "Social",
-        "Exploration",
         "Once A Week",
+        "Exploration",
         "Every 3 day"
       ],
       "firstListedAt": "2026-07-31T17:50:31.199000+00:00",

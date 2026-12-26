@@ -1,4 +1,4 @@
-import {adjustments,drawSoldier,poseName} from './eclipse-soldier.mjs?v=26';
+import {adjustments,drawSoldier,poseName} from './eclipse-soldier.mjs?v=38';
 import {wardrobe,forms} from './eclipse-style.mjs?v=25';
 import {fresh,suits} from './muster.mjs?v=26';
 import {arms,timing} from './eclipse-arms.mjs?v=25';
@@ -51,7 +51,19 @@ function refresh(){
   const row=single?((base.frames??={})[time.value]??={}):base;
   row[k]=v;persist();marks()
  }
- const fields=[];
+ const layer=$('#layer'),field=prefix+'Layer';
+ const fields=[[field,null]];
+ const layers={back:'To back',underCoat:'Behind coat flap',overCoat:'In front of coat flap',underBody:'Behind torso',overBody:'In front of torso',underWeapon:'Behind weapon',overWeapon:'In front of weapon',front:'To front'};
+ const base=adjustments[id]||{};
+ const previous=Object.keys(base.frames||{}).map(Number).filter(t=>t<=+time.value&&field in base.frames[t]).sort((a,b)=>b-a)[0];
+ const value=single?base.frames?.[previous]?.[field]:base[field];
+ layer.replaceChildren(new Option(single?'Use whole pose ('+(layers[base[field]]||'automatic')+')':'Automatic',''));
+ for(const [k,title] of Object.entries(layers)){
+  if(prefix==='weapon'&&k.endsWith('Weapon')||prefix==='body'&&k.endsWith('Body'))continue;
+  layer.add(new Option(title,k))
+ }
+ layer.value=value||'';
+ layer.onchange=()=>set(field,layer.value);
  function pair(name,k){fields.push([k+'X',name+' X'],[k+'Y',name+' Y'])}
  if(hand){
   if(!single)for(const [k,title,options] of [['Hand','Glove',['Automatic','Knuckles','Wrapped fingers','Trigger grip']],['Mirror','Facing',['Original','Flip hand']]]){
@@ -75,7 +87,7 @@ function refresh(){
   el.oninput=()=>{out.value=el.value;set(k,+el.value)};
   row.append(label,el,out);holder.append(row)
  }
- $('#help').textContent=(hand?'Choose a glove and flip its facing under Whole pose. ':'')+(single?'Scrub to a moment and adjust a slider to add a keyframe. Motion blends between markers.':'Changes affect this armor, weapon and pose on both facings. Near means closer to the camera.');
+ $('#help').textContent=(hand?'Choose a glove and flip its facing under Whole pose. ':'')+(single?'Scrub to a moment and adjust a slider to add a keyframe. Offsets blend. Layer changes hold until the next layer marker. Select Use whole pose to end a change.':'Changes affect this armor, weapon and pose on both facings. Near means closer to the camera.');
  $('#clearPart').onclick=()=>{
   const row=read();if(!row)return;
   for(const [field] of fields)delete row[field];

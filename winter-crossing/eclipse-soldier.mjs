@@ -124,6 +124,12 @@ function alignment(base,p){
  const out={...base};
  for(const field of new Set(times.flatMap(k=>Object.keys(base.frames[k])))){
   const keys=times.filter(k=>field in base.frames[k]);
+  // Draw order is discrete. Hold each marker until the next change.
+  if(field.endsWith('Layer')){
+   const previous=keys.filter(k=>k<=t+1e-6).at(-1);
+   out[field]=base.frames[previous]?.[field]||base[field]||0;
+   continue
+  }
   const read=k=>base.frames[k]?.[field]??base[field]??0;
   const l=keys.filter(k=>k<=t).at(-1)??0,r=keys.find(k=>k>=t)??100;
   out[field]=l===r?read(l):mix(read(l),read(r),(t-l)/(r-l))
@@ -272,23 +278,25 @@ function pose(c,art,p,id,t){
   const tilt=.26*Math.sin(2*(angle-fore));
   const glove={u,v,rotation:fore+Math.PI+tilt+twist,tilt,far,slot};
   wrists[second?1:0]=glove;
-  // Soften the inside of the elbow. The sleeve bends into the bracer
-  // while the outside of the pauldron remains fixed to the shoulder.
-  const upper=Math.atan2(x-ex,ey-y);
-  const bend=Math.atan2(Math.sin(fore-upper),Math.cos(fore-upper));
-  const width=(a===1?33:26)+(veteran?2:feminine?-2:0);
-  const upperMesh=art.body.upper??=skin(sleeve,-width/2,-12,width,51,2,4);
-  c.save();c.translate(x,y);
-  if(!far){
-   // Keep the cap seated even when a short upper arm folds across the chest.
-   c.save();c.rotate(lean);c.beginPath();c.ellipse(0,0,a===2?10:9,11,0,0,7);c.clip();
-   c.drawImage(sleeve,-15,-17,30,58);c.restore()
+  // Solve both wrists before any layer can draw its glove.
+  return ()=>{
+   // Soften the inside of the elbow. The sleeve bends into the bracer
+   // while the outside of the pauldron remains fixed to the shoulder.
+   const upper=Math.atan2(x-ex,ey-y);
+   const bend=Math.atan2(Math.sin(fore-upper),Math.cos(fore-upper));
+   const width=(a===1?33:26)+(veteran?2:feminine?-2:0);
+   const upperMesh=art.body.upper??=skin(sleeve,-width/2,-12,width,51,2,4);
+   c.save();c.translate(x,y);
+   if(!far){
+    // Keep the cap seated even when a short upper arm folds across the chest.
+    c.save();c.rotate(lean);c.beginPath();c.ellipse(0,0,a===2?10:9,11,0,0,7);c.clip();
+    c.drawImage(sleeve,-15,-17,30,58);c.restore()
+   }
+   c.rotate(upper);
+   c.scale(1,Math.max(.78,(Math.hypot(ex-x,ey-y)+18)/51));
+   deform(c,upperMesh,.012*bend,.19*bend);c.restore();
+   segment(c,bracer,ex,ey,u,v,a===1?18:15,7,3);
   }
-  c.rotate(upper);
-  c.scale(1,Math.max(.78,(Math.hypot(ex-x,ey-y)+18)/51));
-  deform(c,upperMesh,.012*bend,.19*bend);c.restore();
-  segment(c,bracer,ex,ey,u,v,a===1?18:15,7,3);
-  if(far&&!two)hand(glove,0);
  }
  function hand({u,v,rotation,tilt,far},index){
   const side=far?'far':'near';
@@ -321,29 +329,56 @@ function pose(c,art,p,id,t){
  c.save();c.translate(hipX,hipY);c.rotate(sway);
  deform(c,costume.mesh,mid,tip,0,2);
  c.restore();
- leg(true);arm(true);leg(false);
- c.save();c.translate(hipX,hipY);c.rotate(sway);
- deform(c,costume.mesh,mid,tip,2,5);
- c.restore();
- c.save();mantleTransform();
- c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);c.restore();
- c.save();c.translate(neckX+offset("headX"),neckY+offset("headY"));c.rotate(offset("headAngle")*Math.PI/180+lean*.34-.04+run*.021*swing);
- const size=[43,43,42,45][form],left=[-24,-23,-23,-25][form],top=[-33,-32,-32,-34][form];
- const hair=art.body.hair??=skin(locks,left,top,size,size,4,2,'left');
- deform(c,hair,run*.019+.014*Math.sin(t*6),(.022+.024*run)*Math.sin(t*6-1.26),0,2);
- c.drawImage(head,left,top,size,size);c.restore();
- // Paint the near collar lip over the lower neck.
- c.save();mantleTransform();
- c.beginPath();c.moveTo(-20,-62);c.quadraticCurveTo(-6,-51,17,-56);
- c.lineTo(17,-46);c.lineTo(-20,-46);c.closePath();c.clip();
- c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);
- c.restore();
- arm(false);
- c.save();c.translate(hx,hy);
- c.rotate(angle);c.scale(grip.s,grip.s);
- c.drawImage(grip.out,-410,-155);c.restore();
- if(two)hand(wrists[heavy?0:1],1);
- hand(wrists[heavy?1:0],gun?2:0)
+ function flap(){
+  c.save();c.translate(hipX,hipY);c.rotate(sway);
+  deform(c,costume.mesh,mid,tip,2,5);
+  c.restore();
+ }
+ function torso(){
+  c.save();mantleTransform();
+  c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);c.restore();
+ }
+ function face(){
+  c.save();c.translate(neckX+offset("headX"),neckY+offset("headY"));c.rotate(offset("headAngle")*Math.PI/180+lean*.34-.04+run*.021*swing);
+  const size=[43,43,42,45][form],left=[-24,-23,-23,-25][form],top=[-33,-32,-32,-34][form];
+  const hair=art.body.hair??=skin(locks,left,top,size,size,4,2,'left');
+  deform(c,hair,run*.019+.014*Math.sin(t*6),(.022+.024*run)*Math.sin(t*6-1.26),0,2);
+  c.drawImage(head,left,top,size,size);c.restore();
+ }
+ function collar(){
+  // Paint the near collar lip over the lower neck.
+  c.save();mantleTransform();
+  c.beginPath();c.moveTo(-20,-62);c.quadraticCurveTo(-6,-51,17,-56);
+  c.lineTo(17,-46);c.lineTo(-20,-46);c.closePath();c.clip();
+  c.drawImage(out,0,0,out.width,belt+6,-axis*k,-63,out.width*k,67);
+  c.restore();
+ }
+ function weapon(){
+  c.save();c.translate(hx,hy);
+  c.rotate(angle);c.scale(grip.s,grip.s);
+  c.drawImage(grip.out,-410,-155);c.restore();
+ }
+ const farArm=arm(true),nearArm=arm(false);
+ function farHand(){hand(wrists[heavy?0:1],two?1:0)}
+ function nearHand(){hand(wrists[heavy?1:0],gun?2:0)}
+ if(tune===neutral||!Object.keys(tune).some(key=>key.endsWith('Layer')&&tune[key])){
+  leg(true);farArm();if(!two)farHand();leg(false);flap();torso();face();collar();
+  nearArm();weapon();if(two)farHand();nearHand();return
+ }
+ // Keep the collar above the neck by default. Relative layers follow the
+ // weapon even when the weapon itself moves behind the torso.
+ const planes={back:0,underCoat:45,overCoat:55,underBody:58,overBody:65,front:120};
+ const blade=planes[tune.weaponLayer]??100;
+ planes.underWeapon=blade-1;planes.overWeapon=blade+1;
+ const layers=[
+  ['farLeg',10,()=>leg(true)],['farArm',20,farArm],['far',two?110:30,farHand],
+  ['nearLeg',40,()=>leg(false)],['flap',50,flap],['body',60,torso],
+  ['head',70,face],['collar',80,collar],['nearArm',90,nearArm],
+  ['weapon',blade,weapon],['near',115,nearHand]
+ ];
+ const z=([name,order])=>planes[tune[name+'Layer']]??order;
+ layers.sort((a,b)=>z(a)-z(b));
+ for(const layer of layers)layer[2]()
 }
 
 export const drawSoldier=pose;

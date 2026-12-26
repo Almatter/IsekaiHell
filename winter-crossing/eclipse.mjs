@@ -14,7 +14,7 @@ import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,valid
 import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=31';
 import {createVoices} from './watch-voice.mjs?v=35';
 import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
-import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=29';
+import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=38';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';

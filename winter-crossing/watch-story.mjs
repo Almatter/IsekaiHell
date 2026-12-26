@@ -13,10 +13,10 @@ export const speakers={
  tomas:[6,'Tomas · Remembered'],oren:[7,'Oren · Blacksmith'],hammer:[7,'Oren · Blacksmith']
 };
 export const quests=[
- {id:12,voice:'standard',title:'The names in the hem',goal:'Defeat the patrol guarding the fallen colors.',reward:'Mara’s standard',effect:'Recover 5 extra stamina per second.',lore:'Mara carried the royal colors. The Hornbachs led the charge each winter. She made sure the recruits who marched behind them were remembered too.'},
- {id:13,voice:'shield',title:'Last off the line',goal:'Defeat the Iron Sacristan in the Ossuary.',reward:'Steibach guard clasp',effect:'Blocking costs 20% less stamina.',lore:'House Steibach holds the line while the wounded fall back. The Sacristan built its shell from the shields of those who stayed.'},
- {id:14,voice:'vessel',title:'The sisters’ vow',goal:'Clear the desecrated Reliquary.',reward:'Silver chalice',effect:'The Watch reliquary can hold two charges.',lore:'The Church trains monster slayers in divine magic. Tomas learned to bind a second blessing in a silver cup before he joined the watch.'},
- {id:15,voice:'clapper',title:'A stolen prayer',goal:'Silence the Hag’s cantor in the Bell Loft.',reward:'Consecrated bell tongue',effect:'Perfect guards restore 12 extra focus.',lore:'The cantor learned the watch prayer and used it to lure stragglers into the fog. Its bell still carries the answering note that rallied Rotia’s knights.'}
+ {id:12,voice:'standard',title:'The names in the hem',goal:'Defeat the patrol guarding Mara’s flag.',reward:'Mara’s standard',effect:'Recover 5 extra stamina per second.',lore:'Mara stitched every recruit’s name into the hem of the flag. When the officers wrote home, they only named the knights.'},
+ {id:13,voice:'shield',title:'Last off the line',goal:'Defeat the armored guard in the Ossuary.',reward:'Steibach guard clasp',effect:'Blocking costs 20% less stamina.',lore:'The guard wears shields taken from the soldiers who stayed behind to cover the retreat. One still bears your father’s crest.'},
+ {id:14,voice:'vessel',title:'The sisters’ vow',goal:'Defeat the monsters in the Reliquary.',reward:'Silver chalice',effect:'The Watch reliquary can hold two charges.',lore:'Tomas spent his first pay on medicine for the company. The sisters taught him how to store a second healing charge in this cup.'},
+ {id:15,voice:'clapper',title:'A stolen prayer',goal:'Defeat the patrol in the Bell Loft.',reward:'Consecrated bell tongue',effect:'Perfect guards restore 12 extra focus.',lore:'The monsters learned our evening prayer. Men who followed the singing vanished in the fog. The watch started answering with a bell instead.'}
 ];
 export function watchOrders(run,zone,rooms,beacons){
  const guard=run.coven?'Vesra, the Coven Sister':'the Drowned Executioner';

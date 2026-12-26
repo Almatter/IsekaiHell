@@ -1,12 +1,12 @@
-import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=33';
-import {vitals,watchBell} from './watch-hud.mjs?v=33';
-import {buildTrails} from './vertical.mjs?v=34';
-import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=37';
-import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=31';
+import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=41';
+import {vitals,watchBell} from './watch-hud.mjs?v=41';
+import {buildTrails,skyStep} from './vertical.mjs?v=41';
+import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=41';
+import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=41';
 import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
 import {setupTouch,mobile} from './touch-controls.mjs?v=24';
 import {dialogueArt} from './dialogue-art.mjs?v=25';
-import {quests} from './watch-story.mjs?v=24';
+import {quests} from './watch-story.mjs?v=41';
 import {rating,points,maximum,par} from './standing.mjs?v=25';
 import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedition.mjs?v=31';
 import {liftHeight} from './crossings.mjs?v=18';
@@ -18,7 +18,7 @@ import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=40'
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
-import {captainMap} from './fleet-map.mjs?v=37';
+import {captainMap} from './fleet-map.mjs?v=41';
 import {names} from './fleet.mjs?v=18';
 import {createSoundscape} from './audio.mjs?v=34';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
@@ -236,7 +236,7 @@ function enter(i,from=-1){
  run.look.wear=max(run.look.wear||1,room.tier+1);applyLook(run.look);
  const door=room.doors.find(d=>d.to===from)??(from<0&&run.march.rally?.zone===i?run.march.rally:null);
  p.arrived=from;
- Object.assign(p,{footing:new Map(),x:door?.x??(run.camp===i&&standingFire()?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
+ Object.assign(p,{skyRun:0,footing:new Map(),x:door?.x??(run.camp===i&&standingFire()?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
  cam=clamp(p.x-W*.44,0,max(0,right-W));pan=max(0,p.y-218);
  traps=new Map();shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
  if(!run.seen.includes(i)){
@@ -265,7 +265,7 @@ function prepareTower(d){
  if(d.to===11&&!won(11)&&run.march.assault==null)run.march.assault=towerPlan(run).delay
 }
 function travelDoor(d){
- discover(d);prepareTower(d);if(crossingCost(run.march,run,road,zone,d.to))spendWatch(1);
+ discover(d);prepareTower(d);if(crossingCost(run.march,run,road,zone,d.to))travelWatch();
  enter(d.to,zone);checkpoint()
 }
 function canSever(d){
@@ -668,7 +668,7 @@ function inSector(i,fn){
 }
 function transfer(id,i,from,revive=false){
  const visit=visits.get(id),door=rooms[i].doors.find(d=>d.to===from)??(from<0&&run.march.rally?.zone===i?run.march.rally:null);
- Object.assign(visit,{zone:i,shelter:false,x:door?.x??(!run.march.lost.includes(i)&&rooms[i].fire||260),y:door?.y??0,revive,round:visit.round+1});
+ Object.assign(visit,{skyFailed:false,skyStart:0,zone:i,shelter:false,x:door?.x??(!run.march.lost.includes(i)&&rooms[i].fire||260),y:door?.y??0,revive,round:visit.round+1});
  players.delete(id)
 }
 function returnToCamp(){
@@ -807,6 +807,12 @@ function receiveParty(m,id){
  if(m.kind==='revive'){transfer(id,visit.camp??run.camp??0,-1,true);return}
  if(!actor?.hp||stopped())return;
  inSector(visit.zone,()=>{
+  if(m.kind==='relay'&&room.skyEnds&&!visit.skyFailed){
+   const near=t=>abs(actor.x-t[0])<t[2]/2+140&&abs(actor.y-t[1])<152;
+   if(m.event==='start'&&!visit.skyStart)visit.skyStart=near(room.skyBridge[0])?1:near(room.skyBridge.at(-1))?2:0;
+   if(m.event==='miss')visit.skyFailed=true;
+   if(m.event==='finish'&&visit.skyStart&&near(room.skyEnds[visit.skyStart===1?1:0]))winRelay()
+  }
   if(m.kind==='plate'){
    const tile=room.traps?.[m.index];
    if(tile&&abs(actor.x-tile[0])<tile[2]/2+80&&abs(actor.y-tile[1])<95)trip(tile)
@@ -829,7 +835,7 @@ function receiveParty(m,id){
    if(d&&availableDoor(d)&&!locked(d)){
     discover(d);prepareTower(d);
     if(d.to===11&&run.history.pursuit==='courier'){run.history.pursuit=null;run.history.missedCourier=true;run.coven=false;publish()}
-    if(crossingCost(run.march,visit,road,zone,d.to))spendWatch(1);
+    if(crossingCost(run.march,visit,road,zone,d.to))travelWatch();
     transfer(id,d.to,zone);checkpoint();
     if(!run.seen.includes(d.to)){run.seen.push(d.to);if(rooms[d.to].trial)speech(d.to===29?"strait":"skyway",d.to);if(d.to===11)speech(run.coven?'vesra':'boss',d.to);if(d.to===7)speech('choir',d.to);if(d.to===5&&!beacons.includes(5))speech('deep',d.to)}
    }
@@ -1662,6 +1668,13 @@ function travel(dt,dir){
   if(!p.ground&&p.vy< -265){p.land=.093;sfx('snow')}
   Object.assign(p,{airCuts:0,vy:0,y:floor,ground:true,grace:.094,jumps:0,jumping:false,air:false,drop:-1});
  }else {if(p.ground)p.jumps=1;p.ground=false}
+ if(room.skyEnds&&!run.march.skyWins?.includes(zone)){
+  const event=skyStep(room,p,temporary);
+  if(event==='start')say('Sky relay · Cross cleanly for a free passage');
+  if(event==='miss')say('Relay lost · The path stays open');
+  if(event&&guest())session.send({kind:'relay',round,event});
+  if(event==='finish'&&!guest())winRelay()
+ }
  // Feet use the deck surface. Only the exposed underside reaches the body.
  if(p.y>=0&&room.tier===3&&p.hp&&p.inv<=0)for(const b of routes[zone]){
   if(b.bell||b===p.riding||abs(p.x-b.x)>128+13*widths[run.look.frame])continue;
@@ -2611,7 +2624,12 @@ function extraPanel(id){
  }
  if(id==='council'){
   const t=tales[deciding];
-  return [t[1],guest()?'Advise the keeper · Host decides':'The choice will hold for this crossing','<p>'+t[2]+'</p><p class="intel">'+briefing(run,deciding)+'</p><div class="honors">'+[0,1].map(i=>'<article>'+btn('choose-'+i,t[3+i*2])+'<p>'+(deciding===8&&h.warden&&i?'The prisoners are free. Drop the weight to open the furnace vents.':t[4+i*2])+'</p><small id="votes'+i+'"></small></article>').join('')+'</div>'+(deciding>=8?'<p>The second choice also lets you sacrifice yourself at the tower. You can still choose to escape.</p>':'')+(guest()?'':btn('play','Later'))]
+  const consequence=i=>{
+   if(deciding<4)return i?'Boss health −12% · Proof against desertion charges.':'Defend for 6 fewer seconds · Earn credit for a rescue.';
+   if(deciding<8)return i?'Disobey orders · Evidence needed':'Follow orders';
+   return i?'Stamina costs +4 percentage points · Optional sacrifice at 18% boss health or after victory.':'Keep your strength · Escape after victory.'
+  };
+  return [t[1],guest()?'Advise the keeper · Host decides':'The choice will hold for this crossing','<p>'+t[2]+'</p><p class="intel">'+briefing(run,deciding)+'</p><div class="honors">'+[0,1].map(i=>'<article>'+btn('choose-'+i,t[3+i*2])+'<p>'+(deciding===8&&h.warden&&i?'The prisoners are free. Six fire vents can hit you and the boss.':t[4+i*2])+'</p><strong style="color:#ffda94">'+consequence(i)+'</strong><small id="votes'+i+'"></small></article>').join('')+'</div>'+(guest()?'':btn('play','Later'))]
  }
  if(id==='lens'||id==='lever'){
   const lens=id==='lens';if(!guest())ballots.clear();
@@ -2832,12 +2850,12 @@ function syncCharms(m,first){
 }
 function fieldNotes(){
  const notes=[
-  [run.chart,'Captain’s map','“Two relay fires, then Crownwatch. The High Fire alone can’t be seen through this storm.”'],
-  [run.charms.includes(0),'Inside Tomas’s reliquary','“Three knocks mean the way is clear. If the answer comes twice, leave the hatch shut.”'],
-  [run.marks.length,'Watch seal','“A seal proves who owned the stamp. It can’t tell you who pressed it.” Keep evidence of false orders.'],
-  [run.caches.length,'Quartermaster’s cache','“Gallery keys stay on the warden’s belt. Free the prisoners before you touch the chain.”'],
-  [run.charms.includes(1),'Blood tithe','“The iron drinks only from the hand that strikes the killing blow.”'],
-  [run.charms.includes(2),'Mercy seal','“Meet the blow at the last breath, or step aside just as it falls.”']
+  [run.chart,'Captain’s map','Light both relays before you reach Crownwatch. Together the three fires tell the Queen the Horde is behind our lines.'],
+  [run.charms.includes(0),'Inside Tomas’s reliquary','Three knocks mean someone needs help. The witches have learned the signal. Listen for a second call from the drain.'],
+  [run.marks.length,'Watch seal','The captain died before these orders were signed. Keep the forgery. You may need it to clear your name.'],
+  [run.caches.length,'Quartermaster’s cache','The Chain Warden has the keys. Kill him before you drop the gallery or the prisoners will die.'],
+  [run.charms.includes(1),'Blood tithe','This charm heals you when you land the killing blow.'],
+  [run.charms.includes(2),'Mercy seal','A perfect guard or a last-second dodge restores health.']
  ].filter(([found])=>found);
  return notes.length?'<details class="fieldnotes"><summary>Field notes · '+notes.length+'</summary>'+notes.map(([,title,note])=>'<h2>'+title+'</h2><p>'+note+'</p>').join('')+'</details>':''
 }
@@ -2871,6 +2889,7 @@ const glossary='<h2>Glossary</h2>'+[
   ['Watch','One unit of time on the Horde clock. A portal crossing, death or supplied rest costs one watch. The clock does not tick while you explore.'],
   ['Horde','Enemies grow tougher as the count falls. Shelters can be overrun and lost permanently. At zero the invasion reaches full strength.'],
   ['Shelter','A checkpoint with three supplied rests. Resting replenishes resources and resets enemies. A depleted shelter still offers training and loadout changes without spending a watch. The smith moves on.'],
+  ['Sky relay','Land on the first fragile platform at either end and reach the far bank without touching other ground. One attempt per visit. Success pays for the party’s next portal trip that would cost a watch. Each bridge pays once per run.'],
   ['Death','Unspent renown is lost. Training remains. Standard runs allow retries. In Last Stand, losing the host or solo hero in the final battle ends the run.']
  ]],
  ['Combat and resources',[
@@ -3127,6 +3146,16 @@ function skyArt(){
   c.fillStyle='rgba(255,186,128,'+(.62*Math.sin(p*Math.PI))+')';
   c.fillRect((j*167+8200-cam*.7+p*102)%(W+90),Y+186-p*195,2,4)
  }
+}
+function winRelay(){
+ const m=run.march;
+ if((m.skyWins??=[]).includes(zone))return;
+ m.skyWins.push(zone);m.freeTrips=(m.freeTrips||0)+1;
+ tellParty('Sky relay secured · Next paid crossing is free');publish();checkpoint()
+}
+function travelWatch(){
+ if(run.march.freeTrips>0){run.march.freeTrips--;tellParty('Sky relay · No watch spent');return}
+ spendWatch(1)
 }
 function spendWatch(n,protect){
  if(slice||guest()||won(11))return;

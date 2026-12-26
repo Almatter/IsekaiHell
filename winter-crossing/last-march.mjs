@@ -62,5 +62,5 @@ export function report(m,rooms){
   const n=stock(m,i);
   return '<div>'+rooms[i].name+' · '+(m.lost.includes(i)?'Overrun':n?n+(n===1?' rest':' rests'):'Training only')+'</div>'
  });
- return '<article><h2>'+(m.left?'Horde · '+m.left+(m.left===1?' watch left':' watches left'):'The Horde has arrived')+'</h2><p>Crossing, death or supplied rest · 1 watch each</p><h2>Discovered shelters</h2>'+(entries.join('')||'<p>None discovered</p>')+'</article>'
+ return '<article><h2>'+(m.left?'Horde · '+m.left+(m.left===1?' watch left':' watches left'):'The Horde has arrived')+'</h2><p>Crossing, death or supplied rest · 1 watch each</p>'+(m.freeTrips?'<p>Sky relay · Free crossings remaining: '+m.freeTrips+'</p>':'')+'<h2>Discovered shelters</h2>'+(entries.join('')||'<p>None discovered</p>')+'</article>'
 }

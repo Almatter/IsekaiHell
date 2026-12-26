@@ -1,5 +1,5 @@
-import {sealed,concealed} from './front.mjs?v=33';
-import {watchOrders,sideOrders,quests} from './watch-story.mjs?v=24';
+import {sealed,concealed} from './front.mjs?v=41';
+import {watchOrders,sideOrders,quests} from './watch-story.mjs?v=41';
 import {rooms,road,active,contracts,beacons} from './expedition.mjs?v=31';
 import {regions} from './fleet.mjs?v=18';
 

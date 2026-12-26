@@ -91,27 +91,49 @@ export function buildTrails(seed,r,routes,vents,beacon){
   return {cx,stash,pit,ground,steps}
  });
  r.hatch=mouths[0];r.stash=r.shafts[0].stash;
+ // Keep both end jumps within the unassisted running envelope, even in reverse.
+ function span(a,b,n,sky){
+  const tiles=[],sign=Math.sign(b[0]-a[0]);
+  let x=a[0],y=a[1];
+  for(let i=n;i>1;i--){
+   const left=Math.abs(b[0]-x),avg=left/i;
+   const dx=Math.min(330,left-(i-1)*Math.min(221,avg),Math.max(left-(i-1)*330,Math.round(avg+pick(157)-78),Math.min(221,avg)));
+   x+=sign*Math.round(dx);
+   const low=Math.max(y-95,b[1]-95*(i-1),sky?377:r.depthFloor+12);
+   const high=Math.min(y+95,b[1]+95*(i-1),sky?Math.max(a[1],b[1])+152:r.depthFloor+193);
+   if(high<low)return [];
+   y=low+pick(high-low+1);
+   const width=158+pick(42);
+   if(sky&&r.ledges.some(([u,v,w])=>Math.abs(u-x)<(w+width)/2+4&&Math.abs(y-v)<105))return [];
+   tiles.push([x,y,width])
+  }
+  return tiles
+ }
  if(mouths.length>1){
-  const gap=mouths[1]-mouths[0]-1330,count=Math.ceil(gap/314);
-  for(let i=1;i<count;i++)r.bridge.push([Math.round(r.hatch+665+i*gap/count),r.depthFloor+47+pick(68),173+pick(26)])
+  const a=[r.shafts[0].stash,r.depthFloor],b=[r.shafts[1].stash,r.depthFloor];
+  r.bridge=span(a,b,Math.ceil((b[0]-a[0])/284),false);
+  const [x,y]=r.bridge[pick(r.bridge.length-2)+1];
+  r.guards.push(['bat',[x,y,438]])
  }
  // Join the nearest high landings with ordinary running jumps in either direction.
  const upper=r.tower||r.ledges.filter(([x,y])=>y>520&&(x<620||w-x<620));
- r.skyBridge=[];
+ r.skyBridge=[];r.skyEnds=null;
  if(upper.length){
   // Reject a whole span if a rim overlaps a tower. Try the next pair of landings.
   const spans=upper.flatMap(b=>r.climbPath.filter(a=>a[1]>=480).map(a=>[a,b]))
    .sort(([a,b],[u,v])=>Math.abs(b[1]-a[1])-Math.abs(v[1]-u[1]));
   for(const [origin,end] of spans){
-   const distance=end[0]-origin[0],n=Math.ceil(Math.abs(distance)/312);
-   if(n<3||Math.abs(end[1]-origin[1])>=n*88)continue;
-   const tiles=[];
-   for(let i=1;i<n;i++){
-    const x=Math.round(origin[0]+distance*i/n),y=Math.round(origin[1]+(end[1]-origin[1])*i/n);
-    if(r.ledges.some(([u,v,width])=>Math.abs(u-x)<width/2+97&&Math.abs(y-v)<105))break;
-    tiles.push([x,y,187])
+   const distance=end[0]-origin[0],n=Math.ceil(Math.abs(distance)/278);
+   if(end[1]<465||n<4||Math.abs(end[1]-origin[1])>=n*88)continue;
+   for(let trial=0;trial<10;trial++){
+    const tiles=span(origin,end,n,true);
+    if(tiles.length!==n-1)continue;
+    r.skyBridge=tiles;r.skyEnds=[origin,end];
+    const [x,y]=tiles[Math.floor(tiles.length/2)];
+    r.guards.push(['bat',[x,y,450]]);
+    break
    }
-   if(tiles.length===n-1){r.skyBridge=tiles;break}
+   if(r.skyEnds)break
   }
  }
  // Arm the route itself. Keep the path descriptions for guards and navigation,
@@ -132,4 +154,23 @@ export function buildTrails(seed,r,routes,vents,beacon){
  r.ledges=r.ledges.filter(tile=>!armed.has(tile));
  r.steps=r.steps.filter(tile=>!armed.has(tile));
  r.fragile=[...r.bridge,...r.skyBridge,...r.traps]
+}
+
+// Personal attempt. The party can earn a passage only once per sector.
+export function skyStep(r,p,tile){
+ const path=r.skyBridge;
+ if(!r.skyEnds||p.skyRun===-1)return;
+ const i=path.indexOf(tile);
+ if(!p.skyRun){
+  if(i!==0&&i!==path.length-1)return;
+  p.skyRun=i===0?1:2;
+  return 'start'
+ }
+ const dest=r.skyEnds[p.skyRun===1?1:0];
+ if(p.ground&&p.y===dest[1]&&Math.abs(p.x-dest[0])<=dest[2]/2+5){
+  p.skyRun=-1;return 'finish'
+ }
+ if((p.ground&&i<0)||p.y<Math.min(...path.map(t=>t[1]))-100){
+  p.skyRun=-1;return 'miss'
+ }
 }

@@ -1,6 +1,6 @@
 // The facets share the cut corners and metal inlay of the command menus.
 export function vitals(c,name,rows,reserve){
- c.save();
+ c.save();c.textAlign='left';c.textBaseline='alphabetic';c.direction='ltr';
  const plate=(x,y,w,h,cut,fill,edge)=>{
   c.beginPath();c.moveTo(x+cut,y);c.lineTo(x+w,y);c.lineTo(x+w-cut,y+h);c.lineTo(x,y+h);c.lineTo(x,y+cut);c.closePath();
   c.fillStyle=fill;c.fill();if(edge){c.strokeStyle=edge;c.stroke()}

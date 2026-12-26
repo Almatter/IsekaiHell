@@ -41,12 +41,11 @@ export function towerPlan(run){
  return {delay,weakness,relief,command,fate,evidence,lead,cuts}
 }
 export function briefing(run,id){
- const h=run.history,[path,war]=h.events,a=towerPlan(run);
- if(id<4)return 'The enemy is forging our signals. An escort can hold back the Horde for six seconds at Crownwatch. Proof of the forgery will instead weaken the commander by 12%. Clear your chosen passage to earn that help.';
- const first=h.sideDone?(path.choice?'The forgery matches the orders you recovered. The watch will believe your report.':'The people you saved are carrying a warning to Crownwatch. They can delay the first wave.'):'The watch has no witnesses from the ice. You’ll need proof if you disobey orders.';
- if(id<8)return first+' Two columns are marching on the High Fire. Only one can be stopped.';
- const column=war.choice===null?'Both columns are moving.':h.missedCourier?'The courier got through. The Executioner is coming.':(run.coven?'Vesra':'The Executioner')+' is coming for the High Fire.';
- return first+' '+column+' Hold the approach for '+a.delay+' seconds before facing the commander.'
+ const h=run.history,[path]=h.events,a=towerPlan(run);
+ if(id<4)return 'Only one passage opens. Clear it to earn the reward. Either route adds 3 percentage points to stamina costs.';
+ const proof=h.adept||h.sideDone&&path.choice===1;
+ if(id<8)return 'Vesra casts spells. The Executioner fights up close. '+(proof?'You have proof to defend disobeying orders.':'Disobey orders without proof and the watch may brand you a deserter.');
+ return 'At Crownwatch you must hold out for '+a.delay+' seconds before fighting '+a.command+'.'
 }
 export function intelligence(run){
  const a=towerPlan(run);

@@ -1,4 +1,4 @@
-import {adjustments,drawSoldier,poseName} from './eclipse-soldier.mjs?v=38';
+import {adjustments,drawSoldier,poseName} from './eclipse-soldier.mjs?v=39';
 import {wardrobe,forms} from './eclipse-style.mjs?v=25';
 import {fresh,suits} from './muster.mjs?v=26';
 import {arms,timing} from './eclipse-arms.mjs?v=25';
@@ -7,7 +7,13 @@ await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse
  const im=art[k]=new Image();im.src='./assets/'+file+'.webp';await im.decode()
 }));
 const storage='wc-grip-workshop';
-Object.assign(adjustments,JSON.parse(localStorage.getItem(storage)||'{}'));
+// Keep draft deletions on reload, including resets of shipped adjustments.
+const saved=localStorage.getItem(storage);
+if(saved){
+ const draft=JSON.parse(saved);
+ if(localStorage.getItem(storage+'-full'))for(const k in adjustments)delete adjustments[k];
+ Object.assign(adjustments,draft)
+}
 let playing=false,facing=1;
 function menu(label,list){
  const el=document.createElement('select');el.setAttribute('aria-label',label);
@@ -24,7 +30,7 @@ const state=t=>{
  return p
 };
 const key=()=>[armor.selectedIndex,weapon.selectedIndex,poseName(state(.5))].join('/');
-function persist(){localStorage.setItem(storage,JSON.stringify(adjustments))}
+function persist(){localStorage.setItem(storage,JSON.stringify(adjustments));localStorage.setItem(storage+'-full','1')}
 const part=$('#part'),scope=$('#scope'),time=$('#time');
 const parts={weapon:'Weapon',near:'Near hand',far:'Far hand',nearArm:'Near arm',farArm:'Far arm',nearLeg:'Near leg',farLeg:'Far leg',body:'Torso',head:'Head'};
 for(const [k,v] of Object.entries(parts))part.add(new Option(v,k));

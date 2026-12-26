@@ -9,7 +9,124 @@ const fittings=[
  [152,447,.79,.48,0,0],
  [385,490,.39,.385,32,-6]
 ];
-export const adjustments={};
+export const adjustments={
+  "0/1/run": {
+    "farHand": 2,
+    "farMirror": 1,
+    "farX": 2,
+    "farLayer": "underWeapon"
+  },
+  "1/1/run": {
+    "farMirror": 1,
+    "farLayer": "underWeapon"
+  },
+  "1/3/run": {
+    "farHand": 2,
+    "farMirror": 1,
+    "farArmLayer": "back",
+    "farLayer": "back"
+  },
+  "2/1/run": {
+    "farHand": 2,
+    "farMirror": 1,
+    "farLayer": "underWeapon"
+  },
+  "2/3/run": {
+    "farHand": 2,
+    "farMirror": 1,
+    "farLayer": "back",
+    "farArmLayer": "back"
+  },
+  "2/1/charge": {
+    "farLayer": "underWeapon",
+    "farHand": 2,
+    "farMirror": 1
+  },
+  "1/1/charge": {
+    "farLayer": "underWeapon",
+    "farMirror": 1,
+    "farArmLayer": "back"
+  },
+  "0/1/charge": {
+    "farLayer": "underWeapon",
+    "farMirror": 1
+  },
+  "0/1/cut0": {
+    "farLayer": "underWeapon",
+    "farMirror": 1
+  },
+  "1/1/cut0": {
+    "farLayer": "underWeapon",
+    "farMirror": 1
+  },
+  "2/1/cut0": {
+    "farLayer": "underWeapon",
+    "farMirror": 1
+  },
+  "2/4/run": {
+    "farLayer": "underWeapon",
+    "farMirror": 1,
+    "nearAngle": -40,
+    "nearY": -6
+  },
+  "1/4/run": {
+    "farHand": 3,
+    "farX": -3.5,
+    "farY": 8,
+    "nearAngle": -43.5,
+    "nearX": 0.5,
+    "nearY": -5,
+    "farLayer": "underWeapon"
+  },
+  "0/4/run": {
+    "farHand": 3,
+    "farLayer": "underWeapon",
+    "farY": 9.5,
+    "farX": -7.5,
+    "nearAngle": -60,
+    "nearX": 0,
+    "nearY": -4
+  },
+  "2/0/run": {
+    "farLayer": "back",
+    "farArmLayer": "back",
+    "farHand": 2,
+    "farMirror": 1
+  },
+  "1/0/run": {
+    "farMirror": 1,
+    "farHand": 2,
+    "farLayer": "back",
+    "farArmLayer": "back"
+  },
+  "0/0/run": {
+    "farArmLayer": "back",
+    "farMirror": 1,
+    "farHand": 2,
+    "farLayer": "back"
+  },
+  "2/2/run": {
+    "farMirror": 1,
+    "farHand": 2,
+    "farLayer": "back",
+    "farArmLayer": "back",
+    "nearX": 4.5
+  },
+  "1/2/run": {
+    "nearX": 4.5,
+    "farMirror": 1,
+    "farHand": 2,
+    "farLayer": "back",
+    "farArmLayer": "back"
+  },
+  "0/2/run": {
+    "farArmLayer": "back",
+    "farMirror": 1,
+    "farHand": 2,
+    "farLayer": "back",
+    "nearX": 4.5
+  }
+};
 function weapons(im){
  return fittings.map(([x,y,r,s,dx,dy],id)=>{
   const out=document.createElement('canvas');out.width=1170;out.height=310;
@@ -44,7 +161,7 @@ function gloves(art){
  })
 }
 export function poseName(p){
- return p.swing?p.cut===5?'art'+p.gesture:'cut'+p.cut:p.guard?'guard':p.dash?'dash':p.hurt?'hurt':p.charge?'charge':!p.ground?'jump':p.stride?'run':'idle'
+ return p.swing?p.cut===5?'art'+p.gesture:'cut'+p.cut:p.guard?'guard':p.dash?'dash':p.hurt?'hurt':p.charge?'charge':!p.ground?'jump':p.stride>.02?'run':'idle'
 }
 const mix=(a,b,t)=>a+(b-a)*t, sat=x=>Math.max(0,Math.min(1,x));
 function tween(a,b,t){return a.map((v,i)=>mix(v,b[i],t))}

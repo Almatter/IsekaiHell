@@ -1,8 +1,8 @@
-import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=41';
+import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=42';
 import {vitals,watchBell} from './watch-hud.mjs?v=41';
 import {buildTrails,skyStep} from './vertical.mjs?v=41';
 import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=41';
-import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=41';
+import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=42';
 import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
 import {setupTouch,mobile} from './touch-controls.mjs?v=24';
 import {dialogueArt} from './dialogue-art.mjs?v=25';
@@ -2526,7 +2526,7 @@ function offer(){
   prompt='Listen';anchor=[eventX(),0];rest=false;
   if(press.delete('e')){
    deciding=e.id;
-   if(!guest()){ballots.clear();session?.send({kind:'council',id:e.id,zone});speech(tales[e.id][0])}
+   if(!guest()){ballots.clear();session?.send({kind:'council',id:e.id,zone})}
    panel('council')
   }
   return true
@@ -2625,11 +2625,11 @@ function extraPanel(id){
  if(id==='council'){
   const t=tales[deciding];
   const consequence=i=>{
-   if(deciding<4)return i?'Boss health −12% · Proof against desertion charges.':'Defend for 6 fewer seconds · Earn credit for a rescue.';
-   if(deciding<8)return i?'Disobey orders · Evidence needed':'Follow orders';
-   return i?'Stamina costs +4 percentage points · Optional sacrifice at 18% boss health or after victory.':'Keep your strength · Escape after victory.'
+   if(deciding<4)return i?'Boss health −12% · Proof against desertion charges':'Crownwatch defense −6 seconds · Rescue credit';
+   if(deciding<8)return i?'Disobey orders':deciding===4?'Failure risks a desertion charge':'Follow orders';
+   return i?'Stamina costs +4 percentage points · Sacrifice optional at 18% boss health or after victory.':'No extra fatigue · Escape after victory.'
   };
-  return [t[1],guest()?'Advise the keeper · Host decides':'The choice will hold for this crossing','<p>'+t[2]+'</p><p class="intel">'+briefing(run,deciding)+'</p><div class="honors">'+[0,1].map(i=>'<article>'+btn('choose-'+i,t[3+i*2])+'<p>'+(deciding===8&&h.warden&&i?'The prisoners are free. Six fire vents can hit you and the boss.':t[4+i*2])+'</p><strong style="color:#ffda94">'+consequence(i)+'</strong><small id="votes'+i+'"></small></article>').join('')+'</div>'+(guest()?'':btn('play','Later'))]
+  return [t[1],guest()?'Advise the keeper · Host decides':'The choice will hold for this crossing',t[2].split('\n').map(line=>'<p>'+esc(line)+'</p>').join('')+'<p class="intel">'+briefing(run,deciding)+'</p><div class="honors">'+[0,1].map(i=>'<article>'+btn('choose-'+i,t[3+i*2])+'<p>'+(deciding===8&&h.warden&&i?'Prisoners freed. Six fire vents threaten both sides.':t[4+i*2])+'</p><strong style="color:#ffda94">'+consequence(i)+'</strong><small id="votes'+i+'"></small></article>').join('')+'</div>'+(guest()?'':btn('play','Later'))]
  }
  if(id==='lens'||id==='lever'){
   const lens=id==='lens';if(!guest())ballots.clear();

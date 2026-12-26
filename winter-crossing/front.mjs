@@ -42,9 +42,9 @@ export function towerPlan(run){
 }
 export function briefing(run,id){
  const h=run.history,[path]=h.events,a=towerPlan(run);
- if(id<4)return 'Only one passage opens. Clear it to earn the reward. Either route adds 3 percentage points to stamina costs.';
+ if(id<4)return 'Clear your chosen passage to earn the reward.';
  const proof=h.adept||h.sideDone&&path.choice===1;
- if(id<8)return 'Vesra casts spells. The Executioner fights up close. '+(proof?'You have proof to defend disobeying orders.':'Disobey orders without proof and the watch may brand you a deserter.');
+ if(id<8)return 'Vesra casts spells. The Executioner fights up close. '+(proof?'You have proof to clear your name.':'Disobey orders without proof and the watch may brand you a deserter.');
  return 'At Crownwatch you must hold out for '+a.delay+' seconds before fighting '+a.command+'.'
 }
 export function intelligence(run){

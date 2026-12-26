@@ -14,3 +14,9 @@ main.console:is(.ui-book,.ui-card,.ui-won,.ui-council) h1{font-size:clamp(24px,4
 #partyChat p{font:15px system-ui;margin:4px;overflow-wrap:anywhere}
 #partyChat input{background:#101e37;color:white;width:70%;padding:8px;font-size:16px;user-select:text}
 @media(max-height:540px){.honors article{padding:8px}.medal{height:34px;width:34px}#partyChat{right:62px;top:6px}.ui-book .honors p{clear:both}.cover nav{flex-wrap:wrap}}
+main.console.ui-council section>p,main.console.ui-council section p{max-width:74ch;width:auto}
+main.console.ui-council .honors article{display:flex;flex-direction:column;align-items:flex-start}
+main.console.ui-council .honors strong{margin-top:auto}
+main.console.ui-council .intel{color:#a1dcf6}
+@media(max-width:620px){main.console.ui-council .honors{grid-template-columns:1fr}}
+@media(max-height:540px){main.console.ui-council section p{max-width:none;margin:7px 0}main.console.ui-council .honors{margin:7px 0}}

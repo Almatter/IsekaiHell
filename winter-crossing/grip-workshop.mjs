@@ -1,4 +1,4 @@
-import {adjustments,drawSoldier,poseName} from './eclipse-soldier.mjs?v=39';
+import {adjustments,drawSoldier,poseName} from './eclipse-soldier.mjs?v=40';
 import {wardrobe,forms} from './eclipse-style.mjs?v=25';
 import {fresh,suits} from './muster.mjs?v=26';
 import {arms,timing} from './eclipse-arms.mjs?v=25';

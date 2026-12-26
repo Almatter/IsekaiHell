@@ -11,10 +11,10 @@ import {rating,points,maximum,par} from './standing.mjs?v=25';
 import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedition.mjs?v=31';
 import {liftHeight} from './crossings.mjs?v=18';
 import {setAtlas,hue,light,stamp,tile,missile,manifestation,flash,validHue,validArt} from './fleet-effects.mjs?v=18';
-import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=31';
+import {makeKey,link,createInvite,roomFromLink,packMob,unpackMob,packHero,unpackHero} from './fleet-party.mjs?v=40';
 import {createVoices} from './watch-voice.mjs?v=35';
 import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
-import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=39';
+import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=40';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
@@ -232,7 +232,7 @@ function enter(i,from=-1){
   const old=snapshot();old.shots=old.shots.filter(a=>a.e);sectors.set(zone,old)
  }
  if(zone!==i||from>=0)stageTitle=3.2;
- p.floe=null;p.pursuit=0;p.boundUntil=0;p.snare=null;p.riding=null;p.stride=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
+ p.floe=null;p.pursuit=0;p.boundUntil=0;p.snare=null;p.riding=null;p.stride=p.entryStride=p.linkFrom=p.linkOut=p.plant=p.gust=0;rest=false;prompt='';rupture=null;zone=i;room=rooms[i];right=room.width;left=0;wave=0;
  run.look.wear=max(run.look.wear||1,room.tier+1);applyLook(run.look);
  const door=room.doors.find(d=>d.to===from)??(from<0&&run.march.rally?.zone===i?run.march.rally:null);
  p.arrived=from;
@@ -513,7 +513,7 @@ function cast(){
  if(!slotted().includes(index)||p.focus<a.cost)return;
  a.art=id*5+index;a.hue=hue(run.look);
  call('power'+(id*5+index));p.focus-=a.cost;sfx('spell');
- Object.assign(p,{airStrike:!p.ground,charged:false,step:0,swing:.001,cut:5,end:.34+index*.041,wind:.12+index*.017,connected:false,casting:a,gesture:index+1});
+ Object.assign(p,{entryStride:p.stride,linkFrom:0,linkOut:0,airStrike:!p.ground,charged:false,step:0,swing:.001,cut:5,end:.34+index*.041,wind:.12+index*.017,connected:false,casting:a,gesture:index+1});
  if(a.type==='fall')for(const e of positions(a,artTargets(a)))showArt(a,e.x,Y-e.y-149,p.dir,213+a.rank*14,p.wind,{pre:true});
 }
 function applyEffect(e,type,duration,x,d){
@@ -1518,6 +1518,9 @@ function strikeCost(){return strain(arms[run.look.weapon][4]*(p.heavy?1.7:1))}
 function swing(dt){
  if(!p.swing)return;
  const before=p.swing;p.swing+=dt;
+ // Commit to a linked recovery only when another valid strike is buffered.
+ if(p.connected&&p.step&&p.cut!==5&&!p.dive&&!p.blocked&&queued>0&&p.heavy===p.charged&&
+    p.st>=strikeCost()&&p.swing<p.wind+.53*(p.end-p.wind))p.linkOut=1;
  if(!p.connected&&p.swing>=p.wind){
   p.connected=true;
   const heavy=p.charged,launch=p.cut===2,air=p.airStrike;
@@ -1595,11 +1598,11 @@ function travel(dt,dir){
   }
  }
  if(p.ground&&p.swing)p.plant=(p.plant||0)+(p.x-prev)*p.dir;
- const walking=p.ground&&!p.swing&&!p.hurt&&!p.dash&&!p.guard;
- const amount=walking?min(1,abs(p.v)/340):0;
+ const walking=p.ground&&!p.swing&&!p.hurt&&!p.dash;
+ const amount=walking?min(1,abs(p.v)/340):p.swing&&p.ground&&!p.linkOut&&p.swing>p.wind+.5*(p.end-p.wind)&&dir?1:0;
  p.stride=amount+((p.stride||0)-amount)*Math.exp(-dt*(p.swing?34:20));
  if(p.ground){
-  const before=Math.floor(p.phase/4);p.phase+=abs(p.x-prev)/26;
+  const before=Math.floor(p.phase/4);if(walking)p.phase+=abs(p.x-prev)/(p.guard?16:30);
   if(!p.swing&&!p.dash&&!p.hurt&&before!==Math.floor(p.phase/4))sfx('step',before%2);
  }
  const old=p.y;
@@ -1924,6 +1927,9 @@ function tick(dt){
     if(p.chainHeavy!==p.charged)p.step=0;
     p.chainHeavy=p.charged;
     const sequence=(p.charged?chargedCombo:combo)[run.look.weapon];
+    p.entryStride=p.stride||0;
+    p.linkFrom=p.linkOut&&p.step&&p.delay>.8&&!p.dive?p.cut+1:0;
+    p.linkOut=0;
     p.cut=p.dive?4:sequence[p.step];p.jumping=false;
     p.step=p.dive?0:(p.step+1)%sequence.length;
     p.st-=strikeCost();Object.assign(p,timing(p.cut,run.look.weapon));
@@ -1934,6 +1940,7 @@ function tick(dt){
    }
   }
  }
+ if(!p.swing)p.linkOut=0;
  press.clear();queued-=dt;swing(dt);
  if(!p.swing&&!p.dash&&!p.guard)p.st=min(100,p.st+dt*(won(12)?36:31));
  travel(dt,dir);if(p.hp)regionHazard(dt,false);if(p.hp)encounters(dt);
@@ -2956,7 +2963,7 @@ function useTechnique(){
   if(k===5){
    for(const e of mobs)if(e.hp&&abs(e.x-p.x)<168&&abs(e.y-p.y)<145)wound(e,attackPower(),p.dir,850,true);
    emit({id:1,hue:hue(run.look),arc:run.look.weapon,x:p.x+p.dir*56,y:Y-p.y-106,size:212,d:p.dir,rise:true,heavy:true,t:.27,life:.27});
-   p.cut=2;p.airStrike=true;p.blocked=true;p.connected=true;p.swing=.01;p.wind=.12;p.end=.39;p.airCuts=4
+   p.entryStride=p.linkOut=p.linkFrom=0;p.cut=2;p.airStrike=true;p.blocked=true;p.connected=true;p.swing=.01;p.wind=.12;p.end=.39;p.airCuts=4
   }
   sfx('dodge')
  }else if(k===3&&press.delete('q')&&p.focus>=36){

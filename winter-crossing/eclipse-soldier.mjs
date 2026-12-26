@@ -160,20 +160,36 @@ function gloves(art){
   g.putImageData(data,0,0);return out
  })
 }
+// Preserve the workshop's grip choices as the same weapon changes pose.
+// Explicit per-pose edits always override the shared contact points.
+for(let armor=0;armor<3;armor++){
+ for(const weapon of [1,4]){
+  const prefix=armor+'/'+weapon+'/';
+  const grip=adjustments[prefix+'run'];
+  for(const pose of ['idle','guard','jump','dash','hurt','charge','cut0','cut1','cut2','cut4','cut6','cut7','art1','art2','art3','art4','art5']){
+   if(!adjustments[prefix+pose])adjustments[prefix+pose]={...grip}
+  }
+ }
+}
 export function poseName(p){
  return p.swing?p.cut===5?'art'+p.gesture:'cut'+p.cut:p.guard?'guard':p.dash?'dash':p.hurt?'hurt':p.charge?'charge':!p.ground?'jump':p.stride>.02?'run':'idle'
 }
 const mix=(a,b,t)=>a+(b-a)*t, sat=x=>Math.max(0,Math.min(1,x));
 function tween(a,b,t){return a.map((v,i)=>mix(v,b[i],t))}
+// Periodic cubic interpolation keeps velocity continuous through toe-off.
+// The planted boot travels 30 units per phase, matching world displacement.
 function key(keys,phase){
- const i=Math.floor(phase);
- return tween(keys[i%keys.length],keys[(i+1)%keys.length],phase-i)
+ const i=Math.floor(phase),t=phase-i;
+ const a=keys[(i+7)%8],b=keys[i%8],c=keys[(i+1)%8],d=keys[(i+2)%8];
+ const v=b.map((x,j)=>x+.5*t*(c[j]-a[j]+t*(2*a[j]-5*x+4*c[j]-d[j]+t*(3*(x-c[j])+d[j]-a[j]))));
+ if(i%8<2){v[0]=b[0]-30*t;v[1]=0;v[2]=0}
+ else v[1]=Math.min(0,v[1]);
+ return v
 }
-// Ground contacts and recovery arcs authored per boot weight. X, sole Y, pitch.
 const gaits=[
- [[33,0,-.09],[7,0,0],[-20,0,.07],[-43,-9,.48],[-49,-32,1.04],[-24,-43,1.15],[7,-30,.63],[31,-16,.18]],
- [[29,0,-.08],[6,0,0],[-17,0,.05],[-35,-6,.29],[-40,-23,.86],[-21,-32,.95],[6,-24,.51],[26,-13,.17]],
- [[32,0,-.1],[7,0,0],[-19,0,.1],[-41,-9,.38],[-48,-35,.93],[-18,-45,1.05],[9,-34,.58],[30,-18,.13]]
+ [[34,0,0],[4,0,0],[-26,0,0],[-51,-11,.61],[-58,-33,1.19],[-36,-35,1.08],[1,-19,.45],[31,-10,-.04]],
+ [[32,0,0],[2,0,0],[-28,0,0],[-48,-9,.49],[-55,-26,1.02],[-35,-29,.91],[0,-17,.41],[30,-9,-.04]],
+ [[34,0,0],[4,0,0],[-26,0,0],[-52,-12,.58],[-59,-32,1.13],[-34,-33,1.04],[1,-19,.47],[32,-10,-.05]]
 ];
 // Grip X/Y relative to the shoulder, blade pitch. Each combination has a
 // windup, contact and follow-through keyed to the gameplay impact event.
@@ -191,9 +207,9 @@ const arcs={
 // Heavy cuts lead with the hips and let the blade fall past the grip.
 // The dirk keeps its point close to the attack line between changes of hand.
 const greatCuts={
- 0:[[21,-30,-2.12],[55,14,.08],[25,49,.88]],
- 7:[[45,2,-1.14],[60,21,.19],[12,45,1.01]],
- 2:[[25,52,.88],[54,10,-.45],[12,-32,-2.04]]
+ 0:[[38,-32,-2.16],[63,12,.035],[37,39,.66]],
+ 7:[[15,36,.51],[67,7,-.12],[51,-6,-.71]],
+ 2:[[31,43,.56],[60,-2,-.59],[39,-33,-1.94]]
 };
 const knifeCuts={
  0:[[1,30,.18],[64,14,-.08],[50,13,-.15]],
@@ -254,24 +270,35 @@ function alignment(base,p){
  return out
 }
 function pose(c,art,p,id,t){
+ // Hold the outgoing pose until the next input tick starts the buffered cut.
+ if(!p.swing&&p.linkOut&&p.end)p={...p,swing:p.end};
  const {armor:a,form,locks,costume,parts:[sleeve,bracer,boot,tail,thigh],head}=art.body;
  art.handsets??=weapons(art.grips);
- const tune=alignment(adjustments[[a,id,poseName(p)].join('/')],p);
+ const name=poseName(p);
+ const tune=alignment(adjustments[[a,id,name].join('/')],p);
  const offset=k=>tune[k]||0;
  const grip=art.handsets[id],two=!!grip.dx,gun=id===4;
  const feminine=form===1||form===3,veteran=form===2;
- const motion=p.swing>0,air=!p.ground,run=!air&&!p.dash&&!p.hurt?(p.stride??Math.min(1,Math.abs(p.v)/240))*(motion?1-sat(p.swing/p.wind*2):1):0;
+ const motion=p.swing>0,air=!p.ground;
  const phase=((p.phase||0)%8+8)%8,breath=Math.sin(t*3),swing=Math.cos(phase*Math.PI/4);
  const q=motion?sat(p.swing/p.wind):0,r=motion?sat((p.swing-p.wind)/(p.end-p.wind)):0;
  const ease=v=>v*v*(3-2*v);
- const heavyLoad=id===1||p.charged,settle=ease(sat((r-.16)/.84));
+ const heavyLoad=id===1||p.charged;
+ const connect=motion&&p.linkOut?ease(sat((r-.36)/.64)):0;
+ const entry=motion&&p.linkFrom?1-ease(sat(q/.57)):0;
+ const run=air||p.dash||p.hurt?0:motion?
+  (p.entryStride||0)*(1-ease(sat(q/.8)))+(p.stride||0)*ease(sat((r-.5)/.5)):
+  p.stride??sat(Math.abs(p.v||0)/240);
+ const settle=ease(sat((r-(heavyLoad?.28:.17))/(heavyLoad?.72:.83)));
  const load=Math.sin(Math.PI*ease(q)),drive=ease(sat((q-.23)/.77))*(1-settle);
  const recoil=motion&&id>=3&&p.cut!==5?Math.sin(Math.PI*sat(r*2.1)):0;
- const weight=[1,.82,.93][a],stride=[.55,.44,.49][a]+(veteran?.04:0);
+ const rotation=phase*Math.PI/4;
+ const twist=run*Math.cos(rotation-.39);
+ const weight=[1,.82,.93][a],stride=[.49,.405,.46][a]+(veteran?.04:0);
  const [pitch,drop,advance,reach]=steps[p.cut]||steps[0];
  const push=drive*(id>=3?.56:id===2?.79:id===1?1.13:1)*weight;
  let lean=.052+run*stride+push*pitch-load*(heavyLoad?.19:.105)-recoil*.13;
- let hipY=-94+breath*.46+run*(13+2.2*Math.sin(phase*Math.PI/2))+(a===1?3:0);
+ let hipY=-94+breath*.46+run*(8+2.8*Math.sin(rotation*2))+(a===1?3:0);
  hipY+=drop*push+load*(p.cut===2?21:heavyLoad?14:8)+recoil*3;
  let hipX=push*advance-load*(heavyLoad?12:6)-recoil*6,spread=[17,23,15][a]+(feminine?-4:veteran?4:0)+(two?4:0)+push*reach;
  if(motion&&p.cut===2)lean+=.28*load;
@@ -282,16 +309,23 @@ function pose(c,art,p,id,t){
  else if(p.land)hipY+=p.land*165;
  if(air){hipY=-87;lean+=.15}
  if(p.dive){lean=.48;hipY=-88}
- if(feminine)hipX+=run*2.1*swing-1.5;
+ hipX+=(feminine?2.5:1.45)*twist-(feminine?1.5:0);
+ if(!air&&motion){
+  const through=Math.sin(Math.PI*sat(r/.72));
+  const transfer=connect+entry;
+  lean+=.13*transfer+through*(p.cut===2?-.11:id===1?.104:.045);
+  hipY+=7*transfer+through*(p.cut===2?-4:3);
+  hipX+=5*transfer;spread+=11*transfer
+ }
  if(air&&!motion){lean+=sat((p.vy+440)/1200)*.17;hipY+=6}
- lean+=run*.038*Math.cos(phase*Math.PI/2);
+ lean+=run*.039*Math.cos(rotation*2-.74);
  hipX+=offset("bodyX");hipY+=offset("bodyY");lean+=offset("bodyAngle")*Math.PI/180;
  const neckX=hipX+Math.sin(lean)*57,neckY=hipY-Math.cos(lean)*57;
  // Sleeve sockets measured on the three mantles at atlas width 880.
  const [cx,cy]=[[170,49],[475,49],[791,50]][a];
  const socketX=costume.fitted?-11.5:(cx*costume.scale-([0,288,580][a]*costume.scale+costume.axis))*64/costume.belt;
  const socketY=costume.fitted?-40.5:cy*costume.scale*67/(costume.belt+6)-63;
- const shear=(run*swing*.051+drive*.078)*(a===1?.55:1);
+ const shear=(twist*(two?.056:.106)+drive*.12-load*.085)*(a===1?.7:1);
  const localX=socketX-shear*socketY;
  const sx=hipX+Math.cos(lean)*localX-Math.sin(lean)*socketY;
  const sy=hipY+Math.sin(lean)*localX+Math.cos(lean)*socketY;
@@ -301,6 +335,11 @@ function pose(c,art,p,id,t){
  function leg(far){
   const dir=far?1:-1;
   let [x,y,rot]=tween([dir*spread,0,0],key(gaits[a],phase+(far?4:0)),run);
+  if(p.guard&&run){
+   const beat=rotation+(far?Math.PI:0);
+   x=dir*spread+run*27*Math.cos(beat);
+   y=-run*18*Math.max(0,-Math.sin(beat));rot=0
+  }
   if(motion&&!air&&!p.dive&&p.cut!==5){
    // Lead boot clears the ice before impact. Rear boot trails the actual
    // displacement (shortened against a shield) and catches up on recovery.
@@ -319,8 +358,10 @@ function pose(c,art,p,id,t){
   x+=offset(limb+'AnkleX');y+=offset(limb+'AnkleY');
   rot+=offset(limb+'FootAngle')*Math.PI/180;
   const ax=x+Math.sin(rot)*10,ay=y-10;
-  if(feminine&&run)rot+=.08*run;
-  let [kx,ky]=joint(top,root,ax,ay,44,-1);
+  if(feminine&&run&&y<0)rot+=.05*run;
+  let [kx,ky]=joint(top,root,ax,ay,44-run*1.2,-1);
+  // Fold the recovery leg back under the coat instead of lifting it ahead.
+  kx-=run*sat(-y/24)*6;
   kx+=offset(limb+'KneeX');ky+=offset(limb+'KneeY');
   c.save();
   if(far)c.globalAlpha*=.94;
@@ -336,15 +377,16 @@ function pose(c,art,p,id,t){
  }
  let hold=ready[id].slice();
  if(run){
-  const carry=[[-25,40,2.81],[41,26,-.56],[-23,42,2.62],[35,35,-1.01],[23,33,.05]][id];
+  const carry=[[-25,37,2.85],[43,30,-.41],[-21,37,2.72],[37,35,-.85],[22,37,.14]][id];
   hold=tween(hold,carry,run);
-  hold[0]+=run*(two?2:6)*swing;hold[1]+=run*4*Math.cos(phase*Math.PI/4);
-  hold[2]+=run*.055*swing;
+  hold[0]+=run*(two?2:8)*Math.cos(rotation-.64);
+  hold[1]+=run*(two?1.5:4)*Math.sin(rotation-.48);
+  hold[2]+=run*(two?.037:.115)*Math.sin(rotation-.8);
   if((id===0||id===2)&&run<1)hold[1]-=45*Math.sin(Math.PI*run);
  }
  if(air)hold=tween(hold,[[26,36,.38],[42,18,-.57],[13,39,.21],[29,29,-.84],[17,21,.12]][id],sat((p.vy+770)/1200));
- if(p.guard)hold=gun?[11,22,-.13]:[33,26,-1.48];
- const brace=gun?[10,12,0]:p.chainHeavy&&p.step?cutPose(id,p.cut)[2]:[45,-21,-1.88];
+ if(p.guard)hold=[[35,18,-1.34],[43,21,-1.32],[39,16,-1.14],[45,28,-1.26],[16,20,-.16]][id];
+ const brace=gun?[15,14,0]:!motion&&p.chainHeavy&&p.step?cutPose(id,p.cut)[2]:id===1?[42,-29,-2.13]:[45,-21,-1.88];
  if(p.charge>0&&!motion)hold=tween(hold,brace,sat(p.charge/.32));
  if(p.dash)hold=two?ready[id]:[-40,26,2.78];
  if(p.hurt)hold=two?ready[id]:[-12,51,1.03];
@@ -355,13 +397,23 @@ function pose(c,art,p,id,t){
   const up=shoot?(gun?[7,20+lift,-.19]:[35,21,-1.44]):wind;
   const contact=shoot?(gun?[27,13+lift,0]:[57,14+lift,0]):hit;
   const end=shoot?(gun?[7,9+lift,-.23]:[40,15+lift,-.54]):follow;
-  const pull=heavyLoad?.46:id===2?.29:.38;
-  const followTime=heavyLoad?.43:.35;
+  const pull=heavyLoad?.42:id===2?.29:.36;
+  const followTime=heavyLoad?.42:.33;
   const finish=sat(r/followTime);
-  hold=q<pull?tween(hold,up,ease(q/pull)):q<1?tween(up,contact,((q-pull)/(1-pull))**1.65):
-   r<followTime?tween(contact,end,1-(1-finish)**2):tween(end,hold,ease((r-followTime)/(1-followTime)));
+  // A buffered strike carries the last guard position into the next wind-up.
+  const carry=cut=>shoot?(gun?[10,15,-.14]:[39,18,-.85]):cutPose(id,cut)[2];
+  const start=p.linkFrom?carry(p.linkFrom-1):p.charged?brace:hold;
+  if(q<pull)hold=tween(start,up,ease(q/pull));
+  else if(q<1){
+   const f=(q-pull)/(1-pull);
+   hold=tween(up,contact,f**(heavyLoad?1.62:1.36));
+   if(!shoot){
+    hold[0]+=(id===1?6:3)*Math.sin(Math.PI*f);
+    hold[2]-=Math.sign(contact[2]-up[2])*(heavyLoad?.19:.08)*Math.sin(Math.PI*f)
+   }
+  }else if(r<followTime)hold=tween(contact,end,1-(1-finish)**2);
+  else hold=tween(end,p.linkOut?carry(p.cut):hold,ease((r-followTime)/(1-followTime)))
  }
- if(p.charged&&motion&&q<1)hold=tween(id>=3?brace:cutPose(id,p.cut)[0],hold,q);
  if(p.dive)hold=gun?[23,22,1.29]:[29,31,1.45];
  const [dx,dy]=hold;
  // Keep the edge above the deck throughout the recovery, even on deep lunges.
@@ -387,7 +439,11 @@ function pose(c,art,p,id,t){
   const second=heavy?!far:far;
   const slot=far?'far':'near',along=(second?grip.dx:0)+(tune[slot+'X']||0),across=(second?grip.dy:0)+(tune[slot+'Y']||0);
   let u=hx+along*cos-across*sin,v=hy+along*sin+across*cos;
-  if(far&&!two){u=x+12+along+run*((feminine?34:41)*swing-8)-drive*43;v=y+48+across-run*(12+19*swing*swing+10*swing)+drive*2}
+  if(far&&!two){
+   const pump=Math.cos(rotation-.3);
+   u=x+12+along+run*((feminine?36:40)*pump-9)-drive*46+load*15;
+   v=y+48+across-run*(11+16*pump*pump+12*pump)-drive*13-load*12
+  }
   let [ex,ey]=joint(x,y,u,v,31,1);
   ex+=offset(side+'ElbowX');ey+=offset(side+'ElbowY');
   const fore=Math.atan2(ex-u,v-ey);
@@ -427,12 +483,12 @@ function pose(c,art,p,id,t){
  }
  c.save();c.translate(neckX-6,neckY+4);c.rotate(.53+run*.48+.071*Math.sin(t*6)+drive*.36);
  const scarf=art.body.scarf??=skin(tail,-42,-4,51,90,2,5);
- const wind=t*5.5,flutter=.095+run*.13;
+ const wind=t*5.5,flutter=.075+run*.105+drive*.07;
  deform(c,scarf,flutter*Math.sin(wind),flutter*1.2*Math.sin(wind-1.55));
  c.restore();
  const {out,axis,belt,scale}=costume;
  const k=64/belt,tailHeight=(out.height-belt)*k*[.91,.9,.85][a];
- const sway=run*(.39+weight*.062*swing)+drive*.19+.02*Math.sin(t*3.6)+.04;
+ const sway=run*(.42+weight*.073*Math.cos(rotation-.9))+drive*.24+.02*Math.sin(t*3.6)+.04;
  if(!costume.mesh){
   const panel=document.createElement('canvas');
   panel.width=out.width;panel.height=out.height-belt+5;
@@ -440,7 +496,7 @@ function pose(c,art,p,id,t){
   costume.mesh=skin(panel,-axis*k,-3,out.width*k,tailHeight+3,5,4)
  }
  const flex=(a===1?.62:1)*(.048+run*.096);
- const mid=flex*Math.sin(t*4.4)+drive*.065,tip=flex*Math.sin(t*4.4-1.42)-load*.1;
+ const mid=flex*Math.sin(t*4.4)+drive*.09,tip=flex*Math.sin(t*4.4-1.42)-load*.095+run*.045*Math.cos(rotation-1.35);
  // The trailing panels pass behind the legs. The outer hip flap stays
  // in front and follows the near thigh as it lifts.
  c.save();c.translate(hipX,hipY);c.rotate(sway);

@@ -122,3 +122,6 @@
 .games-page .gateway-art img { object-position: center; }
 
 .gateway-games .gateway-art img { object-position: center 43%; }
+
+.games-page .gateway-reincardnation .gateway-art { bottom: 112px; }
+.games-page .gateway-reincardnation .gateway-art img { object-fit: contain; transform: none; }

@@ -64,7 +64,7 @@
     {
       id:"striker",name:"Striker",tier:1,
       summary:"Lightly armored one-handed martial combatant with movement training.",
-      requirements:["Intelligence E","Strength D","Speed D","Fighting Style E using a one-handed weapon","Accurate and Penetrating techniques","Fast E","Warfare F","1 Secondary skill","One-handed melee weapon E","Light Armor E"],
+      requirements:["Intelligence E","Strength D","Speed D","Fighting Style E using a one-handed weapon","Accurate and Penetrating techniques","Fast E","Warfare F","1 additional Secondary skill F","One-handed melee weapon E","Light Armor E"],
       perk:"Agile",
       autoCheck:"striker"
     },

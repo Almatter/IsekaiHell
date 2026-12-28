@@ -411,3 +411,17 @@ test('marketplace equipment uses the exact linked price without stacking materia
   assert.match(f.a.generateSheet(),/\[Marketplace: 3 pts\] - https:\/\/discord\.com\/channels\//);
   assert.match(f.a.generateSheet(),/Marketplace purchase, 3 points/);
 });
+
+test('Striker needs Warfare and a different Secondary skill',()=>{
+  const f=fixture();
+  f.skill('Warfare');
+  f.skill('Warfare','E',{detail:'Another warfare specialty'});
+  f.skill('Fast','E');
+  const checks=()=>Object.fromEntries(f.a.classStatus('striker').req.map(row=>[row.msg,row.pass]));
+  assert.equal(checks()['Warfare F'],true);
+  assert.equal(checks()['1 additional Secondary skill F'],false);
+  f.skill('Athletics');
+  assert.equal(checks()['1 additional Secondary skill F'],true);
+  f.s.skills=f.s.skills.filter(skill=>skill.name!=='Warfare');
+  assert.equal(checks()['Warfare F'],false);
+});

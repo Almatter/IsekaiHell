@@ -130,14 +130,18 @@ function techniqueCheck(t,c){
   if(t.core==='Drain'&&!stats.includes(t.targetStat))return 'Drain requires a chosen stat';
   return '';
 }
+function affinityDetailCheck(a){
+  if(['Element','Freeform','Blight','Contact'].includes(a.core)&&!String(a.detail||'').trim())return 'Specify the element, damage/resistance type, or freeform affinity';
+  if(a.core==='Drain'&&!stats.includes(a.targetStat))return 'Drain requires a chosen stat';
+  return '';
+}
 function affinityCheck(a,c){
   const def=c.affinities.find(d=>d.name===a.core),next=grades[index(a.grade)+1];
   if(def?.nonUpgrading&&a.grade!=='F')return `${a.core} does not upgrade; its grade must remain F`;
-  if(['Element','Freeform','Blight','Contact'].includes(a.core)&&!String(a.detail||'').trim())return 'Specify the element, damage/resistance type, or freeform affinity';
-  if(a.core==='Drain'&&!stats.includes(a.targetStat))return 'Drain requires a chosen stat';
+  const detailError=affinityDetailCheck(a);if(detailError)return detailError;
   if(!next||!meets(c.state.stats.Intelligence,next))return `Requires Intelligence ${next||'S'}+`;
   if(!['Element','Freeform'].includes(a.core)&&!c.state.skills.some(s=>s.name==='Magic'&&meets(s.grade,a.grade)))return `Requires Magic ${a.grade}+`;
   return '';
 }
-root.IH_RULES={grades,stats,weapons,movements,makerStats,refinerStats,facilities,crimes,suiteKind,isStyle,educatedGrants,price,details,styleTypes,foundationPool,skillCheck,suiteCheck,techniqueCheck,affinityCheck};
+root.IH_RULES={grades,stats,weapons,movements,makerStats,refinerStats,facilities,crimes,suiteKind,isStyle,educatedGrants,price,details,styleTypes,foundationPool,skillCheck,suiteCheck,techniqueCheck,affinityCheck,affinityDetailCheck,coreKey};
 })(typeof window==='undefined'?globalThis:window);

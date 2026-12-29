@@ -239,6 +239,19 @@ function bindGlobal(){
   $('#btnAddEquipment').on('click',()=>editEquipment()); $('#equipmentList').on('click','button[data-remove-custom]',function(){state.customRows=state.customRows.filter(x=>x.id!==$(this).data('remove-custom'));renderAll()}).on('click','button[data-edit-eq]',function(){editEquipment($(this).data('edit-eq'))}).on('click','button[data-remove-eq]',function(){state.equipment=state.equipment.filter(x=>x.id!==$(this).data('remove-eq'));renderAll()});
   $('#btnAddSwitchEquipment').on('click',()=>editSwitchEquipment()); $('#switchEquipmentList').on('click','button[data-edit-switch]',function(){editSwitchEquipment($(this).data('edit-switch'))}).on('click','button[data-remove-switch]',function(){state.switchLinks=(state.switchLinks||[]).filter(x=>x.id!==$(this).data('remove-switch'));renderAll()});
   $('#skillGrantWorkspace').on('input change','[data-grant-field]',handleSkillGrantField).on('change','[data-form-field]',handleTransformationField).on('click','[data-form-edit]',openTransformationEntry).on('click','[data-form-delete]',deleteTransformationEntry);
+  $('#skillGrantWorkspace').on('click','button[data-domain-power]',function(){
+    const button=$(this),domain=state.skills.find(skill=>skill.id===button.data('domain-id')&&RULES.suiteKind(skill)==='domain');
+    if(!domain)return;
+    const id=button.data('power-id');
+    if(button.data('domain-power')==='remove'){
+      domain.domainPower=domain.domainPower.filter(skill=>skill.id!==id);renderAll();return;
+    }
+    editSkill(id,$('#domainPowerChoice').val(),domain);
+  });
+  $('#titleList').on('click','button[data-equip-domain-title]',function(){
+    const domain=state.skills.find(skill=>skill.id===$(this).data('equip-domain-title'));
+    if(domain){domain.graduateTitleEquipped=!domain.graduateTitleEquipped;renderTitles();refreshSummary()}
+  });
   $modal.on('cancel',function(){if(transformationEditor)restoreTransformationEditor(false)}).on('close',function(){if(transformationEditor)restoreTransformationEditor(false)});
   $('#btnAddAsset').on('click',()=>editAsset()); $('#assetList').on('click','button[data-remove-custom]',function(){state.customRows=state.customRows.filter(x=>x.id!==$(this).data('remove-custom'));renderAll()}).on('click','button[data-edit-asset]',function(){editAsset($(this).data('edit-asset'))}).on('click','button[data-remove-asset]',function(){state.assets=state.assets.filter(x=>x.id!==$(this).data('remove-asset'));renderAll()});
   $('#btnAddAbility').on('click',()=>editAbility()); $('#abilityList').on('click','button[data-edit-ability]',function(){editAbility($(this).data('edit-ability'))}).on('click','button[data-remove-ability]',function(){state.abilities=state.abilities.filter(x=>x.id!==$(this).data('remove-ability'));renderAll()});
@@ -445,9 +458,10 @@ function finalizeEducatedChoices(row,saved){
     else choice.extraPointsPaid=Math.max(0,oldPaid-(oldTarget-target)*cost);
   });
 }
-function editSkill(id,newName){
-  const saved=state.skills.find(x=>x.id===id);if(!saved&&!newName)return;
+function editSkill(id,newName,domain){
+  const saved=(domain?domainPowerSkills(domain):state.skills).find(x=>x.id===id);if(!saved&&!newName)return;
   const r=saved?JSON.parse(JSON.stringify(saved)):{id:uid('sk'),name:newName,grade:'F',detail:'',artisanType:'',artisanMaterial:'',specialized:false,notes:'',limiters:[]};const def=getSkillDef(r.name)||{};
+  if(domain)r.grade=domain.grade;
   const spec=r.name.startsWith('Fighting Style');
   let detailHtml='';
   if(isArtisanSkill(r)){
@@ -465,12 +479,20 @@ function editSkill(id,newName){
   const existing=(r.limiters||[]).slice(0,3);while(existing.length<3)existing.push({type:'',rank:1,detail:''});
   const limiterOptions='<option value="">None</option>'+(M.limiters||[]).map(l=>`<option value="${esc(l.id)}">${esc(l.id)}</option>`).join('');
   const limiterHtml=existing.map((l,i)=>`<div class="modal-form two"><label>Limiter ${i+1}<select class="mLimiterType" data-i="${i}">${limiterOptions}</select></label><label>Rank<select class="mLimiterRank" data-i="${i}"><option>1</option><option>2</option><option>3</option></select></label><label class="wide">Limiter detail<input class="mLimiterDetail" data-i="${i}" value="${esc(l.detail||'')}" placeholder="Assistant names, focused element, required equipment, etc."></label></div>`).join('');
-  openModal('Edit Skill',`<div class="modal-form"><label>Skill<input value="${esc(r.name)}" disabled></label><label>Grade<select id="mGrade">${gradeOptions(r.grade,def.creationMaxGrade||'A')}</select></label>${detailHtml}<div id="mRuleFields" class="modal-form">${skillRuleFields(r)}</div>${spec?`<label class="checkbox-row"><input id="mSpecialized" type="checkbox" ${r.specialized?'checked':''}> Specialize this Fighting Style</label>`:''}<label>Notes<textarea id="mNotes" rows="3">${esc(r.notes||'')}</textarea></label>${limiterAllowed(r)?`<div><label>Limiters</label><small>At most 3 total limiter ranks. Each rank raises this skill's effect by one grade but not its purchased grade or normal ability grade/cooldown.</small>${limiterHtml}</div>`:''}<div class="rule-callout"><strong>${esc(def.prerequisite?('Prerequisite: '+def.prerequisite):'No parsed prerequisite.')}</strong>${def.note?'<br>'+esc(def.note):''}${limiterAllowed(r)?'':'<br>Limiters cannot be applied to this skill.'}<div class="rule-text">${esc(def.description||'').replace(/\n/g,'<br>')}</div></div></div>`,()=>{
+  openModal('Edit Skill',`<div class="modal-form"><label>Skill<input value="${esc(r.name)}" disabled></label><label>Grade<select id="mGrade" ${domain?'disabled':''}>${gradeOptions(r.grade,domain?r.grade:def.creationMaxGrade||'A',domain?r.grade:'F')}</select></label>${detailHtml}<div id="mRuleFields" class="modal-form">${skillRuleFields(r)}</div>${spec?`<label class="checkbox-row"><input id="mSpecialized" type="checkbox" ${r.specialized?'checked':''}> Specialize this Fighting Style</label>`:''}<label>Notes<textarea id="mNotes" rows="3">${esc(r.notes||'')}</textarea></label>${limiterAllowed(r)?`<div><label>Limiters</label><small>At most 3 total limiter ranks. Each rank raises this skill's effect by one grade but not its purchased grade or normal ability grade/cooldown.</small>${limiterHtml}</div>`:''}<div class="rule-callout"><strong>${esc(def.prerequisite?('Prerequisite: '+def.prerequisite):'No parsed prerequisite.')}</strong>${def.note?'<br>'+esc(def.note):''}${limiterAllowed(r)?'':'<br>Limiters cannot be applied to this skill.'}<div class="rule-text">${esc(def.description||'').replace(/\n/g,'<br>')}</div></div></div>`,()=>{
     r.grade=$('#mGrade').val();
     if(isArtisanSkill(r)){r.artisanType=$('#mArtisanType').val().trim();r.artisanMaterial=$('#mArtisanMaterial').val().trim();r.detail=r.artisanType}
     else if(r.name!=='Educated')r.detail=String($('#mDetail').val()||'').trim();
     r.notes=$('#mNotes').val().trim();if(spec)r.specialized=$('#mSpecialized').is(':checked');readSkillRuleFields(r);finalizeEducatedChoices(r,saved);
     r.limiters=[];$('.mLimiterType').each(function(){const type=$(this).val();if(!type)return;const i=$(this).data('i');r.limiters.push({type,rank:Number($(`.mLimiterRank[data-i="${i}"]`).val())||1,detail:$(`.mLimiterDetail[data-i="${i}"]`).val().trim()})});
+    if(domain){
+      const {grade,...grant}=r;
+      const next=domainPowerSkills(domain).filter(skill=>skill.id!==r.id).concat(grant);
+      const error=domainPowerError({...domain,domainPower:next});
+      if(error){alert(error);return}
+      domain.domainPower=next.map(({grade,...skill})=>skill);
+      closeModal();renderAll();return;
+    }
     const previous=state.skills;state.skills=previous.filter(x=>x.id!==r.id).concat(r);
     const check=validateSkill(r);if(!check.ok){state.skills=previous;alert(check.message);return}
     closeModal();renderAll();
@@ -631,7 +653,7 @@ function transformationCheck(skill){
     state.affinities.forEach(r=>{const error=RULES.affinityCheck(r,ruleContext());if(error)errors.push(affinityDisplayName(r)+': '+error)});
     state.equipment.forEach(r=>{const check=equipmentValidation(r);if(!check.ok)errors.push(r.name+': '+check.msg)});
     const pool=new Set(componentPool().map(r=>r.id));
-    state.abilities.forEach(r=>{if((r.components||[]).some(id=>!pool.has(id)))errors.push(r.name+': an ability component is unavailable in this form')});
+    state.abilities.forEach(r=>{if((r.components||[]).some(id=>!pool.has(id)))errors.push(r.name+': an ability component is unavailable in this form');const error=abilityCalc(r).error;if(error)errors.push(r.name+': '+error)});
   });
   return {...b,errors:[...new Set(errors)],warnings:[...new Set(warnings)]};
 }
@@ -704,14 +726,15 @@ function syncSkillGrants(){
   const rows=grantSkillRows(),ids=new Set(rows.map(s=>s.id));
   rows.forEach(skill=>{if(!state.skillGrants[skill.id])state.skillGrants[skill.id]={name:'',details:'',notes:''}});
   Object.keys(state.skillGrants).forEach(id=>{if(!ids.has(id))delete state.skillGrants[id]});
-  const active=rows.length>0;$('.conditional-step[data-step="grants"]').toggleClass('hidden',!active);
+  const active=rows.length>0||state.skills.some(skill=>RULES.suiteKind(skill)==='domain');$('.conditional-step[data-step="grants"]').toggleClass('hidden',!active);
   if(!active&&$('[data-panel="grants"]').hasClass('active'))showStep('skills');
 }
 function renderSkillGrants(){
   const expanded=$('#skillGrantWorkspace details').map((i,el)=>el.open?i:null).get();
   const rows=grantSkillRows();
   const html=rows.map(skill=>{if(skill.name==='Transformation')return renderTransformation(skill);const g=state.skillGrants?.[skill.id]||{},budget=grantBudget(skill),isItem=skill.name==='Item';return `<section class="follower-section grant-section"><div class="follower-section-head"><div><h3>${isItem?'Bound Item':'Transformation Form'} <span class="pill">${esc(skill.grade)}</span></h3><div class="muted">${isItem?'Item grants a bound object with its own special build.':'Transformation grants a fixed alternate form. Different forms require separate Transformation purchases.'}</div></div><span class="follower-budget">${budget} build pts</span></div><div class="follower-card"><div class="follower-grid"><label>${isItem?'Item Name':'Form Name'}<input data-grant-field="name" data-grant-skill="${esc(skill.id)}" value="${esc(g.name||'')}" placeholder="${isItem?'Bound grimoire, living armor, arcane prosthetic...':'Elemental form, beast form, ghost form...'}"></label><label class="wide">${isItem?'Item Build / Granted Abilities':'Form Build / Changes'}<textarea rows="8" data-grant-field="details" data-grant-skill="${esc(skill.id)}" placeholder="You have ${budget} internal build points. Record the stats, skills, abilities, features, equipment behavior, or other approved content bought with them.">${esc(g.details||'')}</textarea></label><label class="wide">Notes<textarea rows="3" data-grant-field="notes" data-grant-skill="${esc(skill.id)}" placeholder="Restrictions, appearance, activation, approval notes...">${esc(g.notes||'')}</textarea></label></div></div><div class="rule-callout">${isItem?`This Item ${esc(skill.grade)} provides ${budget} points for its internal build. Those points do not enter the parent character's creation budget.`:`Transformation ${esc(skill.grade)} provides ${budget} points to customize the fixed form. The form keeps the character's existing titles, stats, skills, and abilities unless a limitation of the form prevents their use.`}</div></section>`}).join('');
-  $('#skillGrantWorkspace').html(html||'<div class="rule-callout">Add Item or Transformation to open its granted-build workspace.</div>');
+  const domains=state.skills.filter(skill=>RULES.suiteKind(skill)==='domain').map(renderDomainPower).join('');
+  $('#skillGrantWorkspace').html(html+domains||'<div class="rule-callout">Add Item, Transformation, or Magic Domain to manage its grants.</div>');
   $('#skillGrantWorkspace details').each((i,el)=>{el.open=expanded.includes(i)});
 }
 function handleSkillGrantField(){const $el=$(this),id=String($el.data('grant-skill')),field=$el.data('grant-field');if(!state.skillGrants?.[id])return;state.skillGrants[id][field]=$el.val();renderReview(false);renderCrafting()}
@@ -728,6 +751,7 @@ function systemAssets(){
   const out=[];
   state.skills.filter(isArtisanSkill).forEach(s=>{const type=artisanLabel(s);out.push({id:'system-artisan-'+s.id,name:`Master & Workshop [${type}]`,grade:'F',cost:0,system:true,notes:'Free from Artisan: a Master NPC and their shop/workspace may be leveraged for the craft. The shop is not owned by the character.'})});
   const tamer=state.skills.find(s=>s.name==='Tamer');if(tamer){const b=state.followers?.buddy||{};out.push({id:'system-tamer-buddy',name:`Buddy: ${String(b.name||'Unnamed Buddy').trim()}`,grade:'F',cost:0,system:true,notes:'Free from Tamer: F-grade buddy with F stats, no purchased skills, and one free primary mode of movement.'})}
+  state.skills.filter(skill=>RULES.suiteKind(skill)==='domain'&&validateSkill(skill).ok).forEach(domain=>out.push(domainGraduate(domain)));
   return out;
 }
 function companionPoolBudget(skill){return (M.followerRules?.companion?.basePool||70)+(Math.max(0,gradeIndex(skill?.grade||'F'))*(M.followerRules?.companion?.pointsPerGradeAfterF||35))}
@@ -768,12 +792,95 @@ function editAsset(id){
   $('#mAssetGrade').on('change',function(){$('#mAssetGradeSource').toggleClass('hidden',this.value==='F')}).trigger('change');
   $('#mAssetCreatesTitle').on('change',function(){$('#mAssetTitleWrap').toggleClass('hidden',!this.checked)}).trigger('change');
 }
-function renderAssets(){let html=systemAssets().map(r=>`<div class="selected-row system-asset"><div><div class="row-title">${esc(r.name)} <span class="pill">SYSTEM F ASSET</span><span class="pill">FREE</span></div><div class="row-meta">${esc(r.notes)}</div></div></div>`).join('');html+=state.assets.map(r=>`<div class="selected-row ${assetError(r)?'invalid':''}"><div><div class="row-title">${esc(r.name)} <span class="pill">${esc(r.grade)} ASSET</span>${r.createsTitle!==false?`<span class="pill">TITLE: ${esc(r.titleName||r.name)}</span>`:''}</div><div class="row-meta">${assetCost(r)} pts${assetGradeLink(r.gradeUrl)?` // <a href="${esc(assetGradeLink(r.gradeUrl))}" target="_blank" rel="noopener noreferrer">RP grade</a>`:''}${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-asset="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-asset="${esc(r.id)}">×</button></div></div>`).join('');html+=state.customRows.filter(r=>r.section==='Asset').map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">CUSTOM F</span></div><div class="row-meta">${Number(r.cost)||0} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small danger" data-remove-custom="${esc(r.id)}">×</button></div></div>`).join('');$('#assetList').html(html||'<div class="muted">No assets added.</div>')}
+function renderAssets(){let html=systemAssets().map(r=>`<div class="selected-row system-asset"><div><div class="row-title">${esc(r.name)} <span class="pill">SYSTEM ${esc(r.grade)} ASSET</span><span class="pill">FREE</span></div><div class="row-meta">${esc(r.notes)}</div></div></div>`).join('');html+=state.assets.map(r=>`<div class="selected-row ${assetError(r)?'invalid':''}"><div><div class="row-title">${esc(r.name)} <span class="pill">${esc(r.grade)} ASSET</span>${r.createsTitle!==false?`<span class="pill">TITLE: ${esc(r.titleName||r.name)}</span>`:''}</div><div class="row-meta">${assetCost(r)} pts${assetGradeLink(r.gradeUrl)?` // <a href="${esc(assetGradeLink(r.gradeUrl))}" target="_blank" rel="noopener noreferrer">RP grade</a>`:''}${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-edit-asset="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-asset="${esc(r.id)}">×</button></div></div>`).join('');html+=state.customRows.filter(r=>r.section==='Asset').map(r=>`<div class="selected-row"><div><div class="row-title">${esc(r.name)} <span class="pill">CUSTOM F</span></div><div class="row-meta">${Number(r.cost)||0} pts${r.notes?' // '+esc(r.notes):''}</div></div><div class="row-actions"><button class="ui-btn small danger" data-remove-custom="${esc(r.id)}">×</button></div></div>`).join('');$('#assetList').html(html||'<div class="muted">No assets added.</div>')}
 
 function renderItemList(){
   const readOnly=sharedCharacter;
   $('#itemList').val(state.itemsText).prop('readOnly',readOnly);
   $('#itemListHelp').prop('hidden',readOnly);
+}
+
+
+const DOMAIN_POWER_BUDGET=49;
+const DOMAIN_AUGMENTERS=['Range','Duration','Targets','Area of Effect'];
+function domainPowerSkills(domain){
+  return (Array.isArray(domain.domainPower)?domain.domainPower:[]).map(skill=>({...skill,grade:domain.grade}));
+}
+function domainPowerCost(skill){
+  const def=getSkillDef(skill.name);
+  return def?RULES.price(skill,def.baseCost):Infinity;
+}
+function domainPowerError(domain){
+  const skills=domainPowerSkills(domain);
+  if(skills.some(skill=>!getSkillDef(skill.name)||RULES.suiteKind(skill)==='domain'))return 'Choose a catalog skill other than Magic Domain.';
+  if(new Set(skills.map(skill=>skillDisplayName(skill).toLowerCase())).size!==skills.length)return 'Choose distinct Domain Power skills.';
+  if(skills.reduce((sum,skill)=>sum+domainPowerCost(skill),0)>DOMAIN_POWER_BUDGET)return 'Domain Power exceeds its 49-point budget.';
+  for(const skill of skills){
+    const check=validateSkill(skill);
+    if(!check.ok)return skillDisplayName(skill)+': '+check.message;
+  }
+  return '';
+}
+function renderDomainPower(domain){
+  const skills=domainPowerSkills(domain);
+  const spent=skills.reduce((sum,skill)=>sum+domainPowerCost(skill),0);
+  const error=domainPowerError(domain);
+  return `<section class="follower-section grant-section">
+    <div class="follower-section-head"><h3>Domain Power <span class="pill">${esc(domain.grade)}</span></h3><span class="follower-budget">${spent} / ${DOMAIN_POWER_BUDGET} pts</span></div>
+    <p class="muted">Choose skills at their base point prices. They use the Domain’s grade when included in a Domain spell.</p>
+    <div class="form-add-skill">${ruleSelect('domainPowerChoice','Skill',SKILLS.filter(def=>def.baseCost>0&&def.baseCost<=DOMAIN_POWER_BUDGET&&RULES.suiteKind(def)!=='domain').map(def=>({value:def.name,label:def.name+' ('+def.baseCost+' pts)'})),'')}
+      <button class="ui-btn" type="button" data-domain-power="add" data-domain-id="${esc(domain.id)}">Add skill</button>
+    </div>
+    ${skills.map(skill=>`<div class="selected-row"><div><strong>${esc(skillDisplayName(skill))} ${esc(skill.grade)}</strong><div class="row-meta">${domainPowerCost(skill)} Domain Power pts</div></div><div class="row-actions">
+      <button class="ui-btn small ghost" type="button" data-domain-power="edit" data-domain-id="${esc(domain.id)}" data-power-id="${esc(skill.id)}">Edit</button>
+      <button class="ui-btn small danger" type="button" data-domain-power="remove" data-domain-id="${esc(domain.id)}" data-power-id="${esc(skill.id)}" aria-label="Remove ${esc(skillDisplayName(skill))}">×</button>
+    </div></div>`).join('')}
+    ${error?`<p class="status-bad">${esc(error)}</p>`:''}
+  </section>`;
+}
+function domainGraduate(domain){
+  const school=state.skills.find(skill=>skill.id===domain.parentSkillId);
+  return {
+    id:'system-domain-'+domain.id,name:'Magic Graduate of '+(school.detail?.trim()||'the selected Magic School'),
+    grade:'D',cost:0,system:true,notes:'Free from Magic Domain. Enables magical services and instruction at institutions.',
+    titleEquipped:!!domain.graduateTitleEquipped,domainId:domain.id
+  };
+}
+function domainAbility(r,pool){
+  const selected=pool.filter(component=>RULES.suiteKind({name:component.name||''})==='domain');
+  const power=pool.filter(component=>component.domainId);
+  const mastery=r.spellMastery;
+  if(!selected.length){
+    return {error:power.length||mastery||r.components.some(id=>id.startsWith('domain-power:'))?'Select the Magic Domain to use its granted components.':''};
+  }
+  const domain=state.skills.find(skill=>'skill:'+skill.id===selected[0].id);
+  if(selected.length!==1||!domain||!validateSkill(domain).ok)return {error:'Select one valid Magic Domain.'};
+  const school=state.skills.find(skill=>skill.id===domain.parentSkillId);
+  const schoolComponent=pool.find(component=>component.id==='skill:'+school.id);
+  const magicComponent=pool.find(component=>component.id==='skill:'+school.magicSkillId);
+  if(!schoolComponent||!magicComponent)return {error:'Include '+skillDisplayName(school)+' and its linked Magic skill in this ability.'};
+  if(!atLeast(magicComponent.grade,schoolComponent.grade))return {error:'The Magic grade used must cover the Magic School grade used.'};
+  if(r.components.filter(id=>id.startsWith('domain-power:')).length!==power.length||power.some(component=>component.domainId!==domain.id))return {error:'A selected Domain Power skill is unavailable for this Domain.'};
+  if(power.length){
+    const error=domainPowerError(domain);
+    if(error)return {error};
+  }
+  if(!mastery)return {error:''};
+  const def=AFFS.find(affinity=>affinity.name===mastery.core);
+  const augmenter=DOMAIN_AUGMENTERS.includes(mastery.core);
+  if(!augmenter&&!def&&mastery.core!=='Freeform')return {error:'Choose a Spell Mastery affinity or augmenter.'};
+  if(augmenter&&(acquiredSkills().some(skill=>skill.name===mastery.core)||domainPowerSkills(domain).some(skill=>skill.name===mastery.core)))return {error:'Spell Mastery cannot grant an augmenter you already acquired.'};
+  if(!augmenter){
+    const error=RULES.affinityDetailCheck(mastery);
+    if(error)return {error};
+  }
+  const affinityKey=RULES.coreKey(mastery);
+  const context=ruleContext();
+  const inFoundations=[domain,school].some(skill=>RULES.foundationPool(skill,context).some(entry=>skill.foundationRefs.includes(entry.ref)&&entry.key===affinityKey));
+  if(inFoundations)return {error:'Spell Mastery must be outside the Magic School and Domain foundations.'};
+  if(pool.some(component=>component.affinityKey===affinityKey))return {error:'This affinity is already selected for the ability.'};
+  const label=augmenter?mastery.core:affinityDisplayName(mastery);
+  return {error:'',component:{label:label+' (Spell Mastery)',grade:domain.grade,action:!!def?.actionTagged}};
 }
 
 function componentPool(){
@@ -792,11 +899,17 @@ function componentPool(){
     arr.push({id:'skill:'+skill.id,label:skillDisplayName(skill),name:skill.name,grade:skill.grade,action:false});
   }
   state.techniques.forEach(t=>arr.push({id:'tech:'+t.id,label:techniqueDisplayName(t),grade:techniqueGrade(t),action:t.actionTagged}));
-  state.affinities.forEach(a=>arr.push({id:'aff:'+a.id,label:affinityDisplayName(a),grade:a.grade,action:a.actionTagged}));
+  state.affinities.forEach(a=>arr.push({id:'aff:'+a.id,label:affinityDisplayName(a),grade:a.grade,action:a.actionTagged,affinityKey:RULES.coreKey(a)}));
+  for(const domain of state.skills.filter(skill=>RULES.suiteKind(skill)==='domain')){
+    for(const skill of domainPowerSkills(domain)){
+      if(!getSkillDef(skill.name)||getSkillDef(skill.name).tags?.includes('Passive'))continue;
+      arr.push({id:'domain-power:'+domain.id+':'+skill.id,label:skillDisplayName(skill)+' (Domain Power)',name:skill.name,grade:skill.grade,action:false,domainId:domain.id});
+    }
+  }
   return arr;
 }
 function abilityComponentGrade(component, selected){
-  if(!component.name || gradeIndex(selected)<0)return component.grade;
+  if(!component.name||component.domainId||gradeIndex(selected)<0)return component.grade;
   return gradeIndex(selected)>gradeIndex(component.grade)?component.grade:selected;
 }
 
@@ -806,7 +919,7 @@ function editAbility(id){
   const pool=componentPool();
   const componentChoices=pool.map(component=>{
     const checked=row.components.includes(component.id);
-    const canChooseGrade=component.name&&gradeIndex(component.grade)>0;
+    const canChooseGrade=component.name&&!component.domainId&&gradeIndex(component.grade)>0;
     const saved=row.componentGrades?.[component.id];
     const selected=gradeIndex(saved)>=0?abilityComponentGrade(component,saved):'';
     return `<div class="ability-component">
@@ -827,8 +940,10 @@ function editAbility(id){
       if(grade)grades.push([this.value,grade]);
       else if(grade===undefined&&gradeIndex(row.componentGrades?.[this.value])>=0)grades.push([this.value,row.componentGrades[this.value]]);
     });
+    const core=$('#mMasteryCore').val();
+    const spellMastery=core?{core,detail:$('#mMasteryDetail').val().trim(),targetStat:core==='Drain'?$('#mMasteryStat').val():''}:null;
     return {
-      components,componentGrades:Object.fromEntries(grades),gradeOverride:$('#mAbGrade').val(),
+      components,spellMastery,componentGrades:Object.fromEntries(grades),gradeOverride:$('#mAbGrade').val(),
       actionOverride:$('#mAbActions').val()?Number($('#mAbActions').val()):'',
       extraIntents:Math.max(0,Number($('#mAbExtra').val())||0)
     };
@@ -840,6 +955,15 @@ function editAbility(id){
       <legend>Components</legend>
       <div id="mAbilityComponents">${componentChoices||'<span class="muted">Add skills, techniques, or affinities first.</span>'}</div>
     </fieldset>
+
+    <fieldset id="mSpellMastery" class="foundation-choices modal-form hidden">
+      <legend>Spell Mastery</legend>
+      <small>Choose up to one free affinity outside the School and Domain foundations, or an unpurchased spell augmenter.</small>
+      ${ruleSelect('mMasteryCore','Free component',[...DOMAIN_AUGMENTERS,...AFFS.map(affinity=>affinity.name),'Freeform'],row.spellMastery?.core)}
+      <label id="mMasteryDetailWrap" class="hidden">Affinity detail<input id="mMasteryDetail" value="${esc(row.spellMastery?.detail||'')}"></label>
+      <div id="mMasteryStatWrap" class="hidden">${ruleSelect('mMasteryStat','Stat to drain',RULES.stats,row.spellMastery?.targetStat)}</div>
+    </fieldset>
+    <p id="mDomainAbilityError" class="status-bad hidden" role="status"></p>
     <output id="mAbPreview" class="row-meta" aria-live="polite"></output>
     <div class="modal-form two">
       <label>Grade Override<select id="mAbGrade"><option value="">Automatic</option>${gradeOptions(row.gradeOverride)}</select></label>
@@ -848,28 +972,40 @@ function editAbility(id){
       <label>Notes<input id="mAbNotes" value="${esc(row.notes||'')}" placeholder="Flux, range, duration, limitations..."></label>
     </div>
   </div>`,()=>{
-    Object.assign(row,readAbilitySettings(),{
+    const draft=readAbilitySettings();
+    const check=abilityCalc(draft,pool);
+    if(check.error){alert(check.error);return}
+    Object.assign(row,draft,{
       name:$('#mAbName').val().trim()||'Unnamed Ability',description:$('#mAbDesc').val().trim(),notes:$('#mAbNotes').val().trim()
     });
     if(!Object.keys(row.componentGrades).length)delete row.componentGrades;
+    if(!row.spellMastery)delete row.spellMastery;
     if(!existing)state.abilities.push(row);
     closeModal();
     renderAll();
   });
   $('#mAbGrade').val(row.gradeOverride||'');
   const updatePreview=()=>{
-    const calc=abilityCalc(readAbilitySettings(),pool);
+    const draft=readAbilitySettings();
+    const hasDomain=pool.some(component=>draft.components.includes(component.id)&&RULES.suiteKind({name:component.name||''})==='domain');
+    $('#mSpellMastery').toggleClass('hidden',!hasDomain&&!draft.spellMastery);
+    $('#mMasteryDetailWrap').toggleClass('hidden',!['Element','Freeform','Blight','Contact'].includes(draft.spellMastery?.core));
+    $('#mMasteryStatWrap').toggleClass('hidden',draft.spellMastery?.core!=='Drain');
+    const calc=abilityCalc(draft,pool);
+    $('#mDomainAbilityError').text(calc.error).toggleClass('hidden',!calc.error);
     $('#mAbPreview').text(`Grade ${calc.grade} · ${calc.cooldown??'?'} post cooldown · ${calc.actions} action${calc.actions===1?'':'s'}`);
   };
   $('#mAbilityComponents').on('change','input[name=mComp]',function(){
     $(this).closest('.ability-component').find('.ability-component-grade').toggleClass('hidden',!this.checked);
   }).on('change','input,select',updatePreview);
-  $('#mAbGrade,#mAbActions,#mAbExtra').on('input change',updatePreview);
+  $('#mAbGrade,#mAbActions,#mAbExtra,#mMasteryCore,#mMasteryDetail,#mMasteryStat').on('input change',updatePreview);
   updatePreview();
 }
 function abilityCalc(r,available=componentPool()){
-  const pool=available.filter(component=>r.components.includes(component.id))
+  const selected=available.filter(component=>r.components.includes(component.id))
     .map(component=>({...component,grade:abilityComponentGrade(component,r.componentGrades?.[component.id])}));
+  const domain=domainAbility(r,selected);
+  const pool=domain.error?selected.filter(component=>!component.domainId):domain.component?[...selected,domain.component]:selected;
   let grade='F';
   // Energized modifies cooldown. Its grade is a ceiling for that reduction.
   for(const component of pool){
@@ -882,9 +1018,9 @@ function abilityCalc(r,available=componentPool()){
   const tagged=pool.filter(component=>component.action).length;
   const plus=Math.max(tagged,Number(r.extraIntents)||0);
   const actions=r.actionOverride?Number(r.actionOverride):1+Math.max(0,plus-1);
-  return {grade,cooldown,actions,tagged,pool};
+  return {grade,cooldown,actions,tagged,pool,error:domain.error};
 }
-function renderAbilities(){$('#abilityList').html(state.abilities.map(r=>{const c=abilityCalc(r);return `<div class="selected-row ${c.actions>3?'invalid':''}"><div><div class="row-title">${esc(r.name)} <span class="pill">GRADE ${esc(c.grade)}</span><span class="pill">${c.cooldown==null?'?':c.cooldown} POST CD</span><span class="pill">${c.actions} ACTION${c.actions===1?'':'S'}</span></div><div class="row-meta">${esc(c.pool.map(x=>x.label+' '+x.grade).join(', ')||'No components')}${r.notes?' // '+esc(r.notes):''}</div>${r.description?`<div class="muted">${esc(r.description)}</div>`:''}</div><div class="row-actions"><button class="ui-btn small ghost" data-edit-ability="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-ability="${esc(r.id)}">×</button></div></div>`}).join('')||'<div class="muted">No abilities created.</div>')}
+function renderAbilities(){$('#abilityList').html(state.abilities.map(r=>{const c=abilityCalc(r);return `<div class="selected-row ${c.error||c.actions>3?'invalid':''}"><div><div class="row-title">${esc(r.name)} <span class="pill">GRADE ${esc(c.grade)}</span><span class="pill">${c.cooldown==null?'?':c.cooldown} POST CD</span><span class="pill">${c.actions} ACTION${c.actions===1?'':'S'}</span></div><div class="row-meta">${esc(c.pool.map(x=>x.label+' '+x.grade).join(', ')||'No components')}${r.notes?' // '+esc(r.notes):''}</div>${c.error?`<div class="status-bad">${esc(c.error)}</div>`:''}${r.description?`<div class="muted">${esc(r.description)}</div>`:''}</div><div class="row-actions"><button class="ui-btn small ghost" data-edit-ability="${esc(r.id)}">Edit</button><button class="ui-btn small danger" data-remove-ability="${esc(r.id)}">×</button></div></div>`}).join('')||'<div class="muted">No abilities created.</div>')}
 
 function editTitle(){openModal('Add Title',`<div class="modal-form"><label>Title<input id="mTitle"></label><label class="checkbox-row"><input id="mTitleEquipped" type="checkbox"> Equipped</label><label>Notes<input id="mTitleNotes" placeholder="Optional"></label></div>`,()=>{const n=$('#mTitle').val().trim();if(n)state.titles.push({id:uid('title'),name:n,notes:$('#mTitleNotes').val().trim(),equipped:$('#mTitleEquipped').is(':checked')});closeModal();renderAll()})}
 function editCriminalTitle(id){
@@ -908,13 +1044,14 @@ function automaticTitles(){
   if(state.origin.evolutionPath==='hybrid')push({name:'Hybrid',source:'Racial Path',equipped:true});
   state.skills.filter(s=>s.name==='Narrative Booster'&&String(s.detail||'').trim()).forEach(s=>push({id:s.id,name:s.detail.trim(),source:'Narrative Booster',equipped:true,fixedTitle:true}));
   state.assets.filter(a=>a.createsTitle!==false).forEach(a=>push({id:a.id,name:(a.titleName||a.name||'Asset Holder').trim(),source:'Asset',equipped:!!a.titleEquipped,assetTitle:true}));
+  systemAssets().filter(asset=>asset.domainId).forEach(asset=>push({id:asset.domainId,name:asset.name+' '+asset.grade,source:'Magic Domain',equipped:asset.titleEquipped,domainTitle:true}));
   state.classes.forEach(c=>push({id:c.id,name:c.name,source:c.override?'Class (equivalent)':'Class',equipped:!!c.equipped,classTitle:true}));
   return arr;
 }
 function renderTitles(){
   renderCriminalTitles();
   const auto=automaticTitles();
-  $('#titleList').html(auto.map(t=>{let action='';if(t.classTitle)action=`<div class="row-actions"><button class="ui-btn small ghost" data-equip-class="${esc(t.id)}">${t.equipped?'Unequip':'Equip'}</button></div>`;else if(t.assetTitle)action=`<div class="row-actions"><button class="ui-btn small ghost" data-equip-asset-title="${esc(t.id)}">${t.equipped?'Unequip':'Equip'}</button></div>`;return `<div class="selected-row"><div><div class="row-title">${esc(t.name)} <span class="pill">${esc(t.source)}</span>${t.equipped?'<span class="pill">EQUIPPED</span>':'<span class="pill">ACQUIRED</span>'}</div></div>${action}</div>`}).join('')+state.titles.map(t=>`<div class="selected-row"><div><div class="row-title">${esc(t.name)} ${t.equipped?'<span class="pill">EQUIPPED</span>':'<span class="pill">ACQUIRED</span>'}</div><div class="row-meta">${esc(t.notes||'Custom title')}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-equip-title="${esc(t.id)}">${t.equipped?'Unequip':'Equip'}</button><button class="ui-btn small danger" data-remove-title="${esc(t.id)}">×</button></div></div>`).join(''));
+  $('#titleList').html(auto.map(t=>{let action='';if(t.classTitle)action=`<div class="row-actions"><button class="ui-btn small ghost" data-equip-class="${esc(t.id)}">${t.equipped?'Unequip':'Equip'}</button></div>`;else if(t.domainTitle)action=`<div class="row-actions"><button class="ui-btn small ghost" data-equip-domain-title="${esc(t.id)}">${t.equipped?'Unequip':'Equip'}</button></div>`;else if(t.assetTitle)action=`<div class="row-actions"><button class="ui-btn small ghost" data-equip-asset-title="${esc(t.id)}">${t.equipped?'Unequip':'Equip'}</button></div>`;return `<div class="selected-row"><div><div class="row-title">${esc(t.name)} <span class="pill">${esc(t.source)}</span>${t.equipped?'<span class="pill">EQUIPPED</span>':'<span class="pill">ACQUIRED</span>'}</div></div>${action}</div>`}).join('')+state.titles.map(t=>`<div class="selected-row"><div><div class="row-title">${esc(t.name)} ${t.equipped?'<span class="pill">EQUIPPED</span>':'<span class="pill">ACQUIRED</span>'}</div><div class="row-meta">${esc(t.notes||'Custom title')}</div></div><div class="row-actions"><button class="ui-btn small ghost" data-equip-title="${esc(t.id)}">${t.equipped?'Unequip':'Equip'}</button><button class="ui-btn small danger" data-remove-title="${esc(t.id)}">×</button></div></div>`).join(''));
 }
 function jobTitleRank(grade){const idx=gradeIndex(grade);if(idx>=gradeIndex('S'))return 'Legendary';if(idx>=gradeIndex('A'))return 'Master';if(idx>=gradeIndex('C'))return 'Expert';if(idx>=gradeIndex('D'))return 'Adept';return 'Apprentice'}
 function jobTitleNoun(skill){const detail=String(skill.detail||'').trim();if(skill.name.startsWith('Artisan'))return artisanType(skill)||'Artisan';if(skill.name.startsWith('Fighting Style')){const d=detail||'Weapon';const low=d.toLowerCase();if(/sword/.test(low))return 'Swordsman';if(/spear|lance|polearm/.test(low))return 'Lancer';if(/bow/.test(low)&&!/cross/.test(low))return 'Archer';if(/crossbow/.test(low))return 'Crossbowman';if(/gun|firearm|rifle|pistol/.test(low))return 'Gunner';if(/unarmed|fist|martial/.test(low))return 'Martial Artist';return `${d} User`}if(skill.name.startsWith('Helming'))return detail?`${detail} Pilot`:'Pilot';if(skill.name.startsWith('Masterwork #Maker'))return detail?`${detail} Maker`:'Maker';if(skill.name.startsWith('Masterwork #Harvester'))return detail?`${detail} Harvester`:'Harvester';if(skill.name.startsWith('Masterwork #Refiner'))return detail?`${detail} Refiner`:'Refiner';if(skill.name.startsWith('Masterwork #Builder'))return 'Builder';if(skill.name.startsWith('Masterwork #Infuser'))return detail?`${detail} Infuser`:'Infuser';return ''}
@@ -1078,7 +1215,8 @@ function validation(){
   if(state.origin.perk==='Chosen Path'&&state.origin.chosenPathSkill){const free={name:state.origin.chosenPathSkill,detail:state.origin.chosenPathDetail||''};if(RULES.price(free,7)!==7)errors.push('Chosen Path must use a 7-point skill subtype, not a higher-priced Resistance or movement option.');}
   if(state.origin.tree==='monster')warnings.push('Monster tree is a hard-mode antagonist path and is discouraged for new players.');
   if(!state.abilities.length)warnings.push('No abilities are set up. A finished character sheet should include at least one ability.');
-  state.abilities.forEach(r=>{const c=abilityCalc(r);if(c.actions>3)warnings.push(`${r.name} is estimated at ${c.actions} actions and would not fit the standard 3-action Advanced Rules combat post without an override.`)});
+  state.skills.filter(skill=>RULES.suiteKind(skill)==='domain').forEach(domain=>{const error=domainPowerError(domain);if(error)errors.push(skillDisplayName(domain)+': '+error)});
+  state.abilities.forEach(r=>{const c=abilityCalc(r);if(c.error)errors.push(r.name+': '+c.error);if(c.actions>3)warnings.push(`${r.name} is estimated at ${c.actions} actions and would not fit the standard 3-action Advanced Rules combat post without an override.`)});
   grantSkillRows().filter(skill=>skill.name==='Transformation').forEach(skill=>{const check=transformationCheck(skill);errors.push(...check.errors.map(e=>`${skillGrantName(skill)}: ${e}`));warnings.push(...check.warnings.map(e=>`${skillGrantName(skill)}: ${e}`))});
   grantSkillRows().forEach(skill=>{const g=state.skillGrants?.[skill.id]||{};if(!String(g.name||'').trim())errors.push(`${skill.name} ${skill.grade}: define the ${skill.name==='Item'?'bound item':'transformation form'} name in Skill Grants.`);if(!String(g.details||'').trim())warnings.push(`${skill.name} ${skill.grade}: no ${skill.name==='Transformation'?'form appearance':'granted build/details'} has been recorded yet.`)});
   state.classes.filter(c=>c.override).forEach(c=>{if(!String(c.overrideReason||'').trim())errors.push(`${c.name} class equivalency needs a written explanation.`);else warnings.push(`${c.name} was acquired using an equivalent/custom override: ${c.overrideReason}`)});
@@ -1109,13 +1247,13 @@ function generateSheet(){
   const skillLine=r=>{let x=`${skillDisplayName(r)} ${r.grade}${limiterTotal(r)?'('+skillEffectGrade(r)+')':''}${r.specialized?' [Specialize]':''}`;if(limiterTotal(r))x+=` - Limiters: ${(r.limiters||[]).map(l=>l.type+' '+l.rank+(l.detail?' ['+l.detail+']':'')).join(', ')}`;const ruleSummary=skillRuleSummary(r);if(ruleSummary)x+=` - ${ruleSummary}`;if(r.notes)x+=` - ${r.notes}`;return x};
   const techLine=t=>{const name=techniqueDisplayName(t);const core=(t.detail&&t.core!=='Drain')?` [Core: ${t.core}]`:'';return `  [Technique] ${name} ${techniqueGrade(t)}${core}`};
   const affLine=a=>{const name=affinityDisplayName(a);const core=(a.detail&&a.core!=='Drain')?` [Core: ${a.core}]`:'';return `  [Affinity] ${name} ${a.grade}${core}`};
-  state.skills.forEach(r=>{skillLines.push(skillLine(r));if(r.name==='Educated')RULES.educatedGrants({skills:[r]}).forEach(child=>skillLines.push('  [Educated Grant] '+skillLine(child)+` (${skillCost(child)} extra points)`));if(r.name==='Transformation')skillLines.push(transformationSheet(r).split('\n').map(line=>'  '+line).join('\n'));if(r.name==='Item'){const g=state.skillGrants?.[r.id]||{},budget=grantBudget(r);if(g.name||g.details||g.notes){let grant=`  [${r.name==='Item'?'Bound Item':'Transformation Form'} // ${budget} build pts] ${g.name||'Unnamed'}`;if(g.details)grant+=` - ${g.details}`;if(g.notes)grant+=` - ${g.notes}`;skillLines.push(grant)}}if(r.name.startsWith('Fighting Style'))state.techniques.filter(t=>t.styleId===r.id).forEach(t=>{skillLines.push(techLine(t));usedTech.add(t.id)});if(r.name==='Magic'&&!affinitiesPlaced){state.affinities.forEach(a=>skillLines.push(affLine(a)));affinitiesPlaced=true}});
+  state.skills.forEach(r=>{skillLines.push(skillLine(r));if(RULES.suiteKind(r)==='domain')domainPowerSkills(r).forEach(skill=>skillLines.push('  [Domain Power] '+skillLine(skill)+` (${domainPowerCost(skill)} Domain Power points)`));if(r.name==='Educated')RULES.educatedGrants({skills:[r]}).forEach(child=>skillLines.push('  [Educated Grant] '+skillLine(child)+` (${skillCost(child)} extra points)`));if(r.name==='Transformation')skillLines.push(transformationSheet(r).split('\n').map(line=>'  '+line).join('\n'));if(r.name==='Item'){const g=state.skillGrants?.[r.id]||{},budget=grantBudget(r);if(g.name||g.details||g.notes){let grant=`  [${r.name==='Item'?'Bound Item':'Transformation Form'} // ${budget} build pts] ${g.name||'Unnamed'}`;if(g.details)grant+=` - ${g.details}`;if(g.notes)grant+=` - ${g.notes}`;skillLines.push(grant)}}if(r.name.startsWith('Fighting Style'))state.techniques.filter(t=>t.styleId===r.id).forEach(t=>{skillLines.push(techLine(t));usedTech.add(t.id)});if(r.name==='Magic'&&!affinitiesPlaced){state.affinities.forEach(a=>skillLines.push(affLine(a)));affinitiesPlaced=true}});
   state.techniques.filter(t=>!usedTech.has(t.id)).forEach(t=>skillLines.push(techLine(t)));if(!affinitiesPlaced)state.affinities.forEach(a=>skillLines.push(affLine(a)));
   state.customRows.filter(r=>r.section==='Skill').forEach(r=>skillLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(skillLines.length){lines.push('');lines.push('Skills:');lines.push(...skillLines)}
 
   if(state.abilities.length){lines.push('');lines.push('Abilities:');state.abilities.forEach(r=>{const c=abilityCalc(r);const comps=c.pool.map(x=>`${x.label} ${x.grade}`).join(', ');let x=`${r.name} - ${comps||'Custom components'}`;if(r.description)x+=` - ${r.description}`;x+=` - Grade ${c.grade} - ${c.cooldown==null?'?':c.cooldown} Post Cooldown`;if(c.actions!==1)x+=` - ${c.actions} Actions`;if(r.notes)x+=` - ${r.notes}`;lines.push(x)})}
   const eqLines=state.equipment.map(r=>{const types=equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment',art=state.skills.find(s=>s.id===r.artisanDiscountSkillId);let x=`${r.name} ${r.grade} [${types}]`;if(r.material)x+=` [Material: ${r.material}]`;if(art&&artisanDiscount(r))x+=` [Artisan-crafted: ${artisanLabel(art)}]`;if(marketplacePrice(r)!==null)x+=` [Marketplace: ${equipmentCost(r)} pts] - ${discordMessageUrl(r.marketplaceUrl)}`;if(r.notes)x+=` - ${r.notes}`;return x});state.customRows.filter(r=>r.section==='Equipment').forEach(r=>eqLines.push(`${r.name}${r.grade?' '+r.grade:''} [Custom Equipment]${r.notes?' - '+r.notes:''}`));(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)eqLines.push(`Switch Equipment: ${a.name} ⇄ ${b.name} - only one active at a time; 1 action to switch${l.notes?' - '+l.notes:''}`)});if(eqLines.length){lines.push('');lines.push('Equipment:');lines.push(...eqLines)}
-  const assetLines=systemAssets().map(r=>`${r.name} F - ${r.notes}`);state.assets.forEach(r=>{const gradeLink=assetGradeLink(r.gradeUrl);assetLines.push(`${r.name} ${r.grade}${r.notes?' - '+r.notes:''}${gradeLink?' - RP grade: '+gradeLink:''}`)});state.customRows.filter(r=>r.section==='Asset').forEach(r=>assetLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(assetLines.length){lines.push('');lines.push('Assets:');lines.push(...assetLines)}
+  const assetLines=systemAssets().map(r=>`${r.name} ${r.grade} - ${r.notes}`);state.assets.forEach(r=>{const gradeLink=assetGradeLink(r.gradeUrl);assetLines.push(`${r.name} ${r.grade}${r.notes?' - '+r.notes:''}${gradeLink?' - RP grade: '+gradeLink:''}`)});state.customRows.filter(r=>r.section==='Asset').forEach(r=>assetLines.push(`${r.name}${r.grade?' '+r.grade:''}${r.notes?' - '+r.notes:''}`));if(assetLines.length){lines.push('');lines.push('Assets:');lines.push(...assetLines)}
   if(state.itemsText.trim())lines.push('','Items:',state.itemsText.trim());
   if(state.skills.some(s=>s.name==='Tamer')&&state.followers?.buddy){const b=state.followers.buddy;lines.push('');lines.push('Buddy:');let x=`${b.name||'Unnamed Buddy'} F [${b.type||'Buddy'}] - Stats F, no purchased skills`;if(b.movement)x+=` - Primary Movement: ${b.movement}`;if(b.appearance)x+=` - ${b.appearance}`;if(b.notes)x+=` - ${b.notes}`;lines.push(x)}
   const minionLines=[];followerSkillRows('Minions').forEach(skill=>{const m=state.followers.minions?.[skill.id];if(m)minionLines.push(`${m.name||'Minion Template'} - ${Number(m.count)||5} minion(s) - ${Number(m.pointsUsed)||0}/56 points documented${m.build?' - '+m.build:''}`)});if(minionLines.length){lines.push('');lines.push('Minions:');lines.push(...minionLines)}
@@ -1133,7 +1271,7 @@ function generateSheet(){
   state.techniques.forEach(r=>lines.push(`${techniqueDisplayName(r)} ${techniqueGrade(r)} [Technique: ${r.core}]: ${techniqueCost(r)} points.`));
   state.affinities.forEach(r=>lines.push(`${affinityDisplayName(r)} ${r.grade} [Affinity: ${r.core}]: ${affinityCost(r)} points.`));
   state.equipment.forEach(r=>{const base=equipmentBaseCost(r),disc=artisanDiscount(r);lines.push(`${r.name} ${r.grade} [${equipmentDefs(r).map(t=>t.name).join(', ')||'Unspecified Equipment'}]: ${marketplacePrice(r)!==null?'Marketplace purchase, ':disc?`${base} base - ${disc} Artisan discount = `:''}${equipmentCost(r)} points.`)});(state.switchLinks||[]).forEach(l=>{const a=state.equipment.find(e=>e.id===l.a),b=state.equipment.find(e=>e.id===l.b);if(a&&b)lines.push(`Switch Equipment link (${a.name} / ${b.name}): 7 points.`)});
-  systemAssets().forEach(r=>lines.push(`${r.name} F Asset: free from skill.`));
+  systemAssets().forEach(r=>lines.push(`${r.name} ${r.grade} Asset: free from skill.`));
   state.assets.forEach(r=>lines.push(`${r.name} ${r.grade} Asset: ${assetCost(r)} points.`));
   state.customRows.forEach(r=>lines.push(`${r.name}${r.grade?' '+r.grade:''} (${r.section} override): ${Number(r.cost)||0} points.`));
   lines.push(`Total spent: ${totalSpent()} points.`);

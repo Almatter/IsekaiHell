@@ -224,6 +224,25 @@ function escapeCourier(){
  if(!mobs.some(e=>e.hp&&!e.optional))wait=.95;
  tellParty('The courier got through · the Executioner advances');publish();checkpoint()
 }
+// A party shares discoveries. Record the first visit before checkpointing,
+// whichever player crossed the portal. Trials have their own introductions.
+function arrivalHint(i){
+ const r=rooms[i];
+ if(!r||r.trial)return;
+ if(r.tier===1)return 'deep';
+ // A story passage can use the chapel background without any bells.
+ if(r.tier===2&&routes[i]?.length)return 'choir'
+}
+function discoverRoom(i,from){
+ if(run.seen.includes(i))return;
+ const hint=arrivalHint(i);
+ const first=hint&&!run.seen.some(j=>arrivalHint(j)===hint);
+ run.seen.push(i);
+ if(guest()||slice)return;
+ if(rooms[i].trial)speech(i===29?'strait':'skyway',i);
+ else if(from>=0&&i===11)speech(run.coven?'vesra':'boss',i);
+ else if(from>=0&&first)speech(hint,i)
+}
 function enter(i,from=-1){
  if(i!==zone){voices.reset()}
  if(!guest()&&i!==zone&&zone===run.history.events[1].zone&&run.history.pursuit==='courier')escapeCourier();
@@ -239,13 +258,7 @@ function enter(i,from=-1){
  Object.assign(p,{skyRun:0,footing:new Map(),x:door?.x??(run.camp===i&&standingFire()?room.fire:260),y:door?.y??0,v:0,vy:0,ground:true,dir:door&&door.x>right/2?-1:1,swing:0,dash:0,hurt:0,inv:.65,jumps:0,air:false,grace:0,buffer:0,land:0,evade:0,drop:-1,dive:false,airStrike:false,airCuts:0,charged:false,slam:0,step:0,delay:0,guard:false});
  cam=clamp(p.x-W*.44,0,max(0,right-W));pan=max(0,p.y-218);
  traps=new Map();shots=[];drops=run.loose[zone]??=[];mobs=[];fx=[];trail=[];wait=freeze=chain=0;clear();
- if(!run.seen.includes(i)){
-  run.seen.push(i);
-  if(room.trial&&!slice)speech(i===29?'strait':'skyway');
-  if(from>=0&&i===7)speech('choir');
-  if(from>=0&&i===5&&!beacons.includes(i))speech('deep');
-  if(from>=0&&i===11)speech(run.coven?'vesra':'boss')
- }
+ discoverRoom(i,from);
  if(role==='host'&&sectors.has(i)){useSector(sectors.get(i));sectors.delete(i)}
  else if(!run.safe.includes(i))group();
  music();noticeTime=0;
@@ -836,8 +849,7 @@ function receiveParty(m,id){
     discover(d);prepareTower(d);
     if(d.to===11&&run.history.pursuit==='courier'){run.history.pursuit=null;run.history.missedCourier=true;run.coven=false;publish()}
     if(crossingCost(run.march,visit,road,zone,d.to))travelWatch();
-    transfer(id,d.to,zone);checkpoint();
-    if(!run.seen.includes(d.to)){run.seen.push(d.to);if(rooms[d.to].trial)speech(d.to===29?"strait":"skyway",d.to);if(d.to===11)speech(run.coven?'vesra':'boss',d.to);if(d.to===7)speech('choir',d.to);if(d.to===5&&!beacons.includes(5))speech('deep',d.to)}
+    transfer(id,d.to,zone);discoverRoom(d.to,zone);checkpoint();
    }
   }
   if(m.kind==='cache'&&room.cache&&abs(actor.x-room.cache[0])<150&&abs(actor.y-room.cache[1])<88)openCache(id);
@@ -971,7 +983,7 @@ function panel(id){
  mode=id;clear();menu.hidden=touch.hidden=id!=='play';$('[data-k="h"]').hidden=run.charm!==0;scene.hidden=id==='play';music();
  if(id==='play')return;
  const opts=(mobile.matches?btn('wide','Full screen'):'')+'<h2>Graphics detail</h2>'+btn('high',low?'High':'✓ High',!low)+btn('low',low?'✓ Low':'Low',low)+'<p>'+(low?'Low · Reduced resolution, snow and effects for slower devices.':'High · Sharper artwork, fuller snowfall and combat effects.')+'</p>'+btn('show','FPS '+(show?'on':'off'))+'<h2>Sound</h2>'+btn('mute',mute?'Unmute':'Mute');
- const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>T opens party chat.<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>A basic combo ends after three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Charged attacks have a separate, shorter combo.</p><p>Air attacks carry your momentum. Holding down after starting an air attack suspends you at a focus cost. A launcher lets you jump after a target on impact.</p><p>Hold jump at a pennant or crystal spring for an assisted leap.</p>';
+ const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>T opens party chat.<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>A basic combo ends after three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Charged attacks have a separate, shorter combo.</p><p>A plunge hits on the way down and bursts on landing. Each enemy takes one hit. Side strikes and projectiles can interrupt you. Other air attacks carry your momentum. Holding down after starting an air attack suspends you at a focus cost. A launcher lets you jump after a target on impact.</p><p>Hold jump at a pennant or crystal spring for an assisted leap.</p>';
  const back=btn('play','Return to ice',true);
  let head='Winter Crossing',tag='Isekai Hell   ◆   Kingdom',body='';
  if(id==='title'||id==='wake'){
@@ -1223,8 +1235,22 @@ function handleMenu(e){
  if(a==='title')init();panel(a);
 };
 menu.onclick=()=>panel('pause');
-function down(k){if(stopped()||mode!=='play'||held.has(k))return;held.add(k);press.add(k);if(k==='j'){p.charge=0;p.downStrike=held.has('s')&&!p.ground}}
-function up(k){if(k==='j'&&held.has(k)){queued=.55;p.downStrike||=held.has("s")&&!p.ground;p.heavy=!!p.reversal||p.charge>=.4;p.charge=0}held.delete(k)}
+function down(k){
+ if(stopped()||mode!=='play'||held.has(k))return;
+ held.add(k);press.add(k);
+ if(k==='j'){
+  p.charge=0;p.downStrike=held.has('s')&&!p.ground;
+  // Down + strike is uncharged. Commit on press, including a held touch.
+  if(p.downStrike){queued=.55;p.heavy=false}
+ }
+}
+function up(k){
+ if(k==='j'&&held.has(k)&&!p.downStrike){
+  queued=.55;p.downStrike=held.has('s')&&!p.ground;
+  p.heavy=!p.downStrike&&(!!p.reversal||p.charge>=.4);p.charge=0
+ }
+ held.delete(k)
+}
 const map={arrowleft:'a',arrowright:'d',arrowdown:'s',arrowup:'w',' ':'w',k:'g'};
 addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();if(e.repeat)return;
@@ -1511,7 +1537,8 @@ function enemy(e,dt){
      spawn('bat',clamp(e.x+e.dir*290,96,right-96));say('The rigging stirs');
     }
     if(boss&&e.wave)burst(2,e.x+e.dir*230,Y-159,170);
-    if(!bat&&!dog&&dist<range&&(p.x-e.x)*e.dir>-35&&abs(p.y-e.y)<(boss?(e.wave?118:155):117))hurt(e,e.x,boss?31:shell?23:16);
+    const reaches=boss?(p.x-e.x)*e.dir>-35&&abs(p.y-e.y)<(e.wave?118:155):horizontalReach(e,range,117);
+    if(!bat&&!dog&&dist<range&&reaches)hurt(e,e.x,boss?31:shell?23:16);
    }
   }
   if((bat||dog)&&e.done&&!e.touch&&e.t<e.wind+.3&&dist<100&&abs(p.y-e.y)<111){
@@ -1519,6 +1546,12 @@ function enemy(e,dt){
   }
   if(e.t>e.wind+(boss?.73:.33)){e.t=0;e.cd=boss?.51:mage?1.44:.69}
  }
+}
+// A level swing loses vertical reach at the tip. Lunges, boss attacks and
+// projectiles keep their own collision rules.
+function horizontalReach(e,reach,height){
+ const x=(p.x-e.x)*e.dir,y=p.y-e.y;
+ return x>=0&&x<reach&&y>-height&&(x/reach)**2+(max(0,y)/height)**2<1
 }
 function strikeCost(){return strain(arms[run.look.weapon][4]*(p.heavy?1.7:1))}
 function swing(dt){
@@ -1648,6 +1681,7 @@ function travel(dt,dir){
   const h=liftHeight(b.x,tide());
   if(abs(p.x-b.x)<132&&h>floor&&(b===rider&&p.ground||old>=liftHeight(b.x,tide()-dt)-.01&&p.y<=h)){floor=h;lift=b}
  }
+ if(p.dive&&p.connected&&p.y>floor)plungeSweep(old);
  if(p.y<=floor&&p.vy<=0){
   if(temporary&&floor===temporary[1]&&!p.footing.has(temporary)){
    p.footing.set(temporary,{start:clock,spent:false});
@@ -1659,11 +1693,14 @@ function travel(dt,dir){
   }
   p.riding=lift;p.gust=0;
   if(p.dive){
+   // A fast dive can overshoot the surface for one tick. Resolve the landing
+   // before sameLayer checks, so surface enemies aren't mistaken for a different floor.
+   p.y=floor;
    const [radius,multiplier]=plunge[run.look.weapon];p.slamRadius=radius;
    p.dive=false;p.swing=0;p.step=0;p.slam=.26;p.delay=.25;freeze=.085;shake=radius/20;
    sfx('blast',0,true);sfx('shatter');spark(p.x,Y-floor-42,radius,hue(run.look),.32);
    for(const d of [-1,1])emit({id:1,hue:hue(run.look),arc:run.look.weapon,x:p.x,y:Y-floor-44,d,size:radius,t:.34,life:.34});
-   for(const e of mobs)if(e.hp&&sameLayer(e)&&abs(e.x-p.x)<radius&&abs(e.y-floor)<radius*.66)wound(e,Math.round((forgedPower())*multiplier),Math.sign(e.x-p.x)||p.dir,532,true);
+   for(const e of mobs)if(e.hp&&!p.contacts?.has(e)&&sameLayer(e)&&abs(e.x-p.x)<radius&&abs(e.y-floor)<radius*.66)wound(e,Math.round(forgedPower()*multiplier),Math.sign(e.x-p.x)||p.dir,532,true);
   }
   if(!p.ground&&p.vy< -265){p.land=.093;sfx('snow')}
   Object.assign(p,{airCuts:0,vy:0,y:floor,ground:true,grace:.094,jumps:0,jumping:false,air:false,drop:-1});
@@ -1896,9 +1933,9 @@ function tick(dt){
  if(p.charge&&!held.has('j'))p.charge=0;
  const dir=Number(held.has('d'))-Number(held.has('a'));
  if(!p.hurt&&!p.swing&&!p.dash&&dir&&p.dir!==dir){p.dir=dir;p.v=0;p.phase=0}
- if(held.has('j'))p.charge+=dt;
+ if(held.has('j')&&!p.downStrike)p.charge+=dt;
 
- if(primary(0)&&p.connected&&p.swing&&press.has('g'))p.swing=0;
+ if(primary(0)&&p.connected&&p.swing&&!p.dive&&press.has('g'))p.swing=0;
  p.guard=!p.hurt&&!p.dash&&!p.swing&&held.has('g')&&p.st>0;
  if(p.guard&&press.has('g'))p.parry=.15;
  if(press.has('w'))p.buffer=mobile.matches?.2:.14;
@@ -1933,6 +1970,7 @@ function tick(dt){
    }
    if(run.charm===0&&(press.has('h')||p.pendingHeal)&&p.heal>=.999&&p.hp<hp()){p.pendingHeal=0;p.heal-=1;p.hp=min(hp(),p.hp+44);sfx('save');burst(2,p.x,Y-p.y-87,225)}
    if(press.has('q')||p.pendingArt){p.pendingArt=0;cast()}
+   else if(queued>0&&p.downStrike&&p.ground)queued=0;
    else if(queued>0&&p.st>=strikeCost()){
     p.dive=!p.ground&&(p.downStrike||held.has('s'));
     p.reversal=false;p.charged=p.heavy&&!p.dive;p.airStrike=!p.ground&&!p.dive;
@@ -3091,7 +3129,7 @@ function ambusher(e,dt,dist){
   sfx('strike')
  }
  const elapsed=e.t-e.wind;
- if(!e.touch&&elapsed>.045&&elapsed<(spring?.49:.27)&&dist<133&&(p.x-e.x)*e.dir>=-24&&abs(p.y-e.y)<114){
+ if(!e.touch&&elapsed>.045&&elapsed<(spring?.49:.27)&&dist<133&&(spring?(p.x-e.x)*e.dir>=-24&&abs(p.y-e.y)<114:horizontalReach(e,133,114))){
   e.touch=true;hurt(e,e.x,spring?17:14)
  }
  if(elapsed>(spring?.72:.55)){e.t=0;e.cd=spring?.86:.57}
@@ -3170,6 +3208,30 @@ function spendWatch(n,protect){
  if(known.length)tellParty('Overrun · '+known.map(i=>rooms[i].name).join(' / '));
  publish()
 }
+const targetSizes={whale:[118,260],hound:[68,95],bat:[46,90],shell:[65,172],cutpurse:[43,126],springheel:[43,126]};
+const normalSize=[47,164];
+// Sweep the space between the boots and the downward weapon tip. Resolve
+// before enemy attacks, with one damage budget across the fall and landing.
+function plungeSweep(old){
+ const id=run.look.weapon;
+ let tip;
+ for(const e of mobs){
+  if(!e.hp||!sameLayer(e)||p.contacts.has(e)||e.morph>0||abs(e.x-p.x)>240)continue;
+  const [width,height]=targetSizes[e.type]||normalSize;
+  if(old<e.y+height*.42||p.y>e.y+height+135)continue;
+  if(!tip){
+   const line=bladeLine(art,p,id,p.swing,age);
+   const scale=sizes[run.look.size];
+   const x=(id<3?line[2]:line[0])*p.dir*widths[run.look.frame]*scale;
+   const down=(id<3?-line[3]:line[1])*scale;
+   tip={x:clamp(x,-98,98),reach:clamp(down,0,135)}
+  }
+  const dx=e.x-p.x;
+  if(dx<min(0,tip.x)-width-6||dx>max(0,tip.x)+width+6||p.y-tip.reach>e.y+height)continue;
+  p.contacts.add(e);
+  wound(e,Math.round(forgedPower()*plunge[id][1]),Math.sign(dx)||p.dir,532,true)
+ }
+}
 // Sample the same grip and blade used for rendering. The contact window includes
 // the leading edge and recovery, with closer bodies intercepting first.
 function bladeSweep(before){
@@ -3186,7 +3248,7 @@ function bladeSweep(before){
   const [x,y,u,v]=bladeLine(art,p,id,at,age);
   for(const e of candidates){
    if(p.contacts.has(e))continue;
-   const [width,height]=({whale:[118,260],hound:[68,95],bat:[46,90],shell:[65,172],cutpurse:[43,126],springheel:[43,126]})[e.type]||[47,164];
+   const [width,height]=targetSizes[e.type]||normalSize;
    const r=width+(id===1?15:7),h=height*.5+11;
    const ax=(p.x+x*sx-e.x)/r,ay=(p.y+y*sy-e.y-height*.5)/h;
    const dx=(u-x)*sx/r,dy=(v-y)*sy/h;

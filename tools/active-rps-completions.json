@@ -172,6 +172,7 @@
     "460e018f1eade6617f7c645de634c94a5c60d59c2dbf665e595b0a0e10356a1e",
     "46220cc046d9a158bcfad0745a017e3100eda7c9a36f133f232b3b41a132e0c7",
     "46a2b6e339cbee87ecd28c3995d084d1224aaf00cacd0aea9a912d1090956932",
+    "474da360019661de552f4a77c0754fb94791443dcf01c86f22444bb863bd821a",
     "47676f83919bc77c07a49f710e18811c9628b09104e3f8e30e2ab34666bb8464",
     "4795b9831fd238d3a9ef33d052439e8c2786fb19c09721c2e38d3c9b2fd2b903",
     "47cdf21da25547f13e70bc4c2a5203577ec2e35ba1e74a91b639425277d90ddb",
@@ -1108,7 +1109,8 @@
     "rpnation.com-post:11461944": "rpnation.com:516886",
     "rpnation.com-post:11461959": "rpnation.com:516117",
     "rpnation.com-post:11456912": "rpnation.com:512074",
-    "roleplayerguild-post:5692416": "roleplayerguild.com:201691"
+    "roleplayerguild-post:5692416": "roleplayerguild.com:201691",
+    "roleplayerguild-post:5692985": "roleplayerguild.com:201345"
   },
   "completionPosts": {}
 }

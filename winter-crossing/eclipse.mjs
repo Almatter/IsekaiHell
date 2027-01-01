@@ -16,7 +16,7 @@ import {createVoices} from './watch-voice.mjs?v=35';
 import {defaults,arms,power,combo,chargedCombo,timing,plunge} from './eclipse-arms.mjs?v=25';
 import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=40';
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
-import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=26';
+import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=44';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
 import {captainMap} from './fleet-map.mjs?v=41';
 import {names} from './fleet.mjs?v=18';
@@ -2623,9 +2623,15 @@ function complete(companion){
   feats,badge:book.selected,falls:stats.falls,earned:stats.earned,lost:stats.lost,spent:stats.spent,upgrades:stats.upgrades,
   carried:companion?personal.carried??p.xp:h.carried,kills:h.kills,seed:run.seed,enemy:run.coven?'Vesra':'Drowned Executioner',
   choices:h.events.map(e=>tales[e.id][1]+'   /   '+(e.choice==null?'Passed':tales[e.id][3+2*e.choice]))};
+ record.finishedAt=Date.now();
+ record.stats=[...p.stats];record.route=[...road];
+ record.gear='Weapon '+gradeText(temper('weapon'))+' · Armor '+gradeText(temper('armor'))+' · Style '+gradeText(school().skill)+' · '+(charms[run.charm]?.[0]||'No charm');
+ record.arts=slotted().map(i=>{const a=current(i);return a.name+' '+gradeText(a.rank)}).join(' · ')||'No arts';
+ if(eligible(record))record.pending=true;
  for(const f of feats)grant(f);
  book.cards.unshift(record);selectedCard=0;fullCard=false;cardBack='won';persist();checkpoint();
  voices.reset();panel('won');
+ if(record.pending)void syncFinishes();
  if(r.fate==='defeat')return;
  if(r.fate==='home')playLine('ending',companion?hostLook:run.look);
  else elder(r.fate);
@@ -2677,7 +2683,7 @@ function extraPanel(id){
   const r=book.cards.find(a=>a.id===h.end.id);
   if(!r)return ['Daybreak','The shore answered',btn('title','Title')];
   if(r.fate==='defeat')return [r.title,'Game over   ◆   Last Stand','<h2>The beacon stayed dark.</h2><p>The Horde reached the army before the warning did.</p>'+breakdown(r)+btn('showCard','View chronicle')+btn('title','Title')];
-  return [r.title,rating(r)+'   ◆   '+fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+' falls</p>'+r.feats.map(i=>badge(i)).join('')+'<br>'+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
+  return [r.title,rating(r)+'   ◆   '+fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+' falls</p>'+r.feats.map(i=>badge(i)).join('')+'<br>'+posting(r)+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
  }
 }
 function vote(n){
@@ -2686,7 +2692,11 @@ function vote(n){
 }
 function extraAction(a){
  if(a==='board'){void leaderboard();return true}
- if(a==='submitRun'){void submitRun();return true}
+ if(a==='submitRun'||a==='recoverScores'){
+  const cards=a==='recoverScores'?book.cards:[book.cards[selectedCard]];
+  for(const r of cards)if(eligible(r)&&!r.published){r.pending=true;delete r.rejected}
+  persist();if(a==='recoverScores')void leaderboard();else void syncFinishes();return true
+ }
  if(a.startsWith('place-')){position=+a.slice(6);panel('board');return true}
  if(guest()&&['lens','lever'].includes(mode)&&(a==='play'||a.startsWith('out-'))){vote(+(a==='out-ashes'||a==='out-lever'));return true}
  if(a==='book'){if(mode!=='book'&&mode!=='card')bookBack=mode;panel('book')}
@@ -2962,25 +2972,62 @@ const rules='<h2>Scoring</h2><details><summary>How to earn 100 points</summary>'
 function breakdown(r){
  return '<h2>Execution · '+rating(r)+'</h2><p>'+Object.entries(points(r)).map(([k,v])=>k+' '+v+'/'+maximum[k]).join(' · ')+'</p><p>'+(r.lastStand?'Last Stand':'Standard')+' · Full pace bonus through '+par(r)+' min</p>'
 }
+function eligible(r){
+ return !slice&&r?.stages&&r.id&&!r.companion&&['home','lever','ashes'].includes(r.fate)
+}
+function posting(r){
+ if(!eligible(r))return r.companion?'<p>The host records the party’s finish.</p>':'';
+ const text=r.published?'Saved to the leaderboard as '+esc(r.published):r.rejected?'Score rejected. Your chronicle is saved here.':r.pending?'Waiting to sync · Your score will retry automatically.':'Share this earlier win publicly under your hero’s name.';
+ return '<div id="scoreSync" role="status"><p>'+text+'</p>'+(!r.published?btn('submitRun',r.pending||r.rejected?'Retry score':'Publish score'):'')+'</div>'
+}
 function entryForm(r){
- if(!r.stages)return '<p>Legacy chronicle</p>';if(r.companion||r.fate==='defeat')return breakdown(r);
- return breakdown(r)+(r.published?'<p>Submitted as '+esc(r.published)+'</p>':
- '<label>Public username <input id="entrant" minlength="2" maxlength="20" autocomplete="off" placeholder="2–20 characters"></label><p>Share your name and full card, including story choices, on the public leaderboard. One submission per crossing.</p>'+btn('submitRun','Submit score')+'<p id="result" role="status"></p>')
+ return !r.stages?'<p>Legacy chronicle</p>':breakdown(r)+posting(r)
 }
-async function submitRun(){
- const r=book.cards[selectedCard],username=$('#entrant').value.trim(),out=$('#result'),button=$('[data-id="submitRun"]');
- if(!/^[\p{L}\p{N}_ .-]{2,20}$/u.test(username)){out.textContent='Use 2–20 letters, numbers, spaces, dots, underscores or hyphens.';return}
- button.disabled=true;out.textContent='Submitting…';
- try{
-  const res=await fetch(finishURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,card:r}),signal:AbortSignal.timeout(10000)});
-  if(res.status===400){out.textContent='This chronicle could not be verified.';return}
-  if(!res.ok)throw Error();
-  const result=await res.json();r.published=username;persist();
-  out.textContent=result.listed?'This crossing is in the top 25.':'This crossing finished outside the top 25.'
- }catch{out.textContent='Could not reach the leaderboard. Try again.';button.disabled=false}
+function runDetails(r){
+ const info=[r.build,r.gear,r.arts,r.stats?.map((v,i)=>statNames[i]+' '+grades[v]).join(' · '),
+  r.stages+' stages · '+r.kills+' kills · '+r.quests+' side orders',
+  r.earned+' renown earned · '+r.spent+' spent · '+r.lost+' lost'];
+ return info.filter(Boolean).map(x=>'<p>'+esc(x)+'</p>').join('')
 }
+// The chronicle is also the durable outbox. A lost response can be retried
+// safely because the server stores a single row per crossing ID.
+let syncing=null,retryTimer,retryDelay=5000;
+function syncFinishes(){
+ if(syncing)return syncing;
+ clearTimeout(retryTimer);
+ if(!book.cards.some(r=>eligible(r)&&r.pending))return Promise.resolve();
+ syncing=flushFinishes().finally(()=>{
+  syncing=null;
+  if(book.cards.some(r=>eligible(r)&&r.pending)){
+   retryTimer=setTimeout(syncFinishes,retryDelay);retryDelay=min(120000,retryDelay*2)
+  }else retryDelay=5000
+ });
+ return syncing
+}
+async function flushFinishes(){
+ for(const r of book.cards.filter(r=>eligible(r)&&r.pending)){
+  // Send only the scorecard, never a save, invitation or browser identifier.
+  const name=String(r.name||'').replace(/[<>\x00-\x1f]/g,'').trim().slice(0,20)||'Soldier';
+  try{
+   const res=await fetch(finishURL,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({username:name,card:{...r,name}}),signal:AbortSignal.timeout(12000)});
+   if(res.status===400||res.status===413){r.rejected=true;delete r.pending}
+   else{
+    if(!res.ok)break;
+    const result=await res.json();
+    if(typeof result.listed!=='boolean')break;
+    r.published=result.username||name;delete r.pending;delete r.rejected
+   }
+   persist();
+   if((mode==='card'&&book.cards[selectedCard]===r)||(mode==='won'&&run.history.end?.id===r.id)){
+    const status=$('#scoreSync');if(status)status.outerHTML=posting(r)
+   }
+  }catch{break}
+ }
+}
+addEventListener('online',syncFinishes);
 async function leaderboard(){
- leaders=null;position=-1;panel('board');
+
+ leaders=null;position=-1;panel('board');await syncFinishes();
  try{
   const res=await fetch(finishURL,{signal:AbortSignal.timeout(10000)});
   if(!res.ok)throw Error();leaders=await res.json()
@@ -2989,8 +3036,10 @@ async function leaderboard(){
 }
 function standings(){
  const r=leaders?.[position]?.card;
+ const past=book.cards.filter(r=>eligible(r)&&!r.published&&!r.pending&&!r.rejected).length;
+ const recovery=past?'<p>Earlier victories on this browser can be posted with their hero names and story choices.</p>'+btn('recoverScores','Publish earlier wins ('+past+')'):'';
  const list=leaders===false?'Unavailable. '+btn('board','Try again'):!leaders?'Reading the rolls…':!leaders.length?'No finishes posted yet.':leaders.map(({username,score,card},i)=>'<div class="record">'+btn('place-'+i,(i+1)+' · '+esc(username),position===i)+'<div><b>'+rating(card)+'</b>'+card.party+' · '+elapsed(card.duration)+'</div></div>').join('');
- return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Submit a completed solo or host chronicle from Distinctions. Opening a card reveals story choices.</p>'+list)]
+ return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+runDetails(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Solo and co-op victories are recorded automatically under the host hero’s name. Cards include story choices.</p>'+recovery+list)]
 }
 
 function stampSnare(){
@@ -3493,7 +3542,7 @@ function regionHazard(dt,draw,mob=null){
  else if(t===2){if(!uActor.guard&&!protectedHere)drain(29)}
  else if(t===1?(!protectedHere||!uActor.ground):Math.abs((q*1.54+(Math.round((uActor.x-x+145)/49))*.27)%1*778-710+uActor.y)<96&&!protectedHere)hit(x,t===1?11:21)
 }
-init();panel('wake');
+init();panel('wake');void syncFinishes();
 let last=performance.now(),frames=0,mark=last,rosterTime=0;
 function frame(t){
  const dt=clamp((t-last)/1000,0,.06);last=t;const paused=stopped();if(!paused)age+=dt;else clear();

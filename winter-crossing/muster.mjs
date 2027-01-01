@@ -37,7 +37,7 @@ export function muster(scene,apply,look,existing,currentStats){
  <div class="stage"><div><small>${existing?'Character info &nbsp; / &nbsp; Equipment':'Winter Crossing &nbsp; / &nbsp; Kingdom'}</small><h1>${existing?'COLORS':'THE MUSTER'}</h1></div>
  <canvas id="model" width="820" height="800"></canvas><div id="views" class="tools"></div></div>
  <div class="paper"><div class="identity"><canvas id="face" width="443" height="443"></canvas>
- <label><small>Soldier’s name</small><input type="text" maxlength="20" autocomplete="off" spellcheck="false" id="soldier"><span class="badges" id="badges"></span></label></div>
+ <label><small>Soldier’s name${existing?'':' · Wins post publicly'}</small><input type="text" maxlength="20" autocomplete="off" spellcheck="false" id="soldier"><span class="badges" id="badges"></span></label></div>
  <div class="tabs"></div><div class="scroll"></div>
  <div class="bottom"><button data-id="cancel">Cancel</button><button data-do="reset">Reset</button><button class="gold" data-id="deploy">${existing?'Apply colors':'Begin crossing  ›'}</button></div></div></div>`;
  const el=k=>scene.querySelector(k),name=el('#soldier'),scroll=el('.scroll');

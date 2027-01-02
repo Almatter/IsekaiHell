@@ -1,9 +1,10 @@
+import {archive,epilogue,script as endingScript,reader} from './endings.mjs?v=48';
 import {keyboard} from './keybindings.mjs?v=45';
 import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=42';
 import {vitals,watchBell} from './watch-hud.mjs?v=41';
 import {buildTrails,skyStep} from './vertical.mjs?v=41';
 import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=46';
-import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=42';
+import {tales,awards,fame,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=42';
 import {paint,seal,badge,summary,missionRows,partyRows,accountText,fateText} from './watch-card.mjs?v=47';
 import {setupTouch,mobile} from './touch-controls.mjs?v=45';
 import {dialogueArt} from './dialogue-art.mjs?v=47';
@@ -50,6 +51,9 @@ const choices=['council','lens','lever','anchor'];
 function stopped(){
  return speaking||choices.includes(mode)||(guest()?hostFrozen:role==='host'&&[...visits.values()].some(v=>v.listening>performance.now()))
 }
+let reading=false,endingBack='endings',memory=null;
+const playback=reader(on=>{reading=on;levels()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)playback.stop()});
 let speaking=false,returnTo='title';
 const conversationAtlas={...art},dressSpeaker=wardrobe(conversationAtlas),still=dialogueArt(conversationAtlas);
 const voices=createVoices($('#speech'),v=>{speaking=v;levels()},(speaker,look)=>{
@@ -57,7 +61,7 @@ const voices=createVoices($('#speech'),v=>{speaking=v;levels()},(speaker,look)=>
  return still(speaker,look)
 });
 function levels(){
- sound.volume(mute?0:mix.Music*.01*(speaking?.33:1),mute?0:mix.Effects*.01);
+ sound.volume(mute?0:mix.Music*.01*((speaking||reading) ? .33 : 1),mute?0:mix.Effects*.01);
  voices.volume(mute?0:mix.Voice*.01)
 }
 function sfx(...args){if(!distant)sound.play(...args)}
@@ -615,7 +619,7 @@ function init(resume=false,look=fresh()){
  p.focus=focusMax();p.hp=min(hp(),checkpoint?.hp||hp());p.heal=min(cap(),checkpoint?.heal??cap());clock=checkpoint?.clock||0;hitCount=checkpoint?.hits||0;chain=fade=shake=freeze=noticeTime=wait=0;shots=[];drops=[];fx=[];mobs=[];rest=false;
  enter(run.home);stageTitle=3.2;
 }
-const front=id=>['practice','wake','title','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||['settings','manual','bindings'].includes(id)&&returnTo!=='pause';
+const front=id=>['practice','wake','title','endings','ending','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||['settings','manual','bindings'].includes(id)&&returnTo!=='pause';
 let session=null,invite=roomFromLink(location.href),role='',pending='',lobbyNote='',lobbyBack='title',round=0,netTime=0,remoteTarget='',guestShots=[];
 const players=new Map(),connected=new Set();
 const guest=()=>role==='guest';
@@ -928,7 +932,7 @@ function targetEnemy(e,dt){
 }
 
 function music(){
- sound.state(front(mode)?'lament':mode==='won'&&run.history.end?.fate!=='defeat'?'answer':mode!=='play'?'rest':zone===11&&!won(11)?'boss':['whitewater','below','hollow','anchorfall'][room.tier]);levels()
+ sound.state(mode==='ending'&&memory.fate!=='defeat'?'answer':front(mode)?'lament':mode==='won'&&run.history.end?.fate!=='defeat'?'answer':mode!=='play'?'rest':zone===11&&!won(11)?'boss':['whitewater','below','hollow','anchorfall'][room.tier]);levels()
 }
 
 const btn=(id,label,g=false)=>'<button data-id="'+id+'" class="'+(g?'gold':'')+'">'+label+'</button>';
@@ -976,6 +980,8 @@ function loadout(){
 }
 let creatorView;
 function panel(id){
+ if(mode==='ending')playback.stop();
+ if(id==='ending'&&run.history.end)voices.reset();
  if(slice&&['wake','title'].includes(id))id='practice';
  if(guest()&&hostFrozen&&choices.includes(mode)&&id==='play'&&!run.history.end)return;
  if(id==='play'&&!slotted().includes(school().selected))school().selected=slotted()[0]??0;
@@ -1006,7 +1012,7 @@ function panel(id){
  let head='Winter Crossing',tag='Isekai Hell   ◆   Kingdom',body='';
  if(id==='title'||id==='wake'){
   const buttons=id==='wake'?btn('title','Press start',true):
-   btn('start','Start game',true)+((save.run||save.visitor)?btn('resume','Continue'):'<button disabled>Continue</button>')+btn('coop','Co-op')+btn('book','Distinctions')+btn('board','Leaderboard')+btn('settings','Settings');
+   btn('start','Start game',true)+((save.run||save.visitor)?btn('resume','Continue'):'<button disabled>Continue</button>')+btn('coop','Co-op')+btn('book','Distinctions')+(book.cards.length?btn('endings','Endings'):'')+btn('board','Leaderboard')+btn('settings','Settings');
   scene.innerHTML='<section><small>Isekai Hell</small><h1>Winter<span>Crossing</span></h1><h2>The Hag’s Invasion</h2><nav>'+buttons+'</nav></section>';return
  }
  if(id==='replaceGuest'){head='New companion';body='<p>This replaces your saved companion and their solo progress when you join.</p>'+btn('visitor','Keep companion',true)+btn('confirmGuest','Replace companion')}
@@ -1088,6 +1094,10 @@ function panel(id){
  scene.classList.add('console','ui-'+id);if(id==='stats'&&age-restWave<.08)scene.classList.add('resting');
  scene.innerHTML='<section><small>'+tag+'</small><h1>'+head+'</h1>'+(session&&round>=0?'<span class="live">● Party live</span>':'')+body+'</section>';scene.scrollTop=0;if(id==='coop')lobbyStatus(lobbyNote);
  if(id==='bindings')keys.mount($('#bindings'));
+ if(id==='ending'){
+  const atlas={...art};wardrobe(atlas)(memory.look);
+  $('#memoryArt').getContext('2d').drawImage(dialogueArt(atlas)(memory.look.form,memory.look),0,0)
+ }
  if(id==='card')cardPreview();
  if(id==='board'&&leaders?.[position])cardPreview(leaders[position].card,true);
  if($('#fitted')){
@@ -1285,7 +1295,8 @@ addEventListener('keydown',e=>{
  const bound=mode==='play'||mode==='chart'?keys.press(e):null;
  if(mode==='wake'&&(k==='enter'||k===' ')){e.preventDefault();scene.click();return}
  if(bound==='t'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&session&&connected.size&&mode==='play'){e.preventDefault();openChat(true);return}
- if(mode==='board'&&k==='escape'){panel('title');return}
+ if(mode==='ending'&&k==='escape'){panel(endingBack);return}
+ if((mode==='board'||mode==='endings')&&k==='escape'){panel('title');return}
  if(k==='escape'&&['council','lens','lever','book','card','roster'].includes(mode)){panel(mode==='book'?bookBack:mode==='card'?cardBack:'play');return}
  if(k==='escape'&&['manual','bindings'].includes(mode)){panel('settings');return}
  if(k==='escape'&&mode==='settings'){panel(returnTo);return}
@@ -2526,7 +2537,7 @@ function report(){
  }).join('')+'</div></div>'
 }
 let deciding=null,ballots=new Map(),serial=0,seenSerial=-1;
-const elder=k=>voices.play(k,run.look,true);
+
 function publish(){
  serial++;
  if(role==='host')session.send({kind:'record',serial,h:run.history,coven:run.coven})
@@ -2664,6 +2675,7 @@ function complete(companion){
  record.vanguards=[...(h.fronts||[])];
  const event=h.events[0];
  record.passage=event.choice==null?tales[event.id][1]:tales[event.id][7+event.choice];
+ record.narrator=(companion?hostLook:run.look)?.form??run.look.form;
  record.finishedAt=Date.now();
  record.stats=[...p.stats];record.route=[...road];
  record.gear='Weapon '+gradeText(temper('weapon'))+' · Armor '+gradeText(temper('armor'))+' · Style '+gradeText(school().skill)+' · '+(charms[run.charm]?.[0]||'No charm');
@@ -2673,10 +2685,7 @@ function complete(companion){
  book.cards.unshift(record);selectedCard=0;fullCard=false;cardBack='won';persist();checkpoint();
  voices.reset();panel('won');
  if(record.pending)void syncFinishes();
- if(r.fate==='defeat')return;
- if(r.fate==='home')playLine('ending',companion?hostLook:run.look);
- else elder(r.fate);
- elder(r.account);elder(band[r.rank])
+ for(const {key,form} of endingScript(record))playLine(key,{...record.look,form})
 }
 function fieldReport(r){
  const party=partyRows(r),orders=missionRows(r);
@@ -2704,13 +2713,15 @@ function bookPage(){
  }).join('')+'</div><h2>Chronicles · This browser</h2>'+book.cards.map((r,i)=>btn('record-'+i,esc(r.name)+' · '+esc(r.title)+' · '+elapsed(r.duration))).join('')+btn(bookBack,'Back')
 }
 function extraPanel(id){
+ if(id==='endings')return archive(book.cards,btn);
+ if(id==='ending')return epilogue(memory,btn);
  if(id==='board')return standings();
  const h=run.history;
  if(id==='roster')return ['Party','Companions on the ice','<div class="honors">'+[...players.values()].map(o=>'<article>'+badge(o.badge)+'<h2>'+esc(o.look.name)+'</h2><small>'+esc(awards[o.badge]?.[0]||'Kingdom soldier')+'</small><p>'+esc(rooms[o.zone]?.name||'Crossing')+' · '+esc(o.p.hp?o.activity:'Fallen')+'</p><p>'+charmName(o.charm)+'</p><p>'+['HP','Stamina','Focus'].map((label,i)=>label+' '+Math.round(100*clamp(+o.bars[i]||0,0,1))+'%').join(' · ')+'</p></article>').join('')+'</div>'+btn('pause','Back')+btn('play','Return to ice')];
  if(id==='book')return ['Distinctions',book.owned.length+' / '+awards.length+'   ◆   Titles and badges',bookPage()];
  if(id==='card'){
   const r=book.cards[selectedCard];
-  return ['Chronicle','The Winter Watch','<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(r.title)+'</h2><p>'+esc(r.build)+'</p>'+fieldReport(r)+btn('detail',fullCard?'Compact card':'Show full run')+btn('png','Save PNG',true)+btn('copyText','Copy summary')+entryForm(r)+'<p id="copyNote" role="status"></p>'+btn(cardBack,'Back')+'</article></div>']
+  return ['Chronicle','The Winter Watch','<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(r.title)+'</h2><p>'+esc(r.build)+'</p>'+btn('readEnding','Revisit ending')+fieldReport(r)+btn('detail',fullCard?'Compact card':'Show full run')+btn('png','Save PNG',true)+btn('copyText','Copy summary')+entryForm(r)+'<p id="copyNote" role="status"></p>'+btn(cardBack,'Back')+'</article></div>']
  }
  if(id==='council'){
   const t=tales[deciding];
@@ -2728,8 +2739,8 @@ function extraPanel(id){
  if(id==='won'&&h.end){
   const r=book.cards.find(a=>a.id===h.end.id);
   if(!r)return ['Daybreak','The shore answered',btn('title','Title')];
-  if(r.fate==='defeat')return [r.title,'Game over   ◆   Last Stand','<h2>The beacon stayed dark.</h2><p>The Horde reached the army before the warning did.</p>'+breakdown(r)+btn('showCard','View chronicle')+btn('title','Title')];
-  return [r.title,rating(r)+'   ◆   '+fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+(r.falls===1?' death':' deaths')+'</p>'+fieldReport(r)+r.feats.map(i=>badge(i)).join('')+'<br>'+posting(r)+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
+  if(r.fate==='defeat')return [r.title,'Game over   ◆   Last Stand','<h2>The beacon stayed dark.</h2><p>The Horde reached the army before the warning did.</p>'+breakdown(r)+btn('readEnding','Revisit ending')+btn('showCard','View chronicle')+btn('title','Title')];
+  return [r.title,rating(r)+'   ◆   '+fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+(r.falls===1?' death':' deaths')+'</p>'+fieldReport(r)+r.feats.map(i=>badge(i)).join('')+'<br>'+posting(r)+btn('readEnding','Revisit ending')+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
  }
 }
 function vote(n){
@@ -2737,6 +2748,15 @@ function vote(n){
  for(const i of [0,1])$('#votes'+i).textContent=i===n?'Your vote · Host decides':''
 }
 function extraAction(a){
+ if(a==='closeEndings'){panel('title');return true}
+ if(a==='endings'){panel('endings');return true}
+ if(a==='readEnding'||/^ending-\d+$/.test(a)){
+  memory=mode==='won'?book.cards.find(r=>r.id===run.history.end.id):book.cards[mode==='card'?selectedCard:Number(a.slice(7))];
+  if(memory){endingBack=mode;panel('ending')}
+  return true
+ }
+ if(mode==='ending'&&a==='listen'){playback.listen(memory,mute?0:mix.Voice*.01);return true}
+ if(mode==='ending'&&a==='endingBack'){panel(endingBack);return true}
  if(a==='board'){void leaderboard();return true}
  if(a==='submitRun'||a==='recoverScores'){
   const cards=a==='recoverScores'?book.cards:[book.cards[selectedCard]];

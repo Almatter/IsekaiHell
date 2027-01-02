@@ -30,3 +30,22 @@ main.console.ui-bindings section{width:min(880px,88vw)}
 #bindings button[aria-pressed=true]{color:#031a31;background:#9eefff}
 #bindings [role=status]{grid-column:1/-1;min-height:1.5em;margin:6px 0;color:#ffda94}
 @media(max-width:760px){#bindings{grid-template-columns:1fr}}
+
+main.console:is(.ui-endings,.ui-ending) section{width:min(94vw,960px)}
+main.console:is(.ui-endings,.ui-ending) h1{font-size:clamp(26px,4vw,52px)}
+.memories,.epilogue{display:grid;gap:14px;margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+main .memories button{text-align:left;letter-spacing:normal;text-transform:none;padding:16px;margin:0;overflow-wrap:anywhere}
+.memories strong{display:block;font:700 24px Georgia;color:#ffda93;margin:6px 0}
+.epilogue{grid-template-columns:32% 1fr;align-items:center}
+#memoryArt{position:static;width:100%;height:auto;mask-image:linear-gradient(black 76%,transparent);pointer-events:none}
+main .epilogue p{max-width:52ch;width:auto;line-height:1.5}
+.epilogue [data-line]{padding-left:12px;border-left:2px solid #487593}
+.epilogue p.reading{border-color:#ffda93;color:#ffda93}
+.epilogue summary{cursor:pointer;color:#9ce3ff;margin-top:14px}
+#reading{display:block}
+@media(max-width:650px){
+ .epilogue{display:block}
+ #memoryArt{display:block;width:min(52vw,180px);margin:auto}
+}
+main.cover nav:has([data-id=endings]){margin-top:3vh}
+main.cover nav:has([data-id=endings]) button{padding-block:1vh;margin-block:.65vh}

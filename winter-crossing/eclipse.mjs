@@ -2,7 +2,7 @@ import {keyboard} from './keybindings.mjs?v=45';
 import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=42';
 import {vitals,watchBell} from './watch-hud.mjs?v=41';
 import {buildTrails,skyStep} from './vertical.mjs?v=41';
-import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=41';
+import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=46';
 import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=42';
 import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
 import {setupTouch,mobile} from './touch-controls.mjs?v=45';
@@ -19,7 +19,7 @@ import {drawSoldier,muzzleAtContact,bladeLine} from './eclipse-soldier.mjs?v=40'
 import {wardrobe,widths} from './eclipse-style.mjs?v=25';
 import {muster,technique,schools,training,vitality,fresh,suits,sizes} from './muster.mjs?v=44';
 import {disciplines,spell,mana,charms,equipState} from './disciplines.mjs?v=25';
-import {captainMap} from './fleet-map.mjs?v=41';
+import {captainMap} from './fleet-map.mjs?v=46';
 import {names} from './fleet.mjs?v=18';
 import {createSoundscape} from './audio.mjs?v=34';
 import {killRenown,upgradeCost,grades,statNames} from './progression.mjs';
@@ -27,7 +27,7 @@ const $=s=>document.querySelector(s),canvas=$('canvas'),sound=createSoundscape()
 let c=canvas.getContext('2d',{alpha:false}),forge;
 const art={},key='ih.eclipse.fleet.1',max=Math.max,min=Math.min,abs=Math.abs,clamp=(v,a,b)=>max(a,min(b,v));
 let n=0;
-await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars goblins floes sky lift vaults burnt wingstep'.split(' ').map(async k=>{
+await Promise.all('reach choir watch shores vents coven ruins witch whale fiend flame march beasts deck visages supports relics arts crossings beacon comrades collars goblins floes sky lift vaults wingstep'.split(' ').map(async k=>{
  const im=art[k]=new Image();im.src='./assets/eclipse/'+k+'.webp';await im.decode();$('#load').textContent='Preparing the crossing  ·  '+ ++n+' / 29';
 })).catch(e=>{$('#load').textContent='The crossing could not load. Check your connection and refresh.';throw e});
 await Promise.all(Object.entries({cuirasses:'eclipse/cuirasses',mantles:'eclipse/mantles',shelter:'eclipse/shelter',base:'arbalist-rig/arbalist-east',limbs:'wardrobe-limbs',grips:'eclipse/inventory',gloves:'eclipse/gloves',fuller:'eclipse/fuller',bolt:'crossbow-bolt'}).map(async([k,file])=>{
@@ -357,7 +357,7 @@ function resolve(){
 function doorway(){
  return room.doors.find(d=>!sealed(run.march,zone,d)&&abs(d.x-p.x)<105&&abs(d.y-p.y)<44);
 }
-const standingFire=()=>!!room.fire&&!run.march.lost.includes(zone);
+const standingFire=()=>!!room.fire;
 const smithHere=()=>standingFire()&&run.smith&&stock(run.march,zone)>0;
 const byFire=()=>standingFire()&&abs(p.x-room.fire)<190&&p.y>=0&&p.y<175;
 function discoveries(){
@@ -470,7 +470,7 @@ function interact(){
   if(run.march.rally?.zone===zone)run.march.rally={zone,x:room.fire,y:0};
   if(!stock(run.march,zone)){checkpoint();panel('stats');return true}
   run.march.uses[zone]=(run.march.uses[zone]||0)+1;
-  restCount=run.march.left;spendWatch(1,zone);run.loose={};run.safe=won(11)?[11]:[];
+  restCount=run.march.left;spendWatch(1);run.loose={};run.safe=won(11)?[11]:[];
   sectors.clear();charmChanged();
   for(const [id,v] of visits){transfer(id,zone,-1,true);v.camp=zone;v.shelter=true}
   enter(zone);restWave=age;rest=true;p.hp=hp();p.heal=cap();p.focus=focusMax();p.st=100;
@@ -603,7 +603,7 @@ function init(resume=false,look=fresh()){
  run.seed??=checkpoint?0:crypto.getRandomValues(new Uint32Array(1))[0]||1;
  const coven=resetRoad(run.seed);
  serial=0;seenSerial=-1;deciding=null;lastSpeech=null;
- run.march??=march(run.seed,road,rooms);updateMarch(run.march,road);
+ run.march??=march(road);updateMarch(run.march,road);
  run.history??=itinerary(run.seed,road,rooms,beacons,!!checkpoint);
  layout();
  run.coven??=coven;run.paid??=[];run.litFire??=run.cleared.includes(11)?beacons.slice():[];run.loose??={};run.caches??=[];run.look??=fresh();run.look.weapon??=0;run.look.size??=0;run.look.armor??=suits.indexOf(schools[run.look.kit][4]);equipState(run);
@@ -690,7 +690,7 @@ function inSector(i,fn){
 }
 function transfer(id,i,from,revive=false){
  const visit=visits.get(id),door=rooms[i].doors.find(d=>d.to===from)??(from<0&&run.march.rally?.zone===i?run.march.rally:null);
- Object.assign(visit,{skyFailed:false,skyStart:0,zone:i,shelter:false,x:door?.x??(!run.march.lost.includes(i)&&rooms[i].fire||260),y:door?.y??0,revive,round:visit.round+1});
+ Object.assign(visit,{skyFailed:false,skyStart:0,zone:i,shelter:false,x:door?.x??(rooms[i].fire||260),y:door?.y??0,revive,round:visit.round+1});
  players.delete(id)
 }
 function returnToCamp(){
@@ -841,7 +841,7 @@ function receiveParty(m,id){
   }
   if(m.kind==='secret'&&Number.isInteger(m.i)&&room.shafts?.[m.i]&&abs(actor.x-room.shafts[m.i].stash)<165&&abs(actor.y-room.depthFloor)<65)retrieve(m.i);
   if(m.kind==='findCharm'&&[16,17].includes(zone)&&abs(actor.x-(right-655))<170&&actor.y<80)foundCharm(zone===16?1:2);
-  if(m.kind==='wearCharm'&&standingFire()&&(visit.camp??run.camp)===zone&&won(zone)&&abs(actor.x-room.fire)<190&&actor.y>=0&&actor.y<175&&Number.isInteger(m.index)){
+  if(m.kind==='wearCharm'&&Number.isInteger(m.index)){
    setCharm(m.index,visit);visit.charmsSent=-1
   }
   if(m.kind==='ring'&&(room.tier===2||zone===11)){
@@ -1199,7 +1199,6 @@ function handleMenu(e){
   panel('smith');return
  }
  if(mode==='kit'&&kitPage===2&&(a==='unequipCharm'||/^charm[012]$/.test(a))){
-  if(!atCamp())return;
   const index=a==='unequipCharm'?-1:+a.at(-1);
   if(guest())session.send({kind:'wearCharm',round,index});
   else{setCharm(index);checkpoint()}
@@ -2356,10 +2355,6 @@ function render(){
  mist.addColorStop(0,'#ffffff00');mist.addColorStop(1,zone===30?'#c7ccff00':['#c7ccff60','#56e0e444','#ecd8ff4d','#ff98662e'][room.tier]);c.fillStyle=mist;c.fillRect(0,235,W,Y-235);
  if(room.fire){
   const x=room.fire-cam;
-  if(!standingFire()){
-   c.drawImage(art.burnt,x-388,Y-274,776,291);
-   text('OVERRUN',x,Y-241,15,'#ffe0c9','center')
-  }else
   if(x>-450&&x<W+450){
    c.save();if(!stock(run.march,zone))c.filter='saturate(.24) brightness(.65)';
    c.drawImage(art.shelter,x-435,Y-560,870,580);c.restore();
@@ -2913,15 +2908,15 @@ function fieldNotes(){
  return notes.length?'<details class="fieldnotes"><summary>Field notes · '+notes.length+'</summary>'+notes.map(([,title,note])=>'<h2>'+title+'</h2><p>'+note+'</p>').join('')+'</details>':''
 }
 function healingPage(){
- const rows=wearers(),camp=atCamp();
+ const rows=wearers();
  const choices=charmPool().map(i=>{
   const holders=rows.filter(r=>r[1]===i).map(r=>esc(r[0])).join(', ');
-  const active=run.charm===i,can=camp&&!active&&assignable(i,rows);
+  const active=run.charm===i,can=!active&&assignable(i,rows);
   return '<article><button data-id="charm'+i+'" '+(can?'':'disabled')+' class="'+(active?'gold':'')+'">'+(active?'Wearing · ':'')+charmName(i)+'</button><p>'+(i===0?charms[i][1].replace('Use H',mobile.matches?'Tap Heal':'Use '+esc(keys.label('h'))):charms[i][1])+'</p><small>'+(holders?'Worn by '+holders:'Available')+'</small></article>'
  }).join('');
  const summary=rows.map(([name,i])=>'<p>'+esc(name)+' · '+charmName(i)+'</p>').join('');
- return split('<h2>Healing charms · One slot</h2>'+(choices||'<p>No charms recovered.</p>')+(camp&&run.charm>=0?btn('unequipCharm','Return charm'):''),
- '<h2>'+(rows.length>1?'Party assignments':'Equipped')+'</h2>'+summary+'<p>'+(camp?'Return a charm to let someone else take it.':'Change charms at a shelter.')+'</p>'+(rows.length>1?'<p>Each hero has a personal Watch reliquary. Passive charms are shared, with one wearer each.</p>':'')+fieldNotes())
+ return split('<h2>Healing charms · One slot</h2>'+(choices||'<p>No charms recovered.</p>')+(run.charm>=0?btn('unequipCharm','Return charm'):''),
+ '<h2>'+(rows.length>1?'Party assignments':'Equipped')+'</h2>'+summary+'<p>Switch to any available charm here. Switching does not refill charges.</p>'+(rows.length>1?'<p>Each hero has a personal Watch reliquary. Passive charms are shared, with one wearer each.</p>':'')+fieldNotes())
 }
 
 const finishURL='https://winter-crossing-honors.handy-staircase.workers.dev/finishes';
@@ -2940,8 +2935,8 @@ const glossary='<h2>Glossary</h2>'+[
  ]],
  ['Horde, shelters and death',[
   ['Watch','One unit of time on the Horde clock. A portal crossing, death or supplied rest costs one watch. The clock does not tick while you explore.'],
-  ['Horde','Enemies grow tougher as the count falls. Shelters can be overrun and lost permanently. At zero the invasion reaches full strength.'],
-  ['Shelter','A checkpoint with three supplied rests. Resting replenishes resources and resets enemies. A depleted shelter still offers training and loadout changes without spending a watch. The smith moves on.'],
+  ['Horde','Enemies grow tougher as the count falls. At zero the invasion reaches full strength.'],
+  ['Shelter','Each shelter supplies three rests. Respawning costs no supplies. Resting replenishes resources and resets enemies. A depleted shelter still offers training and loadout changes without spending a watch. The smith moves on.'],
   ['Sky relay','Land on the first fragile platform at either end and reach the far bank without touching other ground. One attempt per visit. Success pays for the party’s next portal trip that would cost a watch. Each bridge pays once per run.'],
   ['Death','Unspent renown is lost. Training remains. Standard runs allow retries. In Last Stand, losing the host or solo hero in the final battle ends the run.']
  ]],
@@ -2951,7 +2946,7 @@ const glossary='<h2>Glossary</h2>'+[
   ['MP','Focus fuels weapon arts and some class techniques. Intelligence increases focus and art damage. Basic hits restore focus.'],
   ['Guard and stagger','An ordinary guard admits some damage. A perfect guard can interrupt an attacker. Stagger briefly prevents an enemy from acting.'],
   ['Pressure plates and vents','Terrain affects pursuers as well as heroes. A triggered trap can break a guard or interrupt a dodge.'],
-  ['Healing charm','In co-op, everyone starts with a charged Watch reliquary. It heals 44 HP and recharges on hits. Swap it for a passive charm at a shelter. Solo heroes recover their own reliquary on the ice.']
+  ['Healing charm','In co-op, everyone starts with a charged Watch reliquary. It heals 44 HP and recharges on hits. Switch charms anytime in Character info → Healing. Solo heroes recover their own reliquary on the ice.']
  ]],
  ['Training and equipment',[
   ['Renown','Earned in combat and from orders. It pays for training and forging. Death costs the balance you still hold.'],
@@ -3249,18 +3244,11 @@ function travelWatch(){
  if(run.march.freeTrips>0){run.march.freeTrips--;tellParty('Sky relay · No watch spent');return}
  spendWatch(1)
 }
-function spendWatch(n,protect){
+function spendWatch(n){
  if(slice||guest()||won(11))return;
- const m=run.march;
- const before=m.left,gone=advance(m,n,protect);
- if(restCount===null)announceMarch(before,m.left);
- if(!gone.length)return;
- const fallback=run.march.rally?.zone??[...run.seen].reverse().find(i=>rooms[i]?.fire&&!m.lost.includes(i)&&won(i))??0;
- if(gone.includes(run.home)||gone.includes(run.camp))run.home=run.camp=fallback;
- for(const v of visits.values())if(gone.includes(v.camp))v.camp=fallback;
- const known=gone.filter(i=>m.shelters.includes(i));
- if(known.length)tellParty('Overrun · '+known.map(i=>rooms[i].name).join(' / '));
- publish()
+ const m=run.march,before=m.left;
+ advance(m,n);
+ if(restCount===null)announceMarch(before,m.left)
 }
 const targetSizes={whale:[118,260],hound:[68,95],bat:[46,90],shell:[65,172],cutpurse:[43,126],springheel:[43,126]};
 const normalSize=[47,164];

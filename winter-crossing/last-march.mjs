@@ -1,17 +1,12 @@
-// Stored on the host world. Seeded order is shared by saves and visiting heroes.
-export function march(seed,road,rooms){
- const order=road.filter(i=>i!==11&&rooms[i].fire);
- let x=(seed^0xb5da19f7)>>>0;
- for(let n=order.length-1;n>0;n--){
-  x=(Math.imul(1664525,x)+1013904223)>>>0;
-  const j=Math.floor((n+1)*x/4294967296);
-  [order[n],order[j]]=[order[j],order[n]]
- }
+// Each shelter has its own supplies, independent of the Horde clock.
+export function march(road){
  const legs=road.length-1,limit=legs*3;
- return {limit,left:limit,order,uses:{},lost:[],secrets:[],shelters:[],legs,paidLegs:[]}
+ return {limit,left:limit,uses:{},secrets:[],shelters:[],legs,paidLegs:[]}
 }
-// Carry the watches already spent into the new budget without reviving lost shelters.
 export function updateMarch(m,road){
+ // Reopen previously overrun shelters with their remaining supplies.
+ delete m.lost;
+ delete m.order;
  if(m.legs!=null)return;
  m.legs=road.length-1;
  const spent=m.limit-m.left;
@@ -34,33 +29,14 @@ export function crossingCost(m,traveller,road,from,to){
 }
 export const stock=(m,i)=>Math.max(0,3-(m.uses[i]||0));
 export const danger=m=>Math.min(4,Math.floor(4*(m.limit-m.left)/m.limit));
-export function forecast(m){
- const i=m.lost.length;
- if(i>=m.order.length)return null;
- // The direct route plus a supplied rest at each shelter is safe.
- const first=m.limit-m.legs-m.order.length-1;
- return {id:m.order[i],at:Math.floor(first*(m.order.length-i)/m.order.length)}
-}
-export function advance(m,n,protect){
- m.left=Math.max(0,m.left-n);
- let next=forecast(m);
- const gone=[];
- while(next&&m.left<=next.at){
-  if(next.id===protect){
-   const k=m.lost.length;
-   if(k+1>=m.order.length)break;
-   [m.order[k],m.order[k+1]]=[m.order[k+1],m.order[k]]
-  }
-  const id=m.order[m.lost.length];
-  gone.push(id);m.lost.push(id);next=forecast(m)
- }
- return gone
+export function advance(m,n){
+ m.left=Math.max(0,m.left-n)
 }
 export function report(m,rooms){
  const known=m.shelters||[];
  const entries=known.map(i=>{
   const n=stock(m,i);
-  return '<div>'+rooms[i].name+' · '+(m.lost.includes(i)?'Overrun':n?n+(n===1?' rest':' rests'):'Training only')+'</div>'
+  return '<div>'+rooms[i].name+' · '+(n?n+(n===1?' rest':' rests'):'Training only')+'</div>'
  });
  return '<article><h2>'+(m.left?'Horde · '+m.left+(m.left===1?' watch left':' watches left'):'The Horde has arrived')+'</h2><p>Crossing, death or supplied rest · 1 watch each</p>'+(m.freeTrips?'<p>Sky relay · Free crossings remaining: '+m.freeTrips+'</p>':'')+'<h2>Discovered shelters</h2>'+(entries.join('')||'<p>None discovered</p>')+'</article>'
 }

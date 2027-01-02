@@ -38,7 +38,8 @@ export function dialogueArt(art){
   ctx.drawImage(gear,left,300,720*breadth,486);
   // Use the exact dyed frontal head from the equipped hero. Tuck the chin
   // into the front fold while keeping the rear collar behind the hair.
-  const offset=[10,4,3,1][look.form];
+  // Align each chin with the scarf seam, independent of hair volume.
+  const offset=[-33,-31,-7,-34][look.form];
   ctx.drawImage(art.body.front,385-233+offset,3,466,466);
   ctx.save();ctx.translate(left,300);ctx.scale(breadth,1);
   ctx.beginPath();ctx.moveTo(220,81);ctx.lineTo(363,153);ctx.lineTo(503,83);

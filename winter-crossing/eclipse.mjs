@@ -4,9 +4,9 @@ import {vitals,watchBell} from './watch-hud.mjs?v=41';
 import {buildTrails,skyStep} from './vertical.mjs?v=41';
 import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=46';
 import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=42';
-import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
+import {paint,seal,badge,summary,missionRows,partyRows,accountText,fateText} from './watch-card.mjs?v=47';
 import {setupTouch,mobile} from './touch-controls.mjs?v=45';
-import {dialogueArt} from './dialogue-art.mjs?v=25';
+import {dialogueArt} from './dialogue-art.mjs?v=47';
 import {quests} from './watch-story.mjs?v=41';
 import {rating,points,maximum,par} from './standing.mjs?v=25';
 import {descent,rooms,road,active,routes,contracts,beacons,roll} from './expedition.mjs?v=31';
@@ -744,7 +744,14 @@ function receiveParty(m,id){
   partyHero(guest()?m.player:id,m);
   if(!guest()){
    const name=players.get(id)?.look.name;
-   if(name&&name!==visit.name){visit.name=name;charmChanged()}
+   if(name&&!visit.name&&!run.history.end){
+    visit.name=name;
+    // Retain departed allies in the run. Reuse an inactive slot on reconnect.
+    const allies=run.history.allies??=[];
+    let slot=allies.findIndex((a,i)=>a.name===name&&![...visits.values()].some(v=>v.slot===i));
+    if(slot<0)slot=allies.push({name,falls:visit.deaths||0})-1;
+    visit.slot=slot;charmChanged()
+   }
    m.charm=visit.charm
   }
   if(!guest())for(const peer of connected)if(peer!==id)session.send({...m,player:id},peer);
@@ -824,7 +831,9 @@ function receiveParty(m,id){
  }
  const actor=players.get(id)?.p;
  if(m.kind==='fell'&&visit.fallenRound!==visit.round){
-  visit.fallenRound=visit.round;spendWatch(1);checkpoint();return
+  visit.fallenRound=visit.round;visit.deaths=(visit.deaths||0)+1;
+  if(run.history.allies?.[visit.slot])run.history.allies[visit.slot].falls++;
+  spendWatch(1);checkpoint();return
  }
  if(m.kind==='revive'){transfer(id,visit.camp??run.camp??0,-1,true);return}
  if(!actor?.hp||stopped())return;
@@ -2650,6 +2659,11 @@ function complete(companion){
   feats,badge:book.selected,falls:stats.falls,earned:stats.earned,lost:stats.lost,spent:stats.spent,upgrades:stats.upgrades,
   carried:companion?personal.carried??p.xp:h.carried,kills:h.kills,seed:run.seed,enemy:run.coven?'Vesra':'Drowned Executioner',
   choices:h.events.map(e=>tales[e.id][1]+'   /   '+(e.choice==null?'Passed':tales[e.id][3+2*e.choice]))};
+ if(h.allies?.length)record.members=[{name:(companion?hostLook:run.look)?.name||'Host',falls:h.falls},...h.allies.map(({name,falls})=>({name,falls}))];
+ record.orders=orderFlags();
+ record.vanguards=[...(h.fronts||[])];
+ const event=h.events[0];
+ record.passage=event.choice==null?tales[event.id][1]:tales[event.id][7+event.choice];
  record.finishedAt=Date.now();
  record.stats=[...p.stats];record.route=[...road];
  record.gear='Weapon '+gradeText(temper('weapon'))+' · Armor '+gradeText(temper('armor'))+' · Style '+gradeText(school().skill)+' · '+(charms[run.charm]?.[0]||'No charm');
@@ -2663,6 +2677,11 @@ function complete(companion){
  if(r.fate==='home')playLine('ending',companion?hostLook:run.look);
  else elder(r.fate);
  elder(r.account);elder(band[r.rank])
+}
+function fieldReport(r){
+ const party=partyRows(r),orders=missionRows(r);
+ return (party.length?'<h2>Party · Deaths</h2>'+party.map(s=>'<p>'+esc(s)+'</p>').join(''):'')+
+  (orders.length?'<details><summary>Side missions · '+r.quests+' / 5</summary>'+orders.map(o=>'<p>'+esc(o.title)+' · '+esc(o.status)+'</p>').join('')+'</details>':'')
 }
 function cardPreview(r=book.cards[selectedCard],full=fullCard){
  const atlas={...art};
@@ -2691,7 +2710,7 @@ function extraPanel(id){
  if(id==='book')return ['Distinctions',book.owned.length+' / '+awards.length+'   ◆   Titles and badges',bookPage()];
  if(id==='card'){
   const r=book.cards[selectedCard];
-  return ['Chronicle','The Winter Watch','<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(r.title)+'</h2><p>'+esc(r.build)+'</p>'+btn('detail',fullCard?'Hide story details':'Include story details')+btn('png','Save PNG',true)+btn('copyText','Copy summary')+entryForm(r)+'<p id="copyNote" role="status"></p>'+btn(cardBack,'Back')+'</article></div>']
+  return ['Chronicle','The Winter Watch','<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(r.title)+'</h2><p>'+esc(r.build)+'</p>'+fieldReport(r)+btn('detail',fullCard?'Compact card':'Show full run')+btn('png','Save PNG',true)+btn('copyText','Copy summary')+entryForm(r)+'<p id="copyNote" role="status"></p>'+btn(cardBack,'Back')+'</article></div>']
  }
  if(id==='council'){
   const t=tales[deciding];
@@ -2710,7 +2729,7 @@ function extraPanel(id){
   const r=book.cards.find(a=>a.id===h.end.id);
   if(!r)return ['Daybreak','The shore answered',btn('title','Title')];
   if(r.fate==='defeat')return [r.title,'Game over   ◆   Last Stand','<h2>The beacon stayed dark.</h2><p>The Horde reached the army before the warning did.</p>'+breakdown(r)+btn('showCard','View chronicle')+btn('title','Title')];
-  return [r.title,rating(r)+'   ◆   '+fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+' falls</p>'+r.feats.map(i=>badge(i)).join('')+'<br>'+posting(r)+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
+  return [r.title,rating(r)+'   ◆   '+fame[r.rank]+'   ◆   '+r.party,'<h2>'+fateText(r)+'</h2>'+accountText(r)+'<p>'+elapsed(r.duration)+' · '+r.carried+' renown carried · '+r.falls+(r.falls===1?' death':' deaths')+'</p>'+fieldReport(r)+r.feats.map(i=>badge(i)).join('')+'<br>'+posting(r)+btn('showCard','Share chronicle',true)+btn('book','Distinctions')+btn('title','Title')]
  }
 }
 function vote(n){
@@ -2921,6 +2940,11 @@ function healingPage(){
 
 const finishURL='https://winter-crossing-honors.handy-staircase.workers.dev/finishes';
 let leaders,position=-1;
+// Preserve individual patrol and trial results even when only half an order was completed.
+function orderFlags(){
+ return [...quests.map(q=>won(q.id)),!!run.history.sideDone,won(29),won(30)]
+  .reduce((bits,done,i)=>bits|(Number(done)<<i),0)
+}
 function questCredits(){
  return quests.filter(q=>won(q.id)&&(q.id!==13||won(29))&&(q.id!==15||won(30))).length+Number(!!run.history.sideDone)
 }
@@ -3039,7 +3063,7 @@ function standings(){
  const past=book.cards.filter(r=>eligible(r)&&!r.published&&!r.pending&&!r.rejected).length;
  const recovery=past?'<p>Earlier victories on this browser can be posted with their hero names and story choices.</p>'+btn('recoverScores','Publish earlier wins ('+past+')'):'';
  const list=leaders===false?'Unavailable. '+btn('board','Try again'):!leaders?'Reading the rolls…':!leaders.length?'No finishes posted yet.':leaders.map(({username,score,card},i)=>'<div class="record">'+btn('place-'+i,(i+1)+' · '+esc(username),position===i)+'<div><b>'+rating(card)+'</b>'+card.party+' · '+elapsed(card.duration)+'</div></div>').join('');
- return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+runDetails(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Solo and co-op victories are recorded automatically under the host hero’s name. Cards include story choices.</p>'+recovery+list)]
+ return ['Leaderboard','Top 25   ◆   Faster time breaks ties',btn('title','Title')+(r?'<div class="folio"><canvas id="recordArt"></canvas><article><h2>'+esc(leaders[position].username)+'</h2>'+breakdown(r)+runDetails(r)+'<p>'+esc(summary(r,true)).replaceAll('\n','<br>')+'</p>'+btn('place--1','All finishes')+'</article></div>':'<p>Solo and co-op victories are recorded automatically under the host hero’s name. Cards include party hero names, deaths, side missions and story choices.</p>'+recovery+list)]
 }
 
 function stampSnare(){

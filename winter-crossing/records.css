@@ -1,11 +1,13 @@
-main.console:is(.ui-card,.ui-book,.ui-council,.ui-lever,.ui-lens,.ui-won) section{width:min(92vw,1050px);max-width:none;padding-bottom:60px}
+main.console:is(.ui-board,.ui-card,.ui-book,.ui-council,.ui-lever,.ui-lens,.ui-won) section{width:min(92vw,1050px);max-width:none;padding-bottom:60px}
 main.console:is(.ui-book,.ui-card,.ui-won,.ui-council) h1{font-size:clamp(24px,4vw,60px)}
 .honors,.folio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 .honors article,.folio article{border:1px solid #567992;padding:15px;background:linear-gradient(130deg,#13283eed,#070d1beb);border-left:3px solid #71889d}
 .honors .earned{border-left-color:#ffd487}
 .medal{height:52px;width:52px;margin:0 10px 4px 0;vertical-align:middle}
 .honors svg{float:left;opacity:.48}.earned svg{opacity:1}
-#recordArt{position:static;display:block;width:auto;height:auto;max-height:68vh;max-width:100%;margin:auto}
+#recordArt{position:static;display:block;width:100%;height:auto;max-height:none;max-width:100%;margin:0 auto}
+.folio{align-items:start}.folio article{overflow-wrap:anywhere}.folio summary{cursor:pointer;color:#ffdc9e;padding:10px 0}
+@media(max-width:700px){.folio{grid-template-columns:minmax(0,1fr)}.folio article{grid-row:1}}
 #partyChat{position:fixed;left:auto;right:72px;top:8px;bottom:auto;z-index:5;text-align:right;pointer-events:none}
 #partyChat *{pointer-events:auto;touch-action:pan-y}
 #partyChat button{margin:0;padding:9px;font-size:11px}

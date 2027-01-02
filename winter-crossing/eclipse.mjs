@@ -1,10 +1,11 @@
+import {keyboard} from './keybindings.mjs?v=45';
 import {canReachTower,planFront,linkStory,towerPlan,intelligence,routeKey,sealed,concealed,briefing} from './front.mjs?v=42';
 import {vitals,watchBell} from './watch-hud.mjs?v=41';
 import {buildTrails,skyStep} from './vertical.mjs?v=41';
 import {march,stock,danger,updateMarch,crossingCost,advance,report as marchReport} from './last-march.mjs?v=41';
 import {tales,awards,fame,band,reach,itinerary,verdict,esc,elapsed} from './crossing-record.mjs?v=42';
 import {paint,seal,badge,summary,accountText,fateText} from './watch-card.mjs?v=31';
-import {setupTouch,mobile} from './touch-controls.mjs?v=24';
+import {setupTouch,mobile} from './touch-controls.mjs?v=45';
 import {dialogueArt} from './dialogue-art.mjs?v=25';
 import {quests} from './watch-story.mjs?v=41';
 import {rating,points,maximum,par} from './standing.mjs?v=25';
@@ -42,6 +43,7 @@ const slice=trialKey==='ice'?29:trialKey==='sky'?30:0;
 let save={};try{save=JSON.parse(localStorage.getItem(key))||{}}catch{}
 let low=!!save.low,show=!!save.show,mute=!!save.mute;
 function persist(){if(slice)return;try{localStorage.setItem(key,JSON.stringify({...save,low,show,mute}))}catch{}}
+const keys=keyboard(save.keys,layout=>{save.keys=layout;persist()});
 const mix=save.mix??={Music:55,Effects:67,Voice:90};
 let hostFrozen=false;
 const choices=['council','lens','lever','anchor'];
@@ -133,7 +135,11 @@ function receipt(icon,label,detail){
  if(pickups.length>4)pickups.pop()
 }
 const charmIcons=[14,19,21];
-const cap=()=>run.charms.includes(0)?(won(14)?2:1):0;
+// The party issues a personal cup. Keep the story pickup and solo unlock separate.
+const cap=()=>session||run.charms.includes(0)?(won(14)?2:1):0;
+const charmPool=()=>session&&!run.charms.includes(0)?[0,...run.charms]:run.charms;
+let previousCharm=-1;
+const soloCharm=()=>run.charm===0&&!run.charms.includes(0)?previousCharm:run.charm;
 function bounty(){
  if(guest())return;
  for(const task of contracts)if(task.id===zone&&run[task.field].includes(zone)&&!run.paid.includes(zone)){
@@ -314,7 +320,7 @@ function unlock(key,id){
  if(run[key].includes(id))return;
  run[key].push(id);
  if(key==='charms'){
-  if(run.charms.length===1)run.charm=id;
+  if(run.charms.length===1&&run.charm<0)run.charm=id;
   if(id===0)p.heal=cap()
  }
  receipt(key==='charms'?charmIcons[id]:22,key==='charms'?charms[id][0]:key==='weapons'?arms[id][0]:suits[id]+' armor','Recovered')
@@ -465,7 +471,7 @@ function interact(){
   if(!stock(run.march,zone)){checkpoint();panel('stats');return true}
   run.march.uses[zone]=(run.march.uses[zone]||0)+1;
   restCount=run.march.left;spendWatch(1,zone);run.loose={};run.safe=won(11)?[11]:[];
-  sectors.clear();reconcileCharms(true);
+  sectors.clear();charmChanged();
   for(const [id,v] of visits){transfer(id,zone,-1,true);v.camp=zone;v.shelter=true}
   enter(zone);restWave=age;rest=true;p.hp=hp();p.heal=cap();p.focus=focusMax();p.st=100;
   checkpoint();sfx('save');panel('stats');return true;
@@ -582,7 +588,7 @@ function release(a){
 let p,mobs,shots,fx,drops,zone,left,right,cam,mode,shake,freeze,age=0,chain,fade,notice,noticeTime,queued,wait,wave,clock=0,fps=0,hitCount;
 const held=new Set(),press=new Set();
 const scene=$('main'),menu=$('#menu'),touch=$('#touch');
-function clear(){controls.reset();if(p)p.pendingArt=p.pendingHeal=p.evade=p.buffer=p.charge=0;held.clear();press.clear();queued=0;document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
+function clear(){keys.clear();controls.reset();if(p)p.pendingArt=p.pendingHeal=p.evade=p.buffer=p.charge=0;held.clear();press.clear();queued=0;document.querySelectorAll('.down').forEach(b=>b.classList.remove('down'))}
 const focusMax=()=>mana(p.stats)+(run.look.armor===2?30:0);
 const hp=()=>vitality(p.stats,run.look.kit,run.look.armor),cost=i=>upgradeCost(p.stats[i]);
 function spawn(type,x){
@@ -609,13 +615,14 @@ function init(resume=false,look=fresh()){
  p.focus=focusMax();p.hp=min(hp(),checkpoint?.hp||hp());p.heal=min(cap(),checkpoint?.heal??cap());clock=checkpoint?.clock||0;hitCount=checkpoint?.hits||0;chain=fade=shake=freeze=noticeTime=wait=0;shots=[];drops=[];fx=[];mobs=[];rest=false;
  enter(run.home);stageTitle=3.2;
 }
-const front=id=>['practice','wake','title','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||['settings','manual'].includes(id)&&returnTo!=='pause';
+const front=id=>['practice','wake','title','board','restart','create','coop','visitor','characters','replaceGuest','retryJoin'].includes(id)||['settings','manual','bindings'].includes(id)&&returnTo!=='pause';
 let session=null,invite=roomFromLink(location.href),role='',pending='',lobbyNote='',lobbyBack='title',round=0,netTime=0,remoteTarget='',guestShots=[];
 const players=new Map(),connected=new Set();
 const guest=()=>role==='guest';
 function leaveParty(){
  openChat(false);log.replaceChildren();bubbles.clear();
  if(guest()&&round>=0)checkpoint();
+ if(role==='host'&&!run.charms.includes(0)){run.charm=soloCharm();p.heal=0}
  hostFrozen=false;visits.clear();sectors.clear();guestBase=guestLook=null;
  const old=session;session=null;role=pending='';invite=null;
  connected.clear();players.clear();guestShots=[];old?.close();
@@ -642,10 +649,10 @@ function startParty(kind,key,retry=false){
    opened(id){
     connected.add(id);lobbyStatus('Connected · '+connected.size);
     if(guest()){session.send({kind:'ready'});lobbyStatus('Joining the party…')}
-    else{run.history.party=true;visits.set(id,{earned:0,zone,round:1,x:p.x,y:p.y,charm:-1,fresh:true});reconcileCharms();say('Companion joined')}
+    else{run.history.party=true;visits.set(id,{earned:0,zone,round:1,x:p.x,y:p.y,charm:0});charmChanged();say('Companion joined')}
    },
    receive(packet,id){if(session===roomLink)receiveParty(packet,id)},
-   disconnected(id){connected.delete(id);players.delete(id);visits.delete(id);if(!guest())reconcileCharms();if(!guest())session?.send({kind:"left",id});lobbyStatus('Connected · '+connected.size)},
+   disconnected(id){connected.delete(id);players.delete(id);visits.delete(id);if(!guest())charmChanged();if(!guest())session?.send({kind:"left",id});lobbyStatus('Connected · '+connected.size)},
    closed(reason){
     if(session!==roomLink)return;
     if(guest()&&round<0&&/direct connection|timed out|stopped responding/i.test(reason)){
@@ -656,7 +663,9 @@ function startParty(kind,key,retry=false){
     const back=guest()?'title':'pause';leaveParty();lobbyBack=back;panel('coop');lobbyStatus(reason)
    }
   });
-  session=roomLink;panel('coop');lobbyStatus('Connecting…')
+  session=roomLink;
+  if(kind==='host'){previousCharm=run.charm;run.charm=0;p.heal=cap();charmChanged()}
+  panel('coop');lobbyStatus('Connecting…')
  }catch(err){leaveParty();panel('coop');lobbyStatus(err.message)}
 }
 // Host keeps a simulation for each occupied sector. Only the local view owns the camera.
@@ -809,7 +818,7 @@ function receiveParty(m,id){
 
   if(m.kind==='reward')claim(m.drop);
   if(m.kind==='left')players.delete(m.id);
-  if(m.kind==='kill'&&run.charm===1)restore(m.elite?24:14);
+  if(m.kind==='kill')killReward(m.elite);
   if(m.kind==='hurt'&&m.zone===zone)hurt(mobs[m.i]||{hp:0},m.x,m.damage);
   return
  }
@@ -972,7 +981,7 @@ function panel(id){
   scene.onclick=handleMenu
  }
  if(id==='play'&&run.history.end)id='won';
- if(id==='settings'&&!['settings','manual'].includes(mode))returnTo=mode==='create'?'create':mode==='pause'?'pause':'title';
+ if(id==='settings'&&!['settings','manual','bindings'].includes(mode))returnTo=mode==='create'?'create':mode==='pause'?'pause':'title';
  if(['title','wake'].includes(id)){exitBell=null;restCount=null}
  if(id==='play'&&restCount!==null){
   announceMarch(restCount,run.march.left);restCount=null;stageTitle=0
@@ -983,7 +992,7 @@ function panel(id){
  mode=id;clear();menu.hidden=touch.hidden=id!=='play';$('[data-k="h"]').hidden=run.charm!==0;scene.hidden=id==='play';music();
  if(id==='play')return;
  const opts=(mobile.matches?btn('wide','Full screen'):'')+'<h2>Graphics detail</h2>'+btn('high',low?'High':'✓ High',!low)+btn('low',low?'✓ Low':'Low',low)+'<p>'+(low?'Low · Reduced resolution, snow and effects for slower devices.':'High · Sharper artwork, fuller snowfall and combat effects.')+'</p>'+btn('show','FPS '+(show?'on':'off'))+'<h2>Sound</h2>'+btn('mute',mute?'Unmute':'Mute');
- const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>E interact · M map · I character info · Tab cycle arts<br>S drops through ledges. Hold S and strike airborne for a diving slam. Tap jump for a short hop.<br>A / D move · W or ↑ jump · Shift dash through attacks<br>T opens party chat.<br>Left click or J strikes · Hold for a heavy cut<br>Right click or G guards · Q casts · H heals</p>')+'<p>A basic combo ends after three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Charged attacks have a separate, shorter combo.</p><p>A plunge hits on the way down and bursts on landing. Each enemy takes one hit. Side strikes and projectiles can interrupt you. Other air attacks carry your momentum. Holding down after starting an air attack suspends you at a focus cost. A launcher lets you jump after a target on impact.</p><p>Hold jump at a pennant or crystal spring for an assisted leap.</p>';
+ const help=(mobile.matches?'<p>Slide the left pad to run. Slide down to drop through a ledge or hold down and strike in midair to plunge. Hold Strike to charge and release to attack. Hold Guard to block. Tap Art to cast, or Cycle to switch learned arts. The gold button beside your right thumb interacts with nearby objects.</p>':'<p>'+keys.guide()+'</p><p>Hold '+esc(keys.label('s'))+' and strike in midair to plunge. Hold Strike for a charged attack. Mouse shortcuts · Left strike, right guard, middle art, wheel cycle. Esc opens the menu.</p>')+'<p>A basic combo ends after three greatsword, four staff, five crossbow, six sword or seven dirk strikes. Charged attacks have a separate, shorter combo.</p><p>A plunge hits on the way down and bursts on landing. Each enemy takes one hit. Side strikes and projectiles can interrupt you. Other air attacks carry your momentum. Holding down after starting an air attack suspends you at a focus cost. A launcher lets you jump after a target on impact.</p><p>Hold jump at a pennant or crystal spring for an assisted leap.</p>';
  const back=btn('play','Return to ice',true);
  let head='Winter Crossing',tag='Isekai Hell   ◆   Kingdom',body='';
  if(id==='title'||id==='wake'){
@@ -1016,7 +1025,11 @@ function panel(id){
  }
  if(id==='coop'){head='Co-op';tag='The Winter Watch';body=lobby()}
  if(id==='settings'){
-  head='Settings';body=btn('manual','How to play')+opts+Object.entries(mix).map(([name,v])=>'<label class="mix">'+name+'<input type="range" min="0" max="100" data-volume="'+name+'" value="'+v+'"><output>'+v+'%</output></label>').join('')+'<details><summary>Controls</summary>'+help+'</details><br>'+btn(returnTo,returnTo==='create'?'Back to character':'Back',true)
+  head='Settings';body=btn('manual','How to play')+btn('bindings','Key bindings')+'<h2>Combat</h2>'+btn('killStamina','Stamina on kill · '+(save.killStamina?'On':'Off'),!!save.killStamina)+'<p>Recover 20 stamina when you land the killing blow. Applies to your hero only.</p>'+opts+Object.entries(mix).map(([name,v])=>'<label class="mix">'+name+'<input type="range" min="0" max="100" data-volume="'+name+'" value="'+v+'"><output>'+v+'%</output></label>').join('')+'<details><summary>Controls</summary>'+help+'</details><br>'+btn(returnTo,returnTo==='create'?'Back to character':'Back',true)
+ }
+ if(id==='bindings'){
+  head='Key bindings';tag='Keyboard · This device';
+  body='<p>Select a key, then press its replacement. Occupied keys swap. Esc cancels.</p><div id="bindings"></div>'+btn('defaultsKeys','Restore defaults')+btn('settings','Back to settings',true)
  }
  if(id==='manual'){
   head='How to play';tag='Winter Crossing   ◆   Reference';
@@ -1065,6 +1078,7 @@ function panel(id){
  if(extra)[head,tag,body]=extra;
  scene.classList.add('console','ui-'+id);if(id==='stats'&&age-restWave<.08)scene.classList.add('resting');
  scene.innerHTML='<section><small>'+tag+'</small><h1>'+head+'</h1>'+(session&&round>=0?'<span class="live">● Party live</span>':'')+body+'</section>';scene.scrollTop=0;if(id==='coop')lobbyStatus(lobbyNote);
+ if(id==='bindings')keys.mount($('#bindings'));
  if(id==='card')cardPreview();
  if(id==='board'&&leaders?.[position])cardPreview(leaders[position].card,true);
  if($('#fitted')){
@@ -1082,7 +1096,10 @@ function checkpoint(){
   for(const k of ['look','weapons','armors','discipline','temper','iron'])local.world[k]=structuredClone(run[k]);
   if(local.world.history)local.world.history.earned=max(local.world.history.earned,p.xp);
   local.stats=[...p.stats];local.xp=p.xp;save[guestSlot]=local
- }else save[activeSlot]=structuredClone({hp:p.hp,heal:p.hp?p.heal:cap(),stats:p.stats,xp:p.xp,world:run,clock,hits:hitCount});
+ }else{
+  const loan=role==='host'&&!run.charms.includes(0);
+  save[activeSlot]=structuredClone({hp:p.hp,heal:loan?0:p.hp?p.heal:cap(),stats:p.stats,xp:p.xp,world:loan?{...run,charm:soloCharm()}:run,clock,hits:hitCount})
+ }
  persist()
 }
 addEventListener('pagehide',e=>{
@@ -1121,6 +1138,8 @@ function handleMenu(e){
   if(a==='switchTrial'){location.assign('?trial='+(slice===29?'sky':'ice'));return}
   if(/^test[0-5]$/.test(a)){practice(+a[4]);return}
  }
+ if(a==='killStamina'){save.killStamina=!save.killStamina;persist();panel('settings');return}
+ if(a==='defaultsKeys'){keys.reset($('#bindings'));return}
  if(a==='wide'){fillPhone();return}
  if(mode==='anchor'&&guest()&&a.startsWith('advise')){session.send({kind:'vote',id:'anchor',n:a==='adviseCut'?0:1,round});return}
  if(mode==='anchor'&&['sever','backtrack'].includes(a)){
@@ -1251,22 +1270,29 @@ function up(k){
  }
  held.delete(k)
 }
-const map={arrowleft:'a',arrowright:'d',arrowdown:'s',arrowup:'w',' ':'w',k:'g'};
 addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();if(e.repeat)return;
+ if(mode==='bindings'&&keys.capture(e,$('#bindings')))return;
+ if(e.isComposing||e.metaKey||e.altKey||e.ctrlKey&&k!=='control'&&!keys.owner('control'))return;
+ const bound=mode==='play'||mode==='chart'?keys.press(e):null;
  if(mode==='wake'&&(k==='enter'||k===' ')){e.preventDefault();scene.click();return}
- if((k==='t'||k==='enter')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&session&&connected.size&&mode==='play'){e.preventDefault();openChat(true);return}
+ if(bound==='t'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&session&&connected.size&&mode==='play'){e.preventDefault();openChat(true);return}
  if(mode==='board'&&k==='escape'){panel('title');return}
  if(k==='escape'&&['council','lens','lever','book','card','roster'].includes(mode)){panel(mode==='book'?bookBack:mode==='card'?cardBack:'play');return}
- if(k==='escape'&&mode==='manual'){panel('settings');return}
+ if(k==='escape'&&['manual','bindings'].includes(mode)){panel('settings');return}
  if(k==='escape'&&mode==='settings'){panel(returnTo);return}
- if(forge){if(k==='escape')$('[data-id=cancel]').click();return}
+ if(forge&&mode!=='bindings'){if(k==='escape')$('[data-id=cancel]').click();return}
  if(k==='escape'){if(['play','pause','stats','kit','chart'].includes(mode))panel(mode==='play'?'pause':'play');return}
- if(k==='m'&&mode==='chart'){panel('play');return}
- if(mode==='play'){if(k==='m'&&run.chart)panel('chart');else if(k==='tab'){e.preventDefault();cycle()}else if(k==='i')panel('stats');else down(map[k]||k)}
+ if(bound==='m'&&mode==='chart'){panel('play');return}
+ if(mode==='play'&&bound){
+  e.preventDefault();
+  if(bound==='m'){if(run.chart)panel('chart')}
+  else if(bound==='i')panel('stats');
+  else if(bound!=='t')down(bound)
+ }
  else if(k==='enter'&&mode==='title'&&document.activeElement.tagName!=='BUTTON')$('[data-id=start]').click();
 });
-addEventListener('keyup',e=>up(map[e.key.toLowerCase()]||e.key.toLowerCase()));
+addEventListener('keyup',e=>{const action=keys.release(e);if(action)up(action)});
 addEventListener('contextmenu',e=>e.preventDefault());
 canvas.onwheel=e=>{if(mode==='play'){e.preventDefault();cycle(Math.sign(e.deltaY))}};
 const controls=setupTouch(touch,canvas,down,up,k=>{
@@ -1306,6 +1332,11 @@ function impact(x,y,power,weapon=false){if(distant)return;if(!weapon)burst(2,x,y
 const shielding=e=>e.type==='shell'&&e.hp>0&&!(e.broken>0)&&e.stun<=0&&(!e.t||e.t<e.wind*.72);
 // Indices 0–4 are weapons, 5–7 are armor. Salvage iron is universal salvage.
 const spoils={cutpurse:[2,5],springheel:[2,4],fiend:[0,5],witch:[3,7],hound:[2,5],bat:[4],shell:[1,6],whale:[1,6],coven:[3,7]};
+function killReward(elite){
+ if(!p.hp)return;
+ if(save.killStamina)p.st=min(100,p.st+20);
+ if(run.charm===1)restore(elite?24:14)
+}
 function wound(e,dmg,dir,lift=0,strong=false,airHit=false,counter=false,terrain=false){
  if(guest()){
   session.send({kind:'hit',round,i:mobs.indexOf(e),damage:dmg,dir,lift,strong,airHit,counter});
@@ -1349,8 +1380,9 @@ function wound(e,dmg,dir,lift=0,strong=false,airHit=false,counter=false,terrain=
  if(!terrain){chain++;hitCount++;fade=1.65}
  if(!terrain||!distant&&sameLayer(e)&&abs(e.x-p.x)<690)impact(e.x-dir*(boss?88:20),Y-e.y-(boss?131:87),strong||crit,true);
  if(!e.hp){
-  if(e.reinforcement){if(!terrain&&!remoteTarget&&run.charm===1)restore(14);if(!distant)sfx('shatter');return true}
-  casualty(e);if(!terrain&&!remoteTarget&&run.charm===1)restore(e.elite||boss?24:14);
+  if(!terrain&&!remoteTarget&&!distant)killReward(e.elite||boss);
+  if(e.reinforcement){if(!distant)sfx('shatter');return true}
+  casualty(e);
   const value=killRenown(boss?'C':e.elite?'D':['witch','shell'].includes(e.type)?'E':'F');
   renown(value);
   const gearDrop=boss||Math.random()<(e.elite?.26:.085);
@@ -1945,8 +1977,8 @@ function tick(dt){
  }
  if(mobile.matches){
   p.pendingArt=press.has('q')?.22:max(0,(p.pendingArt||0)-dt);
-  p.pendingHeal=press.has('h')?.22:max(0,(p.pendingHeal||0)-dt)
  }
+ p.pendingHeal=press.has('h')&&run.charm===0&&p.heal>=.999&&p.hp<hp() ? .32 : max(0,(p.pendingHeal||0)-dt);
  if(press.has('shift'))p.evade=.12;
  if(run.look.perk===1)useTechnique();
  if(press.has('c'))cycle();
@@ -1968,7 +2000,7 @@ function tick(dt){
     if(site&&room.tier<3){sfx('spell');spark(p.x,Y-p.y-30,127,['94bcff','64fff6','df90ff'][room.tier])}
     Object.assign(p,{vy:second?752:boost||795,ground:false,buffer:0,grace:0,jumps:second?2:1,jumping:true,land:0});sfx('dodge')
    }
-   if(run.charm===0&&(press.has('h')||p.pendingHeal)&&p.heal>=.999&&p.hp<hp()){p.pendingHeal=0;p.heal-=1;p.hp=min(hp(),p.hp+44);sfx('save');burst(2,p.x,Y-p.y-87,225)}
+   if(run.charm===0&&p.pendingHeal&&p.heal>=.999&&p.hp<hp()){p.pendingHeal=0;p.heal=max(0,p.heal-1);p.hp=min(hp(),p.hp+44);sfx('save');burst(2,p.x,Y-p.y-87,225)}
    if(press.has('q')||p.pendingArt){p.pendingArt=0;cast()}
    else if(queued>0&&p.downStrike&&p.ground)queued=0;
    else if(queued>0&&p.st>=strikeCost()){
@@ -2263,14 +2295,14 @@ function platforms(){
 const action=$('#action');
 function displayAction(){
  if(mode==='play'&&mobile.matches){
-  controls.update(p,prompt,run.chart,slotted().length||+(run.look.kit===3&&!primary(3)),p.guard&&!primary(3)&&run.look.kit===3?36:current().cost,p.heal>=.999&&p.hp<hp(),strain(arms[run.look.weapon][4]),!p.ground&&(!primary(2)||p.air)?Infinity:strain(max(10,25-3*p.stats[4])))
+  controls.update(p,prompt,run.chart,slotted().length||+(run.look.kit===3&&!primary(3)),p.guard&&!primary(3)&&run.look.kit===3?36:current().cost,run.charm===0&&p.heal>=.999&&p.hp<hp(),strain(arms[run.look.weapon][4]),!p.ground&&(!primary(2)||p.air)?Infinity:strain(max(10,25-3*p.stats[4])))
  }
  action.hidden=mode!=='play'||!prompt||!anchor;
  if(action.hidden)return;
  const [x,h]=anchor;
  const rise=prompt==='Rest'?545:prompt==='Enter'?267:prompt==='Free'?164:115;
  const above=abs(x-p.x)<84?Math.max(rise,209+p.y-h):rise;
- const label=(mobile.matches?'':'E  ·  ')+prompt;
+ const label=(mobile.matches?'':keys.label('e')+'  ·  ')+prompt;
  if(action.textContent!==label)action.textContent=label;
  action.style.left=clamp((x-cam)/W*innerWidth,56,innerWidth-56)+'px';
  action.style.top=clamp((Y-h+pan-above)*zoom*innerHeight/720,52,innerHeight-64)+'px'
@@ -2842,54 +2874,27 @@ function refreshHealing(){
 function charmChanged(){
  charmVersion++;refreshHealing()
 }
-function assignable(id,previous,rows,pool){
- if(id===-1)return true;
- if(!pool.includes(id))return false;
- const used=rows.map(r=>r[1]);
- used.splice(used.indexOf(previous),1);
- const others=used.filter(i=>i>=0);
- if(!others.includes(id))return true;
- // Only the surplus party members may share an already worn type.
- return others.length-new Set(others).size<rows.length-pool.length
-}
-function reconcileCharms(fill=false){
- if(guest())return;
- const pool=run.charms,used=new Set();
- let spare=max(0,1+visits.size-pool.length);
- if(run.charm>=0)used.add(run.charm);
- for(const v of visits.values()){
-  if(v.charm>=0&&used.has(v.charm)){
-   if(spare>0)spare--;
-   else v.charm=-1
-  }
-  if(v.charm>=0)used.add(v.charm)
- }
- for(const v of visits.values())if(v.charm<0&&(fill||v.fresh)&&!v.declined){
-  v.charm=pool.find(i=>!used.has(i))??pool[0]??-1;
-  if(v.charm>=0)used.add(v.charm);
-  v.fresh=false
- }
- charmChanged()
+function assignable(id,rows){
+ // The personal reliquary never competes for a slot in the shared pool.
+ return id===-1||charmPool().includes(id)&&(id===0||!rows.some(([,slot])=>slot===id))
 }
 function setCharm(id,visit=null){
- if(!assignable(id,visit?visit.charm:run.charm,wearers(),run.charms))return;
- if(visit){visit.charm=id;visit.declined=id===-1}
+ if(!assignable(id,wearers()))return;
+ if(visit)visit.charm=id;
  else run.charm=id;
  charmChanged()
 }
 function foundCharm(id){
  if(guest()||run.charms.includes(id))return;
- const first=!run.charms.length;
  unlock('charms',id);
- if(first)reconcileCharms(true);
- else charmChanged();
+ charmChanged();
  if(id===0)speech('cup');
  checkpoint()
 }
 function syncCharms(m,first){
  const c=m.shared;
  if(!c)return;
- const gotCup=c.pool.includes(0)&&(first||!run.charms.includes(0));
+ const gotCup=first||c.pool.includes(0)&&!run.charms.includes(0);
  const before=run.charm;
  run.charms=c.pool;run.charm=c.slot;charmRows=c.rows;
  if(gotCup)p.heal=cap();
@@ -2909,14 +2914,14 @@ function fieldNotes(){
 }
 function healingPage(){
  const rows=wearers(),camp=atCamp();
- const choices=run.charms.map(i=>{
+ const choices=charmPool().map(i=>{
   const holders=rows.filter(r=>r[1]===i).map(r=>esc(r[0])).join(', ');
-  const active=run.charm===i,can=camp&&!active&&assignable(i,run.charm,rows,run.charms);
-  return '<article><button data-id="charm'+i+'" '+(can?'':'disabled')+' class="'+(active?'gold':'')+'">'+(active?'Wearing · ':'')+charmName(i)+'</button><p>'+charms[i][1]+'</p><small>'+(holders?'Worn by '+holders:'Available')+'</small></article>'
+  const active=run.charm===i,can=camp&&!active&&assignable(i,rows);
+  return '<article><button data-id="charm'+i+'" '+(can?'':'disabled')+' class="'+(active?'gold':'')+'">'+(active?'Wearing · ':'')+charmName(i)+'</button><p>'+(i===0?charms[i][1].replace('Use H',mobile.matches?'Tap Heal':'Use '+esc(keys.label('h'))):charms[i][1])+'</p><small>'+(holders?'Worn by '+holders:'Available')+'</small></article>'
  }).join('');
  const summary=rows.map(([name,i])=>'<p>'+esc(name)+' · '+charmName(i)+'</p>').join('');
  return split('<h2>Healing charms · One slot</h2>'+(choices||'<p>No charms recovered.</p>')+(camp&&run.charm>=0?btn('unequipCharm','Return charm'):''),
- '<h2>'+(rows.length>1?'Party assignments':'Equipped')+'</h2>'+summary+'<p>'+(camp?'Return a charm to let someone else take it.':'Change charms at a shelter.')+'</p>'+(rows.length>1?'<p>One wearer per charm. Extra players can share when there are too few charms. New finds take effect at the next rest.</p>':'')+fieldNotes())
+ '<h2>'+(rows.length>1?'Party assignments':'Equipped')+'</h2>'+summary+'<p>'+(camp?'Return a charm to let someone else take it.':'Change charms at a shelter.')+'</p>'+(rows.length>1?'<p>Each hero has a personal Watch reliquary. Passive charms are shared, with one wearer each.</p>':'')+fieldNotes())
 }
 
 const finishURL='https://winter-crossing-honors.handy-staircase.workers.dev/finishes';
@@ -2946,7 +2951,7 @@ const glossary='<h2>Glossary</h2>'+[
   ['MP','Focus fuels weapon arts and some class techniques. Intelligence increases focus and art damage. Basic hits restore focus.'],
   ['Guard and stagger','An ordinary guard admits some damage. A perfect guard can interrupt an attacker. Stagger briefly prevents an enemy from acting.'],
   ['Pressure plates and vents','Terrain affects pursuers as well as heroes. A triggered trap can break a guard or interrupt a dodge.'],
-  ['Healing charm','A recovered item with an active or passive healing effect. Each hero has one slot, changed at shelters.']
+  ['Healing charm','In co-op, everyone starts with a charged Watch reliquary. It heals 44 HP and recharges on hits. Swap it for a passive charm at a shelter. Solo heroes recover their own reliquary on the ice.']
  ]],
  ['Training and equipment',[
   ['Renown','Earned in combat and from orders. It pays for training and forging. Death costs the balance you still hold.'],

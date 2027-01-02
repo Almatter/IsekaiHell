@@ -20,3 +20,11 @@ main.console.ui-council .honors strong{margin-top:auto}
 main.console.ui-council .intel{color:#a1dcf6}
 @media(max-width:620px){main.console.ui-council .honors{grid-template-columns:1fr}}
 @media(max-height:540px){main.console.ui-council section p{max-width:none;margin:7px 0}main.console.ui-council .honors{margin:7px 0}}
+main.console.ui-bindings section{width:min(880px,88vw)}
+#bindings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 22px;margin:12px 0}
+#bindings>div{display:flex;align-items:center;gap:4px;min-height:44px;border-bottom:1px solid #34516d}
+#bindings span{flex:1;color:#c7e6fc;font-weight:600}
+#bindings button{margin:0;min-width:44px;padding:9px 11px}
+#bindings button[aria-pressed=true]{color:#031a31;background:#9eefff}
+#bindings [role=status]{grid-column:1/-1;min-height:1.5em;margin:6px 0;color:#ffda94}
+@media(max-width:760px){#bindings{grid-template-columns:1fr}}

@@ -57,7 +57,7 @@ export function setupTouch(root,canvas,down,up,cancel,openMap){
   reset(){active.clear();nub.style.transform='';last=''},
   update(p,prompt,chart,count,cost,canHeal,damageCost,dashCost){
    if(!mobile.matches||root.hidden)return;
-   const state=[prompt,chart,count,p.focus<cost,p.cd>0||p.st<dashCost,p.st<damageCost,p.charge>=.4,canHeal,p.heal|0].join('/');
+   const state=[prompt,chart,count,p.focus<cost,p.cd>0||p.st<dashCost,p.st<damageCost,p.charge>=.4,canHeal,Math.floor(p.heal+.001)].join('/');
    if(last===state)return;last=state;
    buttons.e.hidden=!prompt;buttons.e.lastChild.textContent=prompt;
    buttons.q.hidden=!count;buttons.map.hidden=!chart;buttons.c.hidden=count<2;
@@ -65,7 +65,7 @@ export function setupTouch(root,canvas,down,up,cancel,openMap){
    buttons.shift.classList.toggle('dim',p.cd>0||p.st<dashCost);
    buttons.j.classList.toggle('dim',p.st<damageCost);
    buttons.j.classList.toggle('charged',p.charge>=.4);
-   buttons.h.classList.toggle('dim',!canHeal);buttons.h.lastChild.textContent='Heal '+(p.heal|0)
+   buttons.h.classList.toggle('dim',!canHeal);buttons.h.lastChild.textContent='Heal '+(Math.floor(p.heal+.001))
   }
  }
 }
